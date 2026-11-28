@@ -59,6 +59,9 @@ label input, label textarea, label select { display:block; margin-top:5px; color
 .pair { display:flex; gap:10px; align-items:center; }
 .pair > label { flex:1; }
 .detected { list-style:none; padding:0; margin:0; font-size:13px; }
+.detected li { display:flex; align-items:center; justify-content:space-between; gap:8px; min-height:26px; }
+.detected .chip { color:var(--text); margin:2px 0; }
+.picker-label { margin:8px 0 0; }
 .detected .ok { color:#6ee7a8; } .detected .bad { color:#ff8f8f; }
 .relays { list-style:none; padding:0; }
 .relays li { display:flex; align-items:center; justify-content:space-between; border-bottom:1px solid var(--line); overflow-wrap:anywhere; }

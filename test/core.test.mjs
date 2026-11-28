@@ -3,7 +3,9 @@ import assert from 'node:assert/strict';
 import { generateSecretKey, getPublicKey, finalizeEvent, verifyEvent } from 'nostr-tools/pure';
 import * as nip19 from 'nostr-tools/nip19';
 import { parseSource, pickArchiveFiles } from '../src/core/sources.js';
-import { buildVideoEvent, parseVideoEvent } from '../src/core/video-event.js';
+import { buildVideoEvent, parseVideoEvent, formFromEvent } from '../src/core/video-event.js';
+import { languageText } from '../src/core/languages.js';
+import { naddrFor, shareLink } from '../src/core/share.js';
 import { Catalog, groupSeries } from '../src/core/catalog.js';
 import { AmberSigner, LocalSigner, decodeNsec, normalizePubkey } from '../src/core/signers.js';
 import { normalizeRelay } from '../src/core/relays.js';
@@ -170,4 +172,89 @@ test('busca no Archive não deixa o usuário injetar operadores', () => {
   assert.ok(q.endsWith('title:(a collection x)'), q);
   assert.equal(archiveDocToItem({ identifier: '../x' }, 'filme'), null);
   assert.equal(archiveDocToItem({ identifier: 'ok', description: '<b>oi</b>' }, 'filme').summary, 'oi');
+});
+
+const edit = (prev, changes, now = 5000) => sign(buildVideoEvent({ ...formFromEvent(prev), ...changes }, now, undefined, prev));
+
+test('rótulo pomf', async () => {
+  const { SOURCE_LABELS } = await import('../src/core/sources.js');
+  assert.equal(SOURCE_LABELS.pomf, 'pomf');
+});
+
+test('link original é separado das fontes de reprodução', () => {
+  const item = parseVideoEvent(video({ originUrl: 'https://exemplo.org/obra' }));
+  assert.equal(item.originUrl, 'https://exemplo.org/obra');
+  assert.deepEqual(item.sources.map((s) => s.type), ['youtube']);
+  assert.equal(parseVideoEvent(video({ originUrl: 'https://odysee.com/@c:a/v:b' })).sources.length, 1);
+  assert.throws(() => video({ originUrl: 'javascript:alert(1)' }), /fonte original/);
+});
+
+test('idioma: ISO, universal, outro e não informado', () => {
+  const read = (extra) => parseVideoEvent(video(extra));
+  assert.equal(languageText(read({ language: 'pt' })), 'Português');
+  assert.equal(languageText(read({ language: 'universal' })), 'Universal');
+  assert.equal(languageText(read({ language: 'other' })), 'Outro');
+  assert.equal(languageText(read({ language: 'other', languageName: 'Tupi' })), 'Tupi');
+  assert.equal(languageText(read({})), '');
+  assert.ok(read({ language: 'pt' }).event.tags.some((t) => t.join() === 'l,pt,ISO-639-1'));
+});
+
+test('edição mantém o endereço e a data original, e altera todos os campos', () => {
+  const v1 = video({ language: 'pt', free: true, hashtags: 'curta cinema acao', summary: 'antes' });
+  const v2 = edit(v1, { title: 'Novo', category: 'anime', series: 'S', season: '2', episode: '3', language: 'ja',
+    links: 'https://pomf2.lain.la/f/a.mp4', originUrl: 'https://exemplo.org/', image: 'https://i.example/c.jpg',
+    summary: 'depois', hashtags: 'mecha', nsfw: true, free: false }, 10);
+  const a = parseVideoEvent(v1), b = parseVideoEvent(v2);
+  assert.equal(b.address, a.address);
+  assert.equal(b.publishedAt, a.publishedAt);
+  assert.ok(v2.created_at > v1.created_at, 'mesmo com relógio atrasado');
+  assert.deepEqual([b.title, b.category, b.series, b.season, b.episode, b.language, b.summary, b.nsfw, b.free],
+    ['Novo', 'anime', 'S', 2, 3, 'ja', 'depois', true, false]);
+  assert.deepEqual([b.sources.map((s) => s.type), b.originUrl, b.image], [['pomf'], 'https://exemplo.org/', 'https://i.example/c.jpg']);
+  assert.ok(!b.tags.includes('acao') && b.tags.includes('mecha'));
+  const c = new Catalog(); c.addEvent(v1); c.addEvent(v2); c.addEvent(v1);
+  assert.deepEqual(c.list({ showNsfw: true }).map((i) => i.title), ['Novo']);
+});
+
+test('salvar sem mudar nada não perde informações', () => {
+  const hash = 'c'.repeat(64);
+  const original = sign({ kind: 34236, created_at: 100, content: 'texto', tags: [
+    ['d', 'abc'], ['title', 'Externo'], ['t', 'movie'], ['t', 'curta'], ['t', 'cinema'],
+    ['imeta', `url https://blossom.example/${hash}`, 'm video/mp4', 'dim 720x1280', 'fallback https://m.example/v.mp4', 'image https://i.example/a.jpg'],
+    ['imeta', 'url https://a.example/faixa.m4a', 'm audio/mp4'],
+    ['content-warning', 'violência'], ['origin', 'vine', '123'], ['r', 'https://exemplo.org/artigo'],
+    ['L', 'ISO-639-1'], ['l', 'sv', 'ISO-639-1'], ['text-track', 'x'], ['client', 'outro'],
+  ] });
+  const saved = edit(original, {});
+  assert.equal(saved.kind, 34236);
+  for (const tag of original.tags.filter((t) => t[0] !== 't')) {
+    assert.ok(saved.tags.some((s) => JSON.stringify(s) === JSON.stringify(tag)), `perdeu ${tag.join(' ')}`);
+  }
+  assert.ok(['curta', 'cinema'].every((h) => parseVideoEvent(saved).tags.includes(h)));
+  assert.equal(parseVideoEvent(saved).category, 'filme');
+  assert.deepEqual(parseVideoEvent(saved).sources, parseVideoEvent(original).sources);
+});
+
+test('trocar a categoria remove sinônimos que mudariam a classificação', () => {
+  const prev = video({ category: 'anime', hashtags: 'animes acao' });
+  assert.equal(parseVideoEvent(edit(prev, { category: 'filme' })).category, 'filme');
+});
+
+test('trocar a ordem muda a fonte preferida; kinds não endereçáveis não são editáveis', () => {
+  const prev = video({ links: `https://youtu.be/${YT} https://pomf2.lain.la/f/a.mp4` });
+  const swapped = edit(prev, { links: `https://pomf2.lain.la/f/a.mp4 https://www.youtube.com/watch?v=${YT}` });
+  assert.deepEqual(parseVideoEvent(swapped).sources.map((s) => s.type), ['pomf', 'youtube']);
+  const regular = sign({ kind: 21, created_at: 1, content: '', tags: [['title', 'x'], ['imeta', 'url https://a.example/v.mp4']] });
+  assert.throws(() => edit(regular, {}), /não pode ser editado/);
+});
+
+test('naddr e link de compartilhamento', () => {
+  const item = parseVideoEvent(video({ d: 'meu-d' }));
+  const naddr = naddrFor(item, ['wss://nos.lol/', 'wss://nos.lol', 'ws://inseguro.com', 'wss://a.example', 'wss://b.example', 'wss://c.example']);
+  const { type, data } = nip19.decode(naddr);
+  assert.equal(type, 'naddr');
+  assert.deepEqual([data.kind, data.pubkey, data.identifier], [34235, item.pubkey, 'meu-d']);
+  assert.deepEqual(data.relays, ['wss://nos.lol', 'wss://a.example', 'wss://b.example']);
+  assert.equal(shareLink(naddr), `https://njump.me/${naddr}`);
+  assert.equal(naddrFor(parseVideoEvent(edit(item.event, { title: 'z' })), ['wss://nos.lol']), naddrFor(item, ['wss://nos.lol']));
 });

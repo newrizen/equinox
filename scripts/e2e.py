@@ -63,6 +63,7 @@ def route(r):
 
 def start(browser, init=None):
     context = browser.new_context(viewport={"width": 390, "height": 844}, device_scale_factor=2, is_mobile=True, has_touch=True)
+    context.grant_permissions(["clipboard-read", "clipboard-write"], origin=ORIGIN)
     context.route("**/*", route)
     context.route_web_socket("**/*", relay)
     page = context.new_page()
@@ -144,12 +145,59 @@ with sync_playwright() as p:
     page.get_by_role("button", name="Publicar", exact=True).and_(page.locator("[type=submit]")).click()
     expect(page.locator("h2.title")).to_have_text("Meu Curta")
     expect(page.locator(".description .seal")).to_be_visible()
+    first_event = published[-1]
     page.locator(".seal").click()
     expect(page.locator("#toast")).to_contain_text("Declaração de quem publicou")
     page.screenshot(path=SHOTS / "6-selo.png")
     assert ["free-content", "self-declared"] in published[-1]["tags"]
     ev = published[-1]
     assert ev["kind"] == 34235 and ev["pubkey"] == fx["pubkey"] and node("verify", json.dumps(ev)); ok("publicação NIP-71 assinada com nsec")
+
+    # ---------- naddr, link e edição ----------
+    clipboard = lambda: page.evaluate("navigator.clipboard.readText()")
+    page.get_by_role("button", name="Copiar naddr").click()
+    expect(page.locator("#toast")).to_have_text("naddr copiado.")
+    naddr = clipboard(); assert naddr.startswith("naddr1"), naddr
+    page.get_by_role("button", name="Copiar link").click()
+    expect(page.locator("#toast")).to_have_text("Link copiado.")
+    assert clipboard() == "https://njump.me/" + naddr; ok("copiar naddr e link")
+
+    page.get_by_role("button", name="Editar", exact=True).click()
+    expect(page.get_by_label("Título")).to_have_value("Meu Curta")
+    expect(page.get_by_label("Sinopse")).to_have_value("Um curta de teste.")
+    expect(page.get_by_label("Conteúdo autoral")).to_be_checked()
+    page.get_by_label("Título").fill("Meu Curta Editado")
+    page.get_by_label("Idioma", exact=True).select_option("other")
+    page.get_by_label("Qual idioma?").fill("Tupi")
+    page.get_by_label("Links do vídeo").fill("https://video.nostr.build/curta.webm\nhttps://pomf2.lain.la/f/teste.webm\nhttps://youtu.be/dQw4w9WgXcQ")
+    page.get_by_role("button", name="Tornar o link 2 preferido").click()
+    expect(page.locator(".detected li").first).to_contain_text("1. pomf (preferido)")
+    page.get_by_label("Link da fonte original").fill("https://exemplo.org/obra")
+    page.screenshot(path=SHOTS / "7-editar.png", full_page=True)
+    page.get_by_role("button", name="Salvar alterações").click()
+    expect(page.locator("h2.title")).to_have_text("Meu Curta Editado")
+    expect(page.get_by_text("Idioma: Tupi")).to_be_visible()
+    edited = published[-1]
+    d = lambda ev: [t[1] for t in ev["tags"] if t[0] == "d"]
+    assert d(edited) == d(first_event) and edited["created_at"] > first_event["created_at"] and node("verify", json.dumps(edited))
+    chips = page.locator(".player .chips button")
+    expect(chips).to_have_text(["pomf", "Mídia Nostr", "YouTube"])
+    playing(page); assert "pomf2.lain.la" in page.locator("video").get_attribute("src")
+    chips.nth(2).click(); expect(page.locator("iframe")).to_have_count(1)
+    chips.nth(1).click(); playing(page); assert "nostr.build" in page.locator("video").get_attribute("src")
+    chips.nth(0).click(); playing(page)
+    with context.expect_page() as popup:
+        page.get_by_role("button", name="Abrir na fonte original").click()
+    popup.value.close()
+    assert "https://exemplo.org/obra" in requested
+    page.screenshot(path=SHOTS / "8-editado.png", full_page=True)
+    page.get_by_role("button", name="Copiar naddr").click(); expect(page.locator("#toast")).to_have_text("naddr copiado.")
+    assert clipboard().startswith("naddr1")
+    ok("edição no mesmo endereço, fonte preferida, troca de fontes, idioma e link original")
+    page.evaluate("window.__equinoxBack()")
+    expect(page.locator(".card", has_text="Meu Curta Editado")).to_have_count(1)
+    expect(page.get_by_text("Meu Curta", exact=True)).to_have_count(0)
+    card(page, "Meu Curta Editado")
     page.get_by_role("button", name="Excluir publicação").click()
     page.get_by_role("button", name="Toque de novo para excluir").click()
     expect(page.locator("#toast")).to_contain_text("exclusão enviado")

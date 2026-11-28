@@ -1,6 +1,9 @@
 package io.github.equinoxnostr;
 
 import android.content.ActivityNotFoundException;
+import android.content.ClipData;
+import android.content.ClipboardManager;
+import android.content.Context;
 import android.content.Intent;
 import android.database.Cursor;
 import android.net.Uri;
@@ -89,6 +92,21 @@ final class NativeBridge {
                 }
             }
         });
+    }
+
+    /** Copia texto para a área de transferência. Não há método para ler dela. */
+    @JavascriptInterface
+    public boolean copyText(String auth, String text) {
+        if (!allowed(auth) || text == null || text.length() > 8192) {
+            return false;
+        }
+        try {
+            ClipboardManager clipboard = (ClipboardManager) activity.getSystemService(Context.CLIPBOARD_SERVICE);
+            clipboard.setPrimaryClip(ClipData.newPlainText("Equinox", text));
+            return true;
+        } catch (RuntimeException error) {
+            return false;
+        }
     }
 
     // ---------- NIP-55 ----------

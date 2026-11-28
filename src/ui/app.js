@@ -5,7 +5,9 @@ import { bridge } from './native.js';
 import { load, save } from './store.js';
 import { createPlayer } from './player.js';
 import { Catalog, groupSeries, keyOf, seriesKey, compareEpisodes } from '../core/catalog.js';
-import { VIDEO_KINDS, CATEGORIES, CATEGORY_TAGS, buildVideoEvent, parseVideoEvent } from '../core/video-event.js';
+import { VIDEO_KINDS, CATEGORIES, CATEGORY_TAGS, buildVideoEvent, parseVideoEvent, formFromEvent, isEditable } from '../core/video-event.js';
+import { LANGUAGES, languageText } from '../core/languages.js';
+import { naddrFor, shareLink } from '../core/share.js';
 import { LocalSigner, AmberSigner, normalizePubkey } from '../core/signers.js';
 import { DEFAULT_RELAYS, normalizeRelay } from '../core/relays.js';
 import { SOURCE_LABELS, parseSource } from '../core/sources.js';
@@ -14,6 +16,8 @@ import { ARCHIVE_SHELVES, archiveSearchUrl, archiveDocToItem } from '../core/arc
 const root = document.getElementById('app');
 const nav = document.getElementById('nav');
 const pool = new SimplePool();
+pool.trackRelays = true; // para saber quais relays têm cada título (dicas do naddr)
+const acceptedBy = new Map();
 let catalog = new Catalog();
 const profiles = new Map();
 const settings = {
@@ -70,9 +74,21 @@ async function publish(template) {
   const event = await signer.signEvent(template);
   const results = await Promise.allSettled(pool.publish(settings.relays, event, { maxWait: 8000 }));
   // O pool resolve com texto de erro quando não consegue conectar.
-  const ok = results.filter((r) => r.status === 'fulfilled' && !/^(connection failure|connection skipped|duplicate url)/.test(r.value)).length;
+  const accepted = settings.relays.filter((_, i) => results[i]?.status === 'fulfilled' && !/^(connection failure|connection skipped|duplicate url)/.test(results[i].value));
+  const ok = accepted.length;
+  acceptedBy.set(event.id, accepted);
   if (!ok) throw new Error('Nenhum relay aceitou o evento. Confira os relays e a conexão.');
   return { event, ok };
+}
+
+// Primeiro os relays que sabidamente têm o evento; só na falta deles, os configurados.
+function relayHints(item) {
+  const known = [...(acceptedBy.get(item.event.id) || []), ...[...(pool.seenOn.get(item.event.id) || [])].map((r) => r.url)];
+  return known.length ? known : settings.relays;
+}
+
+async function copy(text, message) {
+  toast((await bridge.copyText(text)) ? message : 'Não consegui copiar.');
 }
 
 async function profileName(pubkey) {
@@ -281,7 +297,8 @@ const screens = {
     const key = seriesKey(item);
     const episodes = key ? [...catalog.items.values()].filter((i) => seriesKey(i) === key && (settings.showNsfw || !i.nsfw)).sort(compareEpisodes) : [];
     if (key && !episodes.length) episodes.push(...(item.episodes || [item]));
-    const active = state.active || episodes[0] || item;
+    const chosen = state.active || episodes[0] || item;
+    const active = catalog.get(keyOf(chosen)) || chosen;
     player = createPlayer(active, keyOf(active));
 
     const saved = load('mylist', []);
@@ -302,7 +319,15 @@ const screens = {
     } else author.textContent = 'Fonte: Internet Archive';
 
     const actions = [listButton];
+    if (active.event && active.address) {
+      actions.push(
+        h('button', { class: 'btn ghost', onclick: () => copy(naddrFor(active, relayHints(active)), 'naddr copiado.') }, 'Copiar naddr'),
+        h('button', { class: 'btn ghost', onclick: () => copy(shareLink(naddrFor(active, relayHints(active))), 'Link copiado.') }, 'Copiar link'));
+    }
     if (active.pubkey && signer?.pubkey === active.pubkey) {
+      if (isEditable(active)) {
+        actions.push(h('button', { class: 'btn ghost', onclick: () => go('publish', { editing: active.event }) }, 'Editar'));
+      }
       actions.push(h('button', { class: 'btn ghost', onclick: async (e) => {
         const button = e.currentTarget;
         if (button.dataset.armed !== '1') { button.dataset.armed = '1'; button.textContent = 'Toque de novo para excluir'; return; }
@@ -339,6 +364,7 @@ const screens = {
 
     return h('div', null, header(item.series || item.title), player.element,
       h('h2', { class: 'title' }, active.title), author,
+      active.language ? h('p', { class: 'muted' }, `Idioma: ${languageText(active)}`) : null,
       h('div', { class: 'actions' }, actions),
       active.summary || active.free ? h('div', { class: 'description' },
         active.free ? freeSeal() : null,
@@ -353,19 +379,39 @@ const screens = {
       return h('div', { class: 'empty' }, h('h1', null, 'Publicar'), h('p', null, 'Entre com Amber ou nsec para publicar.'),
         h('button', { class: 'btn primary', onclick: logout }, 'Fazer login'));
     }
-    const form = (state.form ||= { category: 'filme' });
+    const editing = state.editing || null;
+    const form = (state.form ||= editing ? formFromEvent(editing) : { category: 'filme', language: '' });
     const field = (label, name, el) => {
       el.value = form[name] || el.value || '';
       el.addEventListener('input', () => { form[name] = el.value; });
       return h('label', null, label, el);
     };
     const detected = h('ul', { class: 'detected' });
-    const preview = () => detected.replaceChildren(...(form.links || '').split(/\s+/).filter(Boolean).map((link) => {
-      const source = parseSource(link);
-      return h('li', { class: source ? 'ok' : 'bad' }, source ? `✓ ${SOURCE_LABELS[source.type]}` : '✗ Link não aceito');
-    }));
-    const links = field('Links do vídeo (um por linha)', 'links', h('textarea', { rows: '3', placeholder: 'https://…' }));
+    const links = field('Links do vídeo (um por linha; o primeiro é o preferido)', 'links', h('textarea', { rows: '3', placeholder: 'https://…' }));
+    const linkInput = links.querySelector('textarea');
+    // Na edição, links que já estavam no evento continuam válidos mesmo sem extensão.
+    const knownSources = editing ? parseVideoEvent(editing).sources : [];
+    const preview = () => {
+      const lines = (form.links || '').split(/\s+/).filter(Boolean);
+      detected.replaceChildren(...lines.map((link, index) => {
+        const source = knownSources.find((s) => s.url === link) || parseSource(link);
+        const name = source ? SOURCE_LABELS[source.type] : 'Link não aceito';
+        return h('li', { class: source ? 'ok' : 'bad' },
+          h('span', null, `${source ? '✓' : '✗'} ${index + 1}. ${name}${source && index === 0 ? ' (preferido)' : ''}`),
+          source && index > 0 ? h('button', { type: 'button', class: 'chip', 'aria-label': `Tornar o link ${index + 1} preferido`, onclick: () => {
+            form.links = [link, ...lines.filter((_, n) => n !== index)].join('\n');
+            linkInput.value = form.links;
+            preview();
+          } }, 'Tornar preferido') : null);
+      }));
+    };
     links.addEventListener('input', preview);
+    const originField = field('Link da fonte original (opcional)', 'originUrl', h('input', { type: 'url', placeholder: 'https://…' }));
+    const languageNameField = field('Qual idioma? (opcional)', 'languageName', h('input', { maxlength: '60' }));
+    const language = field('Idioma', 'language', h('select', { 'aria-label': 'Idioma' }, h('option', { value: '' }, 'Não informado'),
+      Object.entries(LANGUAGES).map(([value, label]) => h('option', { value }, label))));
+    language.addEventListener('input', () => { languageNameField.hidden = form.language !== 'other'; });
+    languageNameField.hidden = form.language !== 'other';
     const episodeBox = h('div', null,
       field('Nome da série (repita igual em todos os episódios)', 'series', h('input', {})),
       h('div', { class: 'pair' }, field('Temporada', 'season', h('input', { inputmode: 'numeric' })), field('Episódio', 'episode', h('input', { inputmode: 'numeric' }))));
@@ -374,23 +420,28 @@ const screens = {
     episodeBox.hidden = form.category === 'filme';
     const nsfw = h('input', { type: 'checkbox', checked: Boolean(form.nsfw), onchange: (e) => { form.nsfw = e.target.checked; } });
     const free = h('input', { type: 'checkbox', checked: Boolean(form.free), onchange: (e) => { form.free = e.target.checked; } });
-    const submit = h('button', { class: 'btn primary wide', type: 'submit' }, 'Publicar');
+    const submit = h('button', { class: 'btn primary wide', type: 'submit' }, editing ? 'Salvar alterações' : 'Publicar');
     preview();
-    return h('div', null, h('header', { class: 'top' }, h('h1', null, 'Publicar')),
-      h('p', { class: 'muted' }, 'Aceita YouTube, Odysee, Internet Archive, pomf2.lain.la e arquivos de vídeo https de servidores de mídia do Nostr. O Equinox publica o link, não envia o arquivo.'),
+    return h('div', null, editing ? header('Editar publicação') : h('header', { class: 'top' }, h('h1', null, 'Publicar')),
+      h('p', { class: 'muted' }, 'Aceita YouTube, Odysee, Internet Archive, pomf e arquivos de vídeo https de servidores de mídia do Nostr. O Equinox publica o link, não envia o arquivo.'),
       h('form', { onsubmit: async (e) => {
         e.preventDefault();
         submit.disabled = true;
         try {
-          const { event, ok } = await publish(buildVideoEvent(form));
+          if (editing) await assertLatest(editing);
+          const { event, ok } = await publish(buildVideoEvent(form, now(), undefined, editing));
           catalog.addEvent(event);
-          toast(`Publicado em ${ok} relay${ok > 1 ? 's' : ''}.`);
+          const saved = parseVideoEvent(event);
+          if (editing) updateSavedEntry(saved);
+          toast(`${editing ? 'Alterações salvas' : 'Publicado'} em ${ok} relay${ok > 1 ? 's' : ''}.`);
           state.form = null;
+          // Se a pessoa saiu da tela enquanto o signer respondia, não a puxa de volta.
+          if (view() !== state) return;
           stack = [{ name: 'home' }];
-          go('detail', { item: parseVideoEvent(event) });
+          go('detail', { item: saved, active: saved });
         } catch (error) { toast(error.message); submit.disabled = false; }
       } },
-      field('Título', 'title', h('input', { maxlength: '200' })), category, episodeBox, links, detected,
+      field('Título', 'title', h('input', { maxlength: '200' })), category, episodeBox, language, languageNameField, links, detected, originField,
       field('Capa (link https, opcional)', 'image', h('input', { type: 'url' })),
       field('Sinopse', 'summary', h('textarea', { rows: '4' })),
       field('Hashtags', 'hashtags', h('input', { placeholder: 'acao ficcao' })),
@@ -450,6 +501,23 @@ const screens = {
 // ---------- Ações ----------
 
 const now = () => Math.floor(Date.now() / 1000);
+
+// Evita que uma edição feita sobre uma cópia antiga apague outra mais nova (de outro aparelho).
+async function assertLatest(previous) {
+  const d = previous.tags.find((t) => t[0] === 'd')?.[1] || '';
+  const found = await pool.querySync(settings.relays, { kinds: [previous.kind], authors: [previous.pubkey], '#d': [d] }, { maxWait: 4000 });
+  found.forEach((ev) => catalog.addEvent(ev));
+  const current = catalog.get(`${previous.kind}:${previous.pubkey}:${d}`);
+  if (current && current.createdAt > previous.created_at) {
+    throw new Error('Há uma versão mais nova desta publicação. Volte, abra-a de novo e edite.');
+  }
+}
+
+function updateSavedEntry(item) {
+  const key = keyOf(item);
+  save('mylist', load('mylist', []).map((e) => (e.key === key ? { key, item } : e)));
+}
+
 const LIST_ID = 'equinox-lista';
 
 async function backupList() {

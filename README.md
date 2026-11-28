@@ -4,7 +4,7 @@ Cliente **Nostr** para Android no formato de plataforma de **filmes, séries e a
 
 *Equinox is an open source Android Nostr client for movies, series and anime. The UI is in Brazilian Portuguese.*
 
-> **Estado do projeto: versão inicial (1.0.1).** O núcleo tem testes automatizados e a interface é testada no Chromium com rede e ponte Android simuladas. O app **ainda não foi validado em aparelho nem em emulador**. Veja o [checklist de teste](#checklist-em-aparelho).
+> **Estado do projeto: versão inicial (1.1.0).** O núcleo tem testes automatizados e a interface é testada no Chromium com rede e ponte Android simuladas. O app **ainda não foi validado em aparelho nem em emulador**. Veja o [checklist de teste](#checklist-em-aparelho).
 
 ## Recursos
 
@@ -12,7 +12,10 @@ Cliente **Nostr** para Android no formato de plataforma de **filmes, séries e a
 - Início com destaque e fileiras de Filmes, Séries e Anime
 - Séries com temporadas e episódios agrupados por autor
 - Aba **Acervo**, com busca ao vivo no Internet Archive
-- Várias fontes por título, com espelhos (`fallback`) para arquivos diretos
+- Várias fontes por título, com escolha da preferida, troca durante a reprodução e espelhos (`fallback`)
+- Link separado para "Abrir na fonte original"
+- Idioma do conteúdo, incluindo "Universal" e "Outro"
+- Edição das próprias publicações e cópia do `naddr` ou do link
 - Continuar de onde parou em arquivos de vídeo diretos (não vale para players incorporados)
 - Minha lista local, com cópia opcional e **pública** no Nostr (NIP-51)
 - Publicação e exclusão de títulos (NIP-71 e NIP-09)
@@ -27,7 +30,7 @@ Cliente **Nostr** para Android no formato de plataforma de **filmes, séries e a
 | YouTube | Player oficial incorporado |
 | Odysee | Player incorporado |
 | Internet Archive | `<video>` com o arquivo escolhido pela API de metadados; player incorporado como reserva |
-| pomf2.lain.la | `<video>` com o link direto |
+| pomf (pomf2.lain.la) | `<video>` com o link direto |
 | Mídia Nostr (nostr.build, Blossom etc.) | `<video>` com link https direto; HLS via hls.js quando necessário |
 
 Formatos que tocam dependem do WebView do aparelho. MP4 (H.264/AAC) e WebM são as escolhas seguras. MKV, MOV e OGV podem falhar.

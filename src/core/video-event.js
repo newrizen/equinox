@@ -1,6 +1,7 @@
 // Conversão entre eventos NIP-71 e os itens do catálogo.
 // As convenções próprias do Equinox estão documentadas em docs/PROTOCOL.md.
 import { parseSource, safeHttpsUrl } from './sources.js';
+import { languageTags, readLanguage, LANGUAGE_NAMESPACES } from './languages.js';
 
 export const VIDEO_KINDS = [21, 22, 34235, 34236];
 export const CATEGORIES = { filme: 'Filmes', serie: 'Séries', anime: 'Anime' };
@@ -110,41 +111,117 @@ export function parseVideoEvent(ev) {
     free: ev.tags.some((t) => t[0] === 'free-content' && t[1] === 'self-declared'),
     nsfw: ev.tags.some((t) => t[0] === 'content-warning') || hashtags.some((t) => NSFW_TAGS.has(t)),
     sources,
+    // Página que o botão "Abrir na fonte original" abre, se diferente do vídeo (tag origin, NIP-71).
+    originUrl: safeHttpsUrl(all(ev, 'origin')[0]?.[3])?.href || '',
+    ...readLanguage(ev.tags),
     event: ev,
+  };
+}
+
+// Tags que o formulário reescreve. Todas as outras sobrevivem a uma edição.
+const MANAGED = new Set(['d', 'title', 'published_at', 'alt', 'imeta', 'url', 'm', 'image', 'thumb', 'summary',
+  'series', 'season', 'episode', 'content-warning', 'free-content', 'origin', 'language-name', 't']);
+
+export const isEditable = (item) => Boolean(item?.event && (item.kind === 34235 || item.kind === 34236));
+
+// Sinônimo de OUTRA categoria mudaria a classificação do título.
+const conflictsWith = (tag, category) => Object.entries(CATEGORY_TAGS).some(([key, names]) => key !== category && names.includes(tag));
+const isLanguageTag = (t) => t[0] === 'language-name' ||
+  (t[0] === 'L' && LANGUAGE_NAMESPACES.includes(t[1])) || (t[0] === 'l' && LANGUAGE_NAMESPACES.includes(t[2]));
+
+/** Preenche o formulário de edição a partir de um evento já publicado. */
+export function formFromEvent(ev) {
+  const item = parseVideoEvent(ev);
+  const metaImages = all(ev, 'imeta').flatMap((t) => parseImeta(t).image);
+  const autoThumbs = new Set(item.sources.map((s) => s.thumb));
+  return {
+    title: item.title,
+    category: CATEGORIES[item.category] ? item.category : 'filme',
+    series: item.series,
+    season: item.season === null ? '' : String(item.season),
+    episode: item.episode === null ? '' : String(item.episode),
+    links: item.sources.map((s) => s.url).join('\n'),
+    originUrl: item.originUrl,
+    language: item.language,
+    languageName: item.languageName,
+    image: first(ev, 'image') || first(ev, 'thumb') || metaImages.find((u) => !autoThumbs.has(u)) || '',
+    summary: ev.content || first(ev, 'summary') || '',
+    hashtags: all(ev, 't').map((t) => t[1]).filter((t) => t && !['equinox', item.category].includes(t.toLowerCase())).join(' '),
+    nsfw: item.nsfw,
+    free: item.free,
   };
 }
 
 /**
  * Monta o evento (ainda sem assinatura) a partir do formulário de publicação.
+ * Com `previous`, gera uma nova versão do mesmo título (mesmo endereço).
  * Lança Error com mensagem para o usuário.
  */
-export function buildVideoEvent(form, now = Math.floor(Date.now() / 1000), dTag = randomId()) {
+export function buildVideoEvent(form, now = Math.floor(Date.now() / 1000), dTag = randomId(), previous = null) {
   const title = (form.title || '').trim();
   if (!title) throw new Error('Informe o título.');
   if (!CATEGORIES[form.category]) throw new Error('Escolha a categoria.');
   const links = (form.links || '').split(/\s+/).filter(Boolean);
   if (!links.length) throw new Error('Informe pelo menos um link de vídeo.');
-  const sources = links.map((link) => {
-    const source = parseSource(link);
-    if (!source) throw new Error(`Link não aceito: ${clip(link, 80)}`);
-    return source;
+
+  // Metadados que já existiam para cada link (mime, dimensão, espelhos...).
+  const oldImeta = (previous ? all(previous, 'imeta') : []).map((tag) => {
+    const meta = parseImeta(tag);
+    return { tag, meta, source: parseSource(meta.url, { mime: meta.m }) };
   });
+  const sources = [];
+  for (const link of links) {
+    const known = oldImeta.find((o) => o.source && (o.meta.url === link || o.source.url === link));
+    const source = known ? known.source : parseSource(link);
+    if (!source) throw new Error(`Link não aceito: ${clip(link, 80)}`);
+    if (!sources.some((s) => s.url === source.url)) sources.push(source);
+  }
   const image = (form.image || '').trim();
   if (image && !safeHttpsUrl(image)) throw new Error('A capa precisa ser um link https.');
+  const originRaw = (form.originUrl || '').trim();
+  const origin = originRaw ? safeHttpsUrl(originRaw) : null;
+  if (originRaw && !origin) throw new Error('O link da fonte original precisa ser https.');
 
-  // 34235 é endereçável: permite corrigir um link quebrado sem duplicar o título.
-  const tags = [['d', dTag], ['title', title], ['published_at', String(now)], ['alt', `Vídeo: ${title}`]];
+  if (previous && !(previous.kind === 34235 || previous.kind === 34236)) {
+    throw new Error('Este tipo de publicação não pode ser editado.');
+  }
+  const d = previous ? first(previous, 'd') || '' : dTag;
+  const publishedAt = (previous && first(previous, 'published_at')) || String(previous ? previous.created_at : now);
+  const oldCover = previous ? formFromEvent(previous).image : '';
+
+  // 34235 é endereçável: permite editar sem duplicar o título.
+  const tags = [['d', d], ['title', title], ['published_at', publishedAt], ['alt', `Vídeo: ${title}`]];
   for (const source of sources) {
-    const imeta = ['imeta', `url ${source.url}`];
-    if (source.mime) imeta.push(`m ${source.mime}`);
-    const thumb = image || source.thumb;
-    if (thumb) imeta.push(`image ${thumb}`);
+    const old = oldImeta.find((o) => o.source?.url === source.url);
+    let imeta;
+    if (old) {
+      imeta = [...old.tag];
+      if (image !== oldCover) {
+        imeta = imeta.filter((entry, i) => i === 0 || !String(entry).startsWith('image '));
+        const thumb = image || source.thumb;
+        if (thumb) imeta.push(`image ${thumb}`);
+      }
+    } else {
+      imeta = ['imeta', `url ${source.url}`];
+      if (source.mime) imeta.push(`m ${source.mime}`);
+      const thumb = image || source.thumb;
+      if (thumb) imeta.push(`image ${thumb}`);
+    }
     tags.push(imeta);
     if (source.player !== 'video') tags.push(['r', source.url]);
   }
+  // Faixas que o app não toca (áudio, outros formatos) não são apagadas.
+  tags.push(...oldImeta.filter((o) => !o.source && !o.meta.fallback.some((u) => parseSource(u, { mime: o.meta.m }))).map((o) => o.tag));
   if (image) tags.push(['image', image]);
+  if (origin) {
+    const oldOrigin = previous && all(previous, 'origin').find((t) => t[3] === originRaw);
+    const platform = origin.hostname.replace(/^www\./, '');
+    tags.push(oldOrigin || ['origin', platform, parseSource(origin.href)?.id || origin.pathname, origin.href]);
+  }
+  if (previous) tags.push(...all(previous, 'origin').filter((t) => !safeHttpsUrl(t[3])));
   const extra = (form.hashtags || '').split(/[\s,#]+/).filter(Boolean).map((t) => t.toLowerCase());
-  for (const t of new Set([form.category, 'equinox', ...extra])) tags.push(['t', t]);
+  const keptExtra = extra.filter((t) => !conflictsWith(t, form.category));
+  for (const t of new Set([form.category, 'equinox', ...keptExtra])) tags.push(['t', t]);
   if (form.category !== 'filme') {
     const series = (form.series || '').trim();
     if (series) tags.push(['series', series]);
@@ -155,9 +232,29 @@ export function buildVideoEvent(form, now = Math.floor(Date.now() / 1000), dTag 
       tags.push([key, value]);
     }
   }
+  // Idioma não alterado: mantém os rótulos originais, inclusive códigos que o app não lista.
+  const before = previous && readLanguage(previous.tags);
+  const unchanged = before && before.language === (form.language || '') &&
+    (form.language !== 'other' || before.languageName === (form.languageName || '').trim());
+  tags.push(...(unchanged ? previous.tags.filter(isLanguageTag) : languageTags(form.language, form.languageName)));
   if (form.free) tags.push(['free-content', 'self-declared']);
-  if (form.nsfw) tags.push(['content-warning', 'Conteúdo adulto']);
-  return { kind: 34235, created_at: now, tags, content: (form.summary || '').trim() };
+  if (form.nsfw) tags.push((previous && all(previous, 'content-warning')[0]) || ['content-warning', 'Conteúdo adulto']);
+
+  if (previous) {
+    for (const tag of previous.tags) {
+      if (MANAGED.has(tag[0])) continue;
+      if (isLanguageTag(tag)) continue;
+      // Um "r" que apontava para um vídeo é recriado acima; os demais ficam.
+      if (tag[0] === 'r' && parseSource(tag[1])) continue;
+      tags.push(tag);
+    }
+  }
+  return {
+    kind: previous ? previous.kind : 34235,
+    created_at: previous ? Math.max(now, previous.created_at + 1) : now,
+    tags,
+    content: (form.summary || '').trim(),
+  };
 }
 
 function randomId() {

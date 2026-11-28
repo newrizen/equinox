@@ -52,6 +52,10 @@ export const bridge = {
     native?.clearSession(token);
   },
   setSecureScreen: (on) => native?.setSecureScreen(token, on),
+  async copyText(text) {
+    if (native) return native.copyText(token, text);
+    try { await navigator.clipboard.writeText(text); return true; } catch { return false; }
+  },
   openExternal(url) {
     if (native) native.openExternal(token, url);
     else window.open(url, '_blank', 'noopener');

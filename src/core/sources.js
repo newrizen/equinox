@@ -8,7 +8,7 @@ export const SOURCE_LABELS = {
   youtube: 'YouTube',
   odysee: 'Odysee',
   archive: 'Internet Archive',
-  pomf: 'pomf2.lain.la',
+  pomf: 'pomf',
   nostr: 'Mídia Nostr',
 };
 

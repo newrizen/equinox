@@ -14,7 +14,8 @@ export function createPlayer(item, itemKey) {
   const picker = h('div', { class: 'chips' });
   const files = h('div', { class: 'files' });
   const external = h('button', { class: 'btn ghost' }, 'Abrir na fonte original');
-  const element = h('div', { class: 'player' }, stage, message, picker, files, external);
+  const pickerLabel = item.sources.length > 1 ? h('p', { class: 'muted picker-label' }, 'Escolha a fonte do vídeo:') : null;
+  const element = h('div', { class: 'player' }, stage, message, pickerLabel, picker, files, external);
   let hls = null;
   let video = null;
   let generation = 0;
@@ -115,15 +116,20 @@ export function createPlayer(item, itemKey) {
     const source = item.sources[index];
     clear();
     files.replaceChildren();
-    external.onclick = () => bridge.openExternal(source.url);
+    // O autor pode apontar uma página diferente do vídeo que está tocando.
+    external.onclick = () => bridge.openExternal(item.originUrl || source.url);
     picker.querySelectorAll('button').forEach((b, n) => b.setAttribute('aria-pressed', String(n === index)));
     if (source.player === 'iframe') iframe(source.embed);
     else if (source.player === 'archive') archive(source);
     else direct([source.src, ...(source.fallbacks || [])], source.mime, itemKey);
   }
 
-  picker.append(...item.sources.map((s, i) => h('button', { class: 'chip', onclick: () => select(i) },
-    `${SOURCE_LABELS[s.type]}${s.dim ? ` ${s.dim}` : ''}`)));
+  // Duas fontes do mesmo serviço são numeradas para dar para distinguir.
+  const total = (type) => item.sources.filter((s) => s.type === type).length;
+  picker.append(...item.sources.map((s, i) => {
+    const number = total(s.type) > 1 ? ` ${item.sources.slice(0, i + 1).filter((o) => o.type === s.type).length}` : '';
+    return h('button', { class: 'chip', onclick: () => select(i) }, `${SOURCE_LABELS[s.type]}${number}${s.dim ? ` (${s.dim})` : ''}`);
+  }));
   select(0);
   return { element, destroy: clear, pause: () => { saveProgress(); video?.pause(); } };
 }

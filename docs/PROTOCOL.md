@@ -34,7 +34,30 @@ Marcação opcional "Conteúdo autoral, de domínio público ou licença livre":
 
 É uma extensão do Equinox. O selo mostra uma declaração de quem publicou, sem verificação, e não identifica qual é a licença.
 
+## Idioma
+
+Rótulo NIP-32. Idiomas da lista usam o código ISO 639-1:
+
+```json
+["L", "ISO-639-1"], ["l", "pt", "ISO-639-1"]
+```
+
+"Universal" e "Outro" não são códigos ISO e usam o espaço `equinox-language` (`universal` ou `other`). O nome digitado em "Outro" vai em `["language-name", "..."]`.
+
+## Link da fonte original
+
+Usa a tag `origin` do NIP-71, `["origin", "<plataforma>", "<id>", "<url>"]`. Ela só define o botão "Abrir na fonte original" e não entra na lista de reprodução.
+
+## Edição e compartilhamento
+
+Editar publica uma nova versão de um evento endereçável (34235 ou 34236) com o mesmo `d`, `published_at` preservado e `created_at` maior. Tags que o formulário não conhece são mantidas. O `naddr` continua apontando para o título, mas relays que não receberem a edição podem entregar a versão antiga. Kinds 21 e 22 não são editáveis.
+
+O link copiado é `https://njump.me/<naddr>` (ver `src/core/share.js`).
+
 ## Fontes
+
+A primeira tag `imeta` é a fonte preferida.
+
 
 Cada fonte vai em uma tag `imeta`. O NIP-71 prevê em `url` o arquivo de vídeo. Para YouTube, Odysee e páginas do Internet Archive, o Equinox coloca o link da página em `url`, sem `m`, e repete o link em uma tag `r`. **Isso é uma convenção do Equinox:** outros clientes podem não tocar esses itens.
 
