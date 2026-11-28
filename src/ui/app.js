@@ -144,6 +144,14 @@ function card(item) {
     poster(item), h('strong', null, item.title), h('small', null, meta));
 }
 
+const FREE_LABEL = 'Conteúdo autoral, de domínio público ou licença livre.';
+
+// O selo é uma declaração de quem publicou; o app não tem como verificá-la.
+const freeSeal = () => h('button', {
+  type: 'button', class: 'seal', title: FREE_LABEL, 'aria-label': `Selo: ${FREE_LABEL}`,
+  onclick: () => toast(`${FREE_LABEL} Declaração de quem publicou.`),
+}, h('span', { 'aria-hidden': 'true' }, '✓'));
+
 const grid = (items) => h('div', { class: 'grid' }, items.map(card));
 const row = (title, items) => items.length ? h('section', null, h('h2', null, title), h('div', { class: 'row' }, items.slice(0, 20).map(card))) : null;
 const header = (title) => h('header', { class: 'top' }, h('button', { class: 'icon', 'aria-label': 'Voltar', onclick: back }, '‹'), h('h1', null, title));
@@ -332,7 +340,9 @@ const screens = {
     return h('div', null, header(item.series || item.title), player.element,
       h('h2', { class: 'title' }, active.title), author,
       h('div', { class: 'actions' }, actions),
-      active.summary ? h('p', { class: 'summary' }, active.summary) : null,
+      active.summary || active.free ? h('div', { class: 'description' },
+        active.free ? freeSeal() : null,
+        active.summary ? h('p', { class: 'summary' }, active.summary) : null) : null,
       episodes.length > 1 ? h('section', null, h('h2', null, 'Episódios'), episodes.map((ep) => h('button', {
         class: 'file', 'aria-pressed': String(ep.id === active.id), onclick: () => { state.active = ep; render(); window.scrollTo(0, 0); },
       }, `T${ep.season ?? 1}${ep.episode === null ? '' : ` E${ep.episode}`} · ${ep.title}`))) : null);
@@ -363,14 +373,13 @@ const screens = {
     category.addEventListener('input', () => { episodeBox.hidden = form.category === 'filme'; });
     episodeBox.hidden = form.category === 'filme';
     const nsfw = h('input', { type: 'checkbox', checked: Boolean(form.nsfw), onchange: (e) => { form.nsfw = e.target.checked; } });
-    const rights = h('input', { type: 'checkbox' });
-    const submit = h('button', { class: 'btn primary wide', type: 'submit' }, 'Assinar e publicar');
+    const free = h('input', { type: 'checkbox', checked: Boolean(form.free), onchange: (e) => { form.free = e.target.checked; } });
+    const submit = h('button', { class: 'btn primary wide', type: 'submit' }, 'Publicar');
     preview();
     return h('div', null, h('header', { class: 'top' }, h('h1', null, 'Publicar')),
       h('p', { class: 'muted' }, 'Aceita YouTube, Odysee, Internet Archive, pomf2.lain.la e arquivos de vídeo https de servidores de mídia do Nostr. O Equinox publica o link, não envia o arquivo.'),
       h('form', { onsubmit: async (e) => {
         e.preventDefault();
-        if (!rights.checked) { toast('Confirme que você pode compartilhar este conteúdo.'); return; }
         submit.disabled = true;
         try {
           const { event, ok } = await publish(buildVideoEvent(form));
@@ -386,7 +395,7 @@ const screens = {
       field('Sinopse', 'summary', h('textarea', { rows: '4' })),
       field('Hashtags', 'hashtags', h('input', { placeholder: 'acao ficcao' })),
       h('label', { class: 'check' }, nsfw, 'Conteúdo adulto ou sensível'),
-      h('label', { class: 'check' }, rights, 'Tenho o direito de compartilhar este conteúdo, ou ele é de domínio público ou licença livre.'),
+      h('label', { class: 'check' }, free, FREE_LABEL),
       submit));
   },
 
@@ -434,7 +443,7 @@ const screens = {
       } }, input, h('button', { class: 'btn', type: 'submit' }, 'Adicionar')),
       h('button', { class: 'btn ghost', onclick: () => setRelays([...DEFAULT_RELAYS]) }, 'Restaurar relays padrão'),
       h('h2', null, 'Sobre'),
-      h('p', { class: 'muted' }, 'Equinox 1.0.0, software livre sob GPL-3.0-or-later. O app não hospeda vídeos nem tem servidor próprio: o conteúdo vem dos relays e das fontes que você acessa.'));
+      h('p', { class: 'muted' }, `Equinox ${__APP_VERSION__}, software livre sob GPL-3.0-or-later. O app não hospeda vídeos nem tem servidor próprio: o conteúdo vem dos relays e das fontes que você acessa.`));
   },
 };
 

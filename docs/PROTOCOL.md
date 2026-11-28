@@ -24,6 +24,16 @@ O NIP-71 não define séries. O Equinox usa tags adicionais, que outros clientes
 
 Episódios são agrupados por **autor + nome da série**, para que ninguém insira episódios na série de outra pessoa.
 
+## Selo de conteúdo livre
+
+Marcação opcional "Conteúdo autoral, de domínio público ou licença livre":
+
+```json
+["free-content", "self-declared"]
+```
+
+É uma extensão do Equinox. O selo mostra uma declaração de quem publicou, sem verificação, e não identifica qual é a licença.
+
 ## Fontes
 
 Cada fonte vai em uma tag `imeta`. O NIP-71 prevê em `url` o arquivo de vídeo. Para YouTube, Odysee e páginas do Internet Archive, o Equinox coloca o link da página em `url`, sem `m`, e repete o link em uma tag `r`. **Isso é uma convenção do Equinox:** outros clientes podem não tocar esses itens.

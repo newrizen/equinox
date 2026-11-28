@@ -76,6 +76,13 @@ test('publicar e ler de volta (série com várias fontes)', () => {
   assert.ok(item.tags.includes('ação'));
 });
 
+test('selo de conteúdo livre: opcional e preservado na leitura', () => {
+  const marked = video({ free: true });
+  assert.ok(marked.tags.some((t) => t[0] === 'free-content'));
+  assert.equal(parseVideoEvent(marked).free, true);
+  assert.equal(parseVideoEvent(video()).free, false);
+});
+
 test('formulário inválido gera erro legível', () => {
   assert.throws(() => buildVideoEvent({ title: '', category: 'filme', links: 'x' }), /título/);
   assert.throws(() => video({ links: 'https://example.com/pagina' }), /não aceito/);

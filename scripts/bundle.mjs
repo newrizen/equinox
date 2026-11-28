@@ -1,13 +1,15 @@
 // Empacota a interface em build/web (usada pelo APK e pelos testes de UI).
 import { build } from 'esbuild';
-import { cp, mkdir, rm } from 'node:fs/promises';
+import { cp, mkdir, readFile, rm } from 'node:fs/promises';
 
+const { version } = JSON.parse(await readFile('package.json', 'utf8'));
 await rm('build/web', { recursive: true, force: true });
 await mkdir('build/web', { recursive: true });
 await build({
   entryPoints: ['src/ui/app.js'],
   outfile: 'build/web/app.js',
   bundle: true,
+  define: { __APP_VERSION__: JSON.stringify(version) },
   minify: true,
   format: 'iife',
   target: 'chrome80',

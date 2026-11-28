@@ -137,13 +137,17 @@ with sync_playwright() as p:
     expect(page.locator(".detected .bad")).to_have_count(1)
     page.get_by_label("Links do vídeo").fill("https://video.nostr.build/curta.webm")
     expect(page.locator(".detected .ok")).to_contain_text("Mídia Nostr")
-    before = len(published)
-    page.get_by_role("button", name="Assinar e publicar").click()
-    expect(page.locator("#toast")).to_contain_text("pode compartilhar"); assert len(published) == before
+    expect(page.get_by_label("Conteúdo autoral")).not_to_be_checked()
+    page.get_by_label("Conteúdo autoral").check()
+    page.get_by_label("Sinopse").fill("Um curta de teste.")
     page.screenshot(path=SHOTS / "4-publicar.png")
-    page.get_by_label("Tenho o direito").check()
-    page.get_by_role("button", name="Assinar e publicar").click()
+    page.get_by_role("button", name="Publicar", exact=True).and_(page.locator("[type=submit]")).click()
     expect(page.locator("h2.title")).to_have_text("Meu Curta")
+    expect(page.locator(".description .seal")).to_be_visible()
+    page.locator(".seal").click()
+    expect(page.locator("#toast")).to_contain_text("Declaração de quem publicou")
+    page.screenshot(path=SHOTS / "6-selo.png")
+    assert ["free-content", "self-declared"] in published[-1]["tags"]
     ev = published[-1]
     assert ev["kind"] == 34235 and ev["pubkey"] == fx["pubkey"] and node("verify", json.dumps(ev)); ok("publicação NIP-71 assinada com nsec")
     page.get_by_role("button", name="Excluir publicação").click()
@@ -183,13 +187,14 @@ with sync_playwright() as p:
     nav(page, "Publicar")
     page.get_by_label("Título").fill("Via Amber")
     page.get_by_label("Links do vídeo").fill("https://youtu.be/dQw4w9WgXcQ")
-    page.get_by_label("Tenho o direito").check()
     mode["reject"] = True; before = len(published)
-    page.get_by_role("button", name="Assinar e publicar").click()
+    page.locator("form [type=submit]").click()
     expect(page.locator("#toast")).to_contain_text("recusado"); assert len(published) == before
     mode["reject"] = False
-    page.get_by_role("button", name="Assinar e publicar").click()
+    page.locator("form [type=submit]").click()
     expect(page.locator("h2.title")).to_have_text("Via Amber")
+    expect(page.locator(".seal")).to_have_count(0)
+    assert not any(t[0] == "free-content" for t in published[-1]["tags"]); ok("publicação sem marcar a caixa sai sem selo")
     assert node("verify", json.dumps(published[-1])); ok("assinatura via ponte Amber: recusa e aprovação")
     context.close()
 

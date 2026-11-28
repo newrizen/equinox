@@ -107,6 +107,7 @@ export function parseVideoEvent(ev) {
     season: toInt(first(ev, 'season')),
     episode: toInt(first(ev, 'episode')),
     duration: Number(first(ev, 'duration')) || duration,
+    free: ev.tags.some((t) => t[0] === 'free-content' && t[1] === 'self-declared'),
     nsfw: ev.tags.some((t) => t[0] === 'content-warning') || hashtags.some((t) => NSFW_TAGS.has(t)),
     sources,
     event: ev,
@@ -154,6 +155,7 @@ export function buildVideoEvent(form, now = Math.floor(Date.now() / 1000), dTag 
       tags.push([key, value]);
     }
   }
+  if (form.free) tags.push(['free-content', 'self-declared']);
   if (form.nsfw) tags.push(['content-warning', 'Conteúdo adulto']);
   return { kind: 34235, created_at: now, tags, content: (form.summary || '').trim() };
 }
