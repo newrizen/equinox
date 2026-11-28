@@ -1,0 +1,205 @@
+"""Teste de ponta a ponta da interface no Chromium, com relays, sites de vídeo e ponte Android simulados.
+
+Não substitui o teste em aparelho: não exercita o código Java nem os players reais.
+Uso: npm run web && npm run test:ui   (requer playwright e ffmpeg)
+"""
+import json, subprocess, tempfile
+from pathlib import Path
+from playwright.sync_api import sync_playwright, expect
+
+ROOT = Path(__file__).resolve().parent.parent
+ORIGIN = "https://io.github.equinoxnostr"
+SHOTS = ROOT / "build" / "screenshots"
+SHOTS.mkdir(parents=True, exist_ok=True)
+TYPES = {".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml"}
+
+def node(*args):
+    return json.loads(subprocess.check_output(["node", "test/e2e-helper.mjs", *args], cwd=ROOT))
+
+fx = node("fixtures")
+clip = Path(tempfile.mkdtemp()) / "clip.webm"
+subprocess.run(["ffmpeg", "-loglevel", "error", "-f", "lavfi", "-i", "testsrc=size=320x180:rate=10",
+                "-t", "3", "-c:v", "libvpx", str(clip)], check=True)
+published, requested, errors = [], [], []
+
+def relay(ws):
+    def on_message(raw):
+        msg = json.loads(raw)
+        if msg[0] == "REQ":
+            sub, filters = msg[1], msg[2:]
+            for ev in fx["events"] + published:
+                for f in filters:
+                    if "kinds" in f and ev["kind"] not in f["kinds"]: continue
+                    if "authors" in f and ev["pubkey"] not in f["authors"]: continue
+                    if "ids" in f and ev["id"] not in f["ids"]: continue
+                    if "#d" in f and not any(t[0] == "d" and t[1] in f["#d"] for t in ev["tags"]): continue
+                    if "#t" in f and not any(t[0] == "t" and t[1] in f["#t"] for t in ev["tags"]): continue
+                    ws.send(json.dumps(["EVENT", sub, ev])); break
+            ws.send(json.dumps(["EOSE", sub]))
+        elif msg[0] == "EVENT":
+            published.append(msg[1])
+            ws.send(json.dumps(["OK", msg[1]["id"], True, ""]))
+    ws.on_message(on_message)
+
+def route(r):
+    url = r.request.url
+    requested.append(url)
+    cors = {"Access-Control-Allow-Origin": "*"}
+    if url.startswith(ORIGIN):
+        f = ROOT / "build/web" / url[len(ORIGIN) + 1:]
+        if not f.is_file(): return r.fulfill(status=404)
+        body = f.read_bytes()
+        if f.name == "index.html": body = body.replace(b"__EQUINOX_TOKEN__", b"token-de-teste")
+        return r.fulfill(body=body, content_type=TYPES.get(f.suffix, "text/plain"))
+    if url.startswith("https://archive.org/metadata/"):
+        return r.fulfill(json={"files": [{"name": "ep1.webm"}, {"name": "ep2.webm"}]}, headers=cors)
+    if url.startswith("https://archive.org/advancedsearch.php"):
+        return r.fulfill(json={"response": {"docs": [{"identifier": "classico", "title": "Clássico do Acervo", "year": "1920"}]}}, headers=cors)
+    if "quebrado.webm" in url: return r.fulfill(status=404)
+    if url.endswith(".webm"): return r.fulfill(body=clip.read_bytes(), content_type="video/webm", headers=cors)
+    if any(h in url for h in ("youtube.com/embed", "odysee.com/$/embed", "archive.org/embed")):
+        return r.fulfill(body="<body style='background:#222;color:#999;font:14px sans-serif;text-align:center;padding-top:80px'>player externo (simulado)", content_type="text/html")
+    return r.abort()
+
+def start(browser, init=None):
+    context = browser.new_context(viewport={"width": 390, "height": 844}, device_scale_factor=2, is_mobile=True, has_touch=True)
+    context.route("**/*", route)
+    context.route_web_socket("**/*", relay)
+    page = context.new_page()
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.on("console", lambda m: m.type == "error" and "Content Security Policy" in m.text and errors.append(m.text))
+    if init: init(page)
+    page.goto(f"{ORIGIN}/index.html")
+    return context, page
+
+def ok(text): print("✓", text)
+def nav(page, name): page.locator("#nav button", has_text=name).click()
+def card(page, title): page.locator(".card", has_text=title).first.click()
+def playing(page):
+    page.wait_for_function("() => document.querySelector('video')?.readyState >= 2", timeout=10000)
+
+with sync_playwright() as p:
+    browser = p.chromium.launch()
+
+    # ---------- Sessão com nsec ----------
+    context, page = start(browser)
+    page.screenshot(path=SHOTS / "1-login.png")
+    box = page.get_by_label("Chave privada nsec")
+    box.fill("nsec1invalida"); page.get_by_role("button", name="Entrar com nsec").click()
+    expect(page.locator("#toast")).to_contain_text("inválida"); ok("nsec inválida é recusada")
+    box.fill(fx["nsec"]); page.get_by_role("button", name="Entrar com nsec").click()
+    expect(page.locator(".card", has_text="Série Teste")).to_contain_text("2 episódios")
+    expect(page.locator(".card", has_text="Anime Direto")).to_be_visible()
+    expect(page.get_by_text("ADULTO ESCONDIDO")).to_have_count(0)
+    page.wait_for_timeout(600)
+    assert not page.evaluate("window.pwned"), "XSS"
+    assert fx["nsec"] not in page.evaluate("JSON.stringify(localStorage)")
+    ok("login, catálogo, séries agrupadas, adulto oculto, HTML hostil inerte, nsec fora do localStorage")
+    page.screenshot(path=SHOTS / "2-inicio.png")
+
+    card(page, "Série Teste")
+    expect(page.locator("iframe")).to_have_attribute("src", "https://www.youtube.com/embed/dQw4w9WgXcQ?playsinline=1&rel=0")
+    page.get_by_role("button", name="T1 E2 · Segundo").click()
+    expect(page.locator("iframe")).to_have_attribute("src", "https://odysee.com/$/embed/@canal:a/video:b")
+    assert "allow-top-navigation" not in page.locator("iframe").get_attribute("sandbox")
+    ok("YouTube, Odysee, troca de episódio e iframe em sandbox")
+    page.evaluate("window.__equinoxBack()")
+    expect(page.locator(".card", has_text="Série Teste")).to_be_visible(); ok("botão voltar")
+
+    card(page, "Anime Direto"); playing(page)
+    page.screenshot(path=SHOTS / "3-player.png")
+    page.get_by_role("button", name="YouTube", exact=True).click()
+    expect(page.locator("video")).to_have_count(0); expect(page.locator("iframe")).to_have_count(1)
+    ok("arquivo direto do pomf2 carrega e a troca de fonte funciona")
+    page.get_by_role("button", name="☆ Minha lista").click()
+    nav(page, "Minha lista"); expect(page.locator(".card", has_text="Anime Direto")).to_be_visible()
+    page.get_by_role("button", name="Salvar no Nostr").click()
+    expect(page.locator("#toast")).to_contain_text("Lista salva")
+    assert published[-1]["kind"] == 30003 and node("verify", json.dumps(published[-1])); ok("minha lista local e cópia NIP-51 assinada")
+
+    nav(page, "Início"); card(page, "Filme do Arquivo"); playing(page)
+    expect(page.locator(".files button")).to_have_count(2)
+    page.locator(".files button", has_text="ep2").click(); playing(page)
+    assert page.locator("video").get_attribute("src").endswith("/item-teste/ep2.webm"); ok("Internet Archive: arquivos resolvidos e tocando")
+
+    nav(page, "Início"); card(page, "Espelho Nostr")
+    expect(page.locator(".player-msg")).to_contain_text("Não foi possível tocar"); ok("link fora do ar mostra erro legível")
+
+    nav(page, "Início"); page.get_by_role("button", name="Acervo", exact=True).click()
+    expect(page.locator(".card", has_text="Clássico do Acervo")).to_be_visible(); ok("aba Acervo")
+
+    nav(page, "Buscar"); page.get_by_label("Buscar", exact=True).fill("serie")
+    expect(page.locator(".card", has_text="Série Teste")).to_be_visible(); ok("busca sem acento")
+
+    nav(page, "Publicar")
+    page.get_by_label("Título").fill("Meu Curta")
+    page.get_by_label("Links do vídeo").fill("https://example.com/pagina")
+    expect(page.locator(".detected .bad")).to_have_count(1)
+    page.get_by_label("Links do vídeo").fill("https://video.nostr.build/curta.webm")
+    expect(page.locator(".detected .ok")).to_contain_text("Mídia Nostr")
+    before = len(published)
+    page.get_by_role("button", name="Assinar e publicar").click()
+    expect(page.locator("#toast")).to_contain_text("pode compartilhar"); assert len(published) == before
+    page.screenshot(path=SHOTS / "4-publicar.png")
+    page.get_by_label("Tenho o direito").check()
+    page.get_by_role("button", name="Assinar e publicar").click()
+    expect(page.locator("h2.title")).to_have_text("Meu Curta")
+    ev = published[-1]
+    assert ev["kind"] == 34235 and ev["pubkey"] == fx["pubkey"] and node("verify", json.dumps(ev)); ok("publicação NIP-71 assinada com nsec")
+    page.get_by_role("button", name="Excluir publicação").click()
+    page.get_by_role("button", name="Toque de novo para excluir").click()
+    expect(page.locator("#toast")).to_contain_text("exclusão enviado")
+    assert published[-1]["kind"] == 5; ok("exclusão NIP-09")
+
+    nav(page, "Ajustes"); page.screenshot(path=SHOTS / "5-ajustes.png")
+    page.get_by_label("Novo relay").fill("http://inseguro.com"); page.get_by_role("button", name="Adicionar").click()
+    expect(page.locator("#toast")).to_contain_text("wss://")
+    page.get_by_role("button", name="Sair e apagar").click()
+    expect(page.get_by_role("button", name="Entrar com Amber")).to_be_visible(); ok("relay inseguro recusado e logout")
+    context.close()
+
+    # ---------- Sessão com Amber (ponte simulada) ----------
+    mode = {"reject": False}
+    def amber_init(page):
+        page.expose_function("fakeSign", lambda raw: json.dumps(node("sign", raw, fx["secret"])))
+        page.expose_function("rejecting", lambda: mode["reject"])
+        page.add_init_script("""
+          const reply = (r) => setTimeout(() => window.__equinoxSignerResult(r), 20);
+          const check = (t) => { if (t !== 'token-de-teste') throw new Error('token'); };
+          window.EquinoxNative = {
+            signerAvailable: (t) => (check(t), true),
+            signerGetPublicKey: (t, id) => { check(t); reply({ id, result: '%s', package: 'com.greenart7c3.nostrsigner' }); },
+            signerSignEvent: async (t, id, json) => { check(t); reply(await window.rejecting() ? { id, error: 'Pedido recusado no signer.' } : { id, event: await window.fakeSign(json) }); },
+            loadSession: (t) => (check(t), sessionStorage.getItem('s')),
+            saveSession: (t, v) => (check(t), sessionStorage.setItem('s', v), true),
+            clearSession: (t) => (check(t), sessionStorage.removeItem('s')),
+            setSecureScreen: (t) => check(t), openExternal: (t) => check(t),
+          };""" % fx["pubkey"])
+    context, page = start(browser, amber_init)
+    page.get_by_role("button", name="Entrar com Amber").click()
+    expect(page.locator(".card", has_text="Anime Direto")).to_be_visible()
+    assert "nsec" not in page.evaluate("sessionStorage.getItem('s')").replace('"nsec"', "")
+    page.reload(); expect(page.locator(".card", has_text="Anime Direto")).to_be_visible(); ok("login Amber e sessão restaurada")
+    nav(page, "Publicar")
+    page.get_by_label("Título").fill("Via Amber")
+    page.get_by_label("Links do vídeo").fill("https://youtu.be/dQw4w9WgXcQ")
+    page.get_by_label("Tenho o direito").check()
+    mode["reject"] = True; before = len(published)
+    page.get_by_role("button", name="Assinar e publicar").click()
+    expect(page.locator("#toast")).to_contain_text("recusado"); assert len(published) == before
+    mode["reject"] = False
+    page.get_by_role("button", name="Assinar e publicar").click()
+    expect(page.locator("h2.title")).to_have_text("Via Amber")
+    assert node("verify", json.dumps(published[-1])); ok("assinatura via ponte Amber: recusa e aprovação")
+    context.close()
+
+    # ---------- Visitante ----------
+    context, page = start(browser)
+    page.get_by_role("button", name="Explorar sem entrar").click()
+    expect(page.locator(".card", has_text="Anime Direto")).to_be_visible()
+    nav(page, "Publicar"); expect(page.get_by_role("button", name="Fazer login")).to_be_visible(); ok("modo visitante")
+    context.close()
+    browser.close()
+
+assert not errors, errors
+print("\nTodos os fluxos passaram. Capturas em build/screenshots/")

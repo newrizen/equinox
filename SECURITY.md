@@ -1,0 +1,24 @@
+# Segurança
+
+## Medidas
+
+- **Ponte nativa protegida por token.** `addJavascriptInterface` fica visível para todos os frames. Cada método exige um token aleatório, inserido só na página principal. A página é recusada se pedida por um iframe.
+- A janela principal não navega para fora da interface do app. Os players ficam em `iframe` com `sandbox`, sem navegação do topo e sem pop-ups.
+- CSP restritiva; textos da rede são inseridos como texto, nunca como HTML.
+- Somente `https://` e `wss://`.
+- nsec cifrada com AES-GCM e chave no Android Keystore; backup do app desativado; captura de tela bloqueada na tela de login.
+- Respostas do signer são verificadas antes de publicar.
+- Única permissão pedida: internet.
+
+## Limites
+
+- **Não houve auditoria externa.** O código Java ainda não foi testado em aparelho.
+- No login por nsec, a chave fica na memória do WebView enquanto o app está aberto. Uma falha de execução de código na interface ou no WebView poderia expô-la. Prefira o Amber.
+- A tela de login bloqueia capturas, mas não protege contra teclado malicioso ou área de transferência observada.
+- Relays, sites de vídeo e servidores de imagens veem o seu IP. O app não tem Tor nem proxy próprio.
+- A moderação é limitada: conteúdo adulto sem marcação pode aparecer, principalmente com o feed sem categoria ativado.
+- Minha lista, silenciados e progresso são preferências do aparelho e não são apagados no logout.
+
+## Relatar uma falha
+
+Use o recurso *Report a vulnerability* (aba **Security** do repositório). Não abra uma issue pública. Quem mantém o repositório precisa ativar o *Private vulnerability reporting* nas configurações.

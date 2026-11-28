@@ -1,0 +1,23 @@
+{
+  "name": "equinox",
+  "version": "1.0.0",
+  "description": "Cliente Nostr open source de filmes, séries e anime para Android",
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "web": "node scripts/bundle.mjs",
+    "apk": "bash scripts/build-apk.sh",
+    "test:ui": "python3 scripts/e2e.py"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "GPL-3.0-or-later",
+  "dependencies": {
+    "hls.js": "1.6.13",
+    "nostr-tools": "2.23.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  },
+  "private": true,
+  "type": "module"
+}

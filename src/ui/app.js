@@ -1,0 +1,521 @@
+import { SimplePool } from 'nostr-tools/pool';
+import * as nip19 from 'nostr-tools/nip19';
+import { h, toast } from './dom.js';
+import { bridge } from './native.js';
+import { load, save } from './store.js';
+import { createPlayer } from './player.js';
+import { Catalog, groupSeries, keyOf, seriesKey, compareEpisodes } from '../core/catalog.js';
+import { VIDEO_KINDS, CATEGORIES, CATEGORY_TAGS, buildVideoEvent, parseVideoEvent } from '../core/video-event.js';
+import { LocalSigner, AmberSigner, normalizePubkey } from '../core/signers.js';
+import { DEFAULT_RELAYS, normalizeRelay } from '../core/relays.js';
+import { SOURCE_LABELS, parseSource } from '../core/sources.js';
+import { ARCHIVE_SHELVES, archiveSearchUrl, archiveDocToItem } from '../core/archive-search.js';
+
+const root = document.getElementById('app');
+const nav = document.getElementById('nav');
+const pool = new SimplePool();
+let catalog = new Catalog();
+const profiles = new Map();
+const settings = {
+  relays: load('relays', DEFAULT_RELAYS),
+  showNsfw: load('showNsfw', false),
+  showUncategorized: load('showUncategorized', false),
+  muted: new Set(load('muted', [])),
+};
+
+let signer = null;
+let stack = [{ name: 'login' }];
+let player = null;
+let subscriptions = [];
+let loading = false;
+let renderTimer = null;
+
+// ---------- Rede ----------
+
+function startFeed() {
+  subscriptions.forEach((s) => s.close());
+  subscriptions = [];
+  loading = true;
+  const tags = [...Object.values(CATEGORY_TAGS).flat(), 'equinox'];
+  const filters = [
+    { kinds: VIDEO_KINDS, '#t': tags, limit: 300 },
+    { kinds: VIDEO_KINDS, limit: 200 },
+  ];
+  if (signer) filters.push({ kinds: VIDEO_KINDS, authors: [signer.pubkey], limit: 200 });
+  let remaining = filters.length;
+  for (const filter of filters) {
+    let done = false;
+    subscriptions.push(pool.subscribeMany(settings.relays, filter, {
+      maxWait: 7000,
+      onevent: (ev) => { if (catalog.addEvent(ev)) scheduleRender(); },
+      oneose: () => {
+        if (done) return;
+        done = true;
+        if (--remaining === 0) { loading = false; loadDeletions(); scheduleRender(); }
+      },
+    }));
+  }
+}
+
+async function loadDeletions() {
+  const authors = [...new Set([...catalog.items.values()].map((i) => i.pubkey))].slice(0, 500);
+  if (!authors.length) return;
+  const events = await pool.querySync(settings.relays, { kinds: [5], authors, limit: 500 }, { maxWait: 6000 });
+  events.forEach((ev) => catalog.addEvent(ev));
+  scheduleRender();
+}
+
+async function publish(template) {
+  if (!signer) throw new Error('Entre com nsec ou Amber para publicar.');
+  const event = await signer.signEvent(template);
+  const results = await Promise.allSettled(pool.publish(settings.relays, event, { maxWait: 8000 }));
+  // O pool resolve com texto de erro quando não consegue conectar.
+  const ok = results.filter((r) => r.status === 'fulfilled' && !/^(connection failure|connection skipped|duplicate url)/.test(r.value)).length;
+  if (!ok) throw new Error('Nenhum relay aceitou o evento. Confira os relays e a conexão.');
+  return { event, ok };
+}
+
+async function profileName(pubkey) {
+  if (!profiles.has(pubkey)) {
+    profiles.set(pubkey, pool.get(settings.relays, { kinds: [0], authors: [pubkey] }, { maxWait: 4000 })
+      .then((ev) => {
+        const meta = JSON.parse(ev?.content || '{}');
+        return String(meta.display_name || meta.name || '').slice(0, 60);
+      })
+      .catch(() => ''));
+  }
+  return (await profiles.get(pubkey)) || `${nip19.npubEncode(pubkey).slice(0, 12)}…`;
+}
+
+// ---------- Navegação ----------
+
+const view = () => stack[stack.length - 1];
+
+function go(name, params = {}) { stack.push({ name, ...params }); render(); window.scrollTo(0, 0); }
+function tab(name) { stack = name === 'home' ? [{ name }] : [{ name: 'home' }, { name }]; render(); window.scrollTo(0, 0); }
+function back() {
+  if (stack.length < 2) return false;
+  stack.pop();
+  render();
+  return true;
+}
+window.__equinoxBack = back;
+window.__equinoxPause = () => player?.pause();
+document.addEventListener('visibilitychange', () => { if (document.hidden) player?.pause(); });
+
+const NAV = [['home', '◐', 'Início'], ['search', '⌕', 'Buscar'], ['publish', '＋', 'Publicar'], ['mylist', '★', 'Minha lista'], ['settings', '☰', 'Ajustes']];
+
+// Só as telas de listagem são redesenhadas quando chegam eventos, para
+// não reiniciar o vídeo nem apagar o que está sendo digitado.
+function scheduleRender() {
+  clearTimeout(renderTimer);
+  renderTimer = setTimeout(() => {
+    if (view().name === 'home') render();
+    else if (view().name === 'search') view().refresh?.();
+  }, 350);
+}
+
+function render() {
+  player?.destroy();
+  player = null;
+  const current = view();
+  bridge.setSecureScreen(current.name === 'login');
+  nav.hidden = current.name === 'login';
+  nav.replaceChildren(...NAV.map(([name, icon, label]) => h('button', {
+    'aria-current': current.name === name ? 'page' : null, onclick: () => tab(name),
+  }, h('span', { 'aria-hidden': 'true' }, icon), label)));
+  root.replaceChildren(screens[current.name](current));
+}
+
+// ---------- Componentes ----------
+
+function poster(item) {
+  const box = h('span', { class: 'thumb' }, h('span', { class: 'thumb-title', 'aria-hidden': 'true' }, item.title));
+  if (item.image) {
+    box.append(h('img', { src: item.image, alt: '', loading: 'lazy', onerror: (e) => e.target.remove() }));
+  }
+  return box;
+}
+
+function card(item) {
+  const meta = item.episodes ? `${item.episodes.length} episódio${item.episodes.length > 1 ? 's' : ''}`
+    : [item.year, item.sources[0] && SOURCE_LABELS[item.sources[0].type]].filter(Boolean).join(' · ');
+  return h('button', { class: 'card', onclick: () => go('detail', { item }) },
+    poster(item), h('strong', null, item.title), h('small', null, meta));
+}
+
+const grid = (items) => h('div', { class: 'grid' }, items.map(card));
+const row = (title, items) => items.length ? h('section', null, h('h2', null, title), h('div', { class: 'row' }, items.slice(0, 20).map(card))) : null;
+const header = (title) => h('header', { class: 'top' }, h('button', { class: 'icon', 'aria-label': 'Voltar', onclick: back }, '‹'), h('h1', null, title));
+
+const visible = (opts = {}) => catalog.list({ showNsfw: settings.showNsfw, muted: settings.muted, ...opts });
+
+function archiveShelf(shelf, text = '') {
+  const box = h('div', { class: 'shelf' }, h('p', { class: 'muted' }, 'Carregando o acervo…'));
+  let page = 1;
+  const items = [];
+  const fetchPage = async () => {
+    try {
+      const response = await fetch(archiveSearchUrl(shelf, text, page));
+      if (!response.ok) throw new Error();
+      const docs = (await response.json()).response?.docs || [];
+      items.push(...docs.map((d) => archiveDocToItem(d, shelf)).filter(Boolean));
+      box.replaceChildren(items.length ? grid(items) : h('p', { class: 'muted' }, 'Nada encontrado no acervo.'),
+        docs.length === 30 ? h('button', { class: 'btn ghost wide', onclick: () => { page++; fetchPage(); } }, 'Carregar mais') : '');
+    } catch {
+      box.replaceChildren(h('p', { class: 'muted' }, 'Não consegui falar com o Internet Archive.'),
+        h('button', { class: 'btn ghost', onclick: fetchPage }, 'Tentar de novo'));
+    }
+  };
+  fetchPage();
+  return box;
+}
+
+// O acervo fica em cache para não ser baixado de novo a cada redesenho.
+const shelves = {};
+const cachedShelf = (name) => (shelves[name] ||= archiveShelf(name));
+
+// ---------- Telas ----------
+
+const screens = {
+  login() {
+    const input = h('input', { type: 'password', placeholder: 'nsec1…', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', 'aria-label': 'Chave privada nsec' });
+    const withNsec = (e) => {
+      e.preventDefault();
+      try {
+        const next = new LocalSigner(input.value);
+        if (!bridge.saveSession({ method: 'nsec', nsec: input.value.trim() })) toast('Não consegui salvar a chave. Ela valerá só até fechar o app.');
+        input.value = '';
+        enter(next);
+      } catch (error) { toast(error.message); }
+    };
+    const amberButton = h('button', { class: 'btn primary wide', onclick: async () => {
+      if (!bridge.signerAvailable()) { toast(bridge.isAndroid ? 'Nenhum signer NIP-55 encontrado. Instale o Amber.' : 'O Amber só funciona no app Android.'); return; }
+      amberButton.disabled = true;
+      try {
+        const response = await bridge.getPublicKey();
+        const next = new AmberSigner(bridge, normalizePubkey(response.result), response.package);
+        bridge.saveSession({ method: 'amber', pubkey: next.pubkey, packageName: next.packageName });
+        enter(next);
+      } catch (error) { toast(error.message); } finally { amberButton.disabled = false; }
+    } }, 'Entrar com Amber');
+    return h('div', { class: 'login' },
+      h('img', { src: 'logo.svg', alt: '', class: 'logo' }),
+      h('h1', null, 'Equinox'),
+      h('p', null, 'Filmes, séries e anime no Nostr.'),
+      amberButton,
+      h('p', { class: 'hint' }, 'Recomendado: sua chave privada nunca entra no Equinox.'),
+      h('form', { onsubmit: withNsec }, input, h('button', { class: 'btn wide', type: 'submit' }, 'Entrar com nsec')),
+      h('p', { class: 'hint' }, 'A nsec é cifrada com o Android Keystore e fica só neste aparelho.'),
+      h('button', { class: 'btn ghost wide', onclick: () => enter(null) }, 'Explorar sem entrar'));
+  },
+
+  home(state) {
+    const selected = state.category || '';
+    const chips = h('div', { class: 'chips' }, [['', 'Tudo'], ...Object.entries(CATEGORIES), ['acervo', 'Acervo']].map(([key, label]) =>
+      h('button', { class: 'chip', 'aria-pressed': String(selected === key), onclick: () => { state.category = key; render(); } }, label)));
+    const page = h('div', null, h('header', { class: 'top brand' }, h('img', { src: 'logo.svg', alt: '' }), h('h1', null, 'Equinox'),
+      h('button', { class: 'icon', 'aria-label': 'Atualizar', onclick: () => { startFeed(); toast('Atualizando…'); } }, '↻')), chips);
+
+    if (selected === 'acervo') {
+      const shelf = state.shelf || 'filme';
+      page.append(h('p', { class: 'muted' }, 'Direto do Internet Archive. Os direitos de cada obra variam: confira a página do item.'),
+        h('div', { class: 'chips' }, Object.entries(ARCHIVE_SHELVES).map(([key, s]) =>
+          h('button', { class: 'chip', 'aria-pressed': String(shelf === key), onclick: () => { state.shelf = key; render(); } }, s.label))),
+        cachedShelf(shelf));
+      return page;
+    }
+
+    const items = visible(selected ? { category: selected } : {});
+    const categorized = groupSeries(items.filter((i) => i.category !== 'outros'));
+    if (!categorized.length) {
+      page.append(h('div', { class: 'empty' },
+        h('p', null, loading ? 'Buscando vídeos nos relays…' : 'Ainda não há títulos desta categoria nos seus relays.'),
+        loading ? null : h('button', { class: 'btn primary', onclick: () => { state.category = 'acervo'; render(); } }, 'Ver o Acervo'),
+        loading ? null : h('button', { class: 'btn ghost', onclick: () => tab('publish') }, 'Publicar o primeiro')));
+    } else {
+      const hero = categorized.find((i) => i.image) || categorized[0];
+      page.append(h('button', { class: 'hero', onclick: () => go('detail', { item: hero }) },
+        poster(hero), h('span', { class: 'hero-text' }, h('small', null, CATEGORIES[hero.category]), h('strong', null, hero.title))));
+      if (selected) page.append(grid(categorized));
+      else page.append(...Object.entries(CATEGORIES).map(([key, label]) => row(label, categorized.filter((i) => i.category === key))).filter(Boolean));
+    }
+    if (!selected && settings.showUncategorized) {
+      const others = row('Outros vídeos do Nostr', items.filter((i) => i.category === 'outros' && (i.kind === 21 || i.kind === 34235)));
+      if (others) page.append(others);
+    }
+    return page;
+  },
+
+  search(state) {
+    const results = h('div');
+    const refresh = () => {
+      const q = (state.query || '').trim();
+      const found = q ? groupSeries(visible({ query: q }).filter((i) => i.category !== 'outros' || settings.showUncategorized)) : [];
+      results.replaceChildren(!q ? h('p', { class: 'muted' }, 'Busque por título, série ou hashtag.')
+        : found.length ? grid(found) : h('p', { class: 'muted' }, 'Nenhum resultado nos vídeos carregados dos relays.'));
+    };
+    state.refresh = refresh;
+    const input = h('input', { type: 'search', placeholder: 'Buscar…', 'aria-label': 'Buscar', value: state.query || '', oninput: (e) => { state.query = e.target.value; archive.replaceChildren(archiveButton); refresh(); } });
+    const archive = h('div');
+    const archiveButton = h('button', { class: 'btn ghost wide', onclick: () => {
+      if (!input.value.trim()) { toast('Digite o que procurar.'); return; }
+      archive.replaceChildren(...Object.entries(ARCHIVE_SHELVES).flatMap(([key, s]) => [h('h2', null, `Acervo: ${s.label}`), archiveShelf(key, input.value)]));
+    } }, 'Buscar também no Internet Archive');
+    archive.append(archiveButton);
+    refresh();
+    return h('div', null, h('header', { class: 'top' }, h('h1', null, 'Buscar')), input, results, archive);
+  },
+
+  detail(state) {
+    const { item } = state;
+    // Recalcula os episódios para incluir os que chegaram depois.
+    const key = seriesKey(item);
+    const episodes = key ? [...catalog.items.values()].filter((i) => seriesKey(i) === key && (settings.showNsfw || !i.nsfw)).sort(compareEpisodes) : [];
+    if (key && !episodes.length) episodes.push(...(item.episodes || [item]));
+    const active = state.active || episodes[0] || item;
+    player = createPlayer(active, keyOf(active));
+
+    const saved = load('mylist', []);
+    const savedKey = keyOf(active);
+    let inList = saved.some((e) => e.key === savedKey);
+    const listButton = h('button', { class: 'btn', onclick: () => {
+      const list = load('mylist', []).filter((e) => e.key !== savedKey);
+      inList = !inList;
+      if (inList) list.unshift({ key: savedKey, item: { ...active, episodes: null } });
+      save('mylist', list);
+      listButton.textContent = inList ? '★ Na minha lista' : '☆ Minha lista';
+    } }, inList ? '★ Na minha lista' : '☆ Minha lista');
+
+    const author = h('p', { class: 'muted' });
+    if (active.pubkey) {
+      author.textContent = 'Publicado por …';
+      profileName(active.pubkey).then((name) => { author.textContent = `Publicado por ${name}`; });
+    } else author.textContent = 'Fonte: Internet Archive';
+
+    const actions = [listButton];
+    if (active.pubkey && signer?.pubkey === active.pubkey) {
+      actions.push(h('button', { class: 'btn ghost', onclick: async (e) => {
+        const button = e.currentTarget;
+        if (button.dataset.armed !== '1') { button.dataset.armed = '1'; button.textContent = 'Toque de novo para excluir'; return; }
+        const tags = [['e', active.id], ['k', String(active.kind)]];
+        if (active.address) tags.push(['a', active.address]);
+        try {
+          const { event } = await publish({ kind: 5, created_at: now(), tags, content: '' });
+          catalog.addEvent(event);
+          toast('Pedido de exclusão enviado. Nem todo relay é obrigado a apagar.');
+          back();
+        } catch (error) { toast(error.message); }
+      } }, 'Excluir publicação'));
+    } else if (active.pubkey) {
+      actions.push(h('button', { class: 'btn ghost', onclick: () => {
+        settings.muted.add(active.pubkey);
+        save('muted', [...settings.muted]);
+        toast('Autor silenciado neste aparelho.');
+        back();
+      } }, 'Silenciar autor'));
+      if (signer) {
+        const reason = h('select', { 'aria-label': 'Motivo da denúncia' }, [['', 'Denunciar…'], ['illegal', 'Conteúdo ilegal'], ['nudity', 'Nudez sem aviso'], ['spam', 'Spam'], ['malware', 'Link malicioso'], ['other', 'Outro motivo']]
+          .map(([value, label]) => h('option', { value }, label)));
+        reason.addEventListener('change', async () => {
+          if (!reason.value) return;
+          try {
+            await publish({ kind: 1984, created_at: now(), tags: [['e', active.id, reason.value], ['p', active.pubkey]], content: '' });
+            toast('Denúncia enviada.');
+          } catch (error) { toast(error.message); }
+          reason.value = '';
+        });
+        actions.push(reason);
+      }
+    }
+
+    return h('div', null, header(item.series || item.title), player.element,
+      h('h2', { class: 'title' }, active.title), author,
+      h('div', { class: 'actions' }, actions),
+      active.summary ? h('p', { class: 'summary' }, active.summary) : null,
+      episodes.length > 1 ? h('section', null, h('h2', null, 'Episódios'), episodes.map((ep) => h('button', {
+        class: 'file', 'aria-pressed': String(ep.id === active.id), onclick: () => { state.active = ep; render(); window.scrollTo(0, 0); },
+      }, `T${ep.season ?? 1}${ep.episode === null ? '' : ` E${ep.episode}`} · ${ep.title}`))) : null);
+  },
+
+  publish(state) {
+    if (!signer) {
+      return h('div', { class: 'empty' }, h('h1', null, 'Publicar'), h('p', null, 'Entre com Amber ou nsec para publicar.'),
+        h('button', { class: 'btn primary', onclick: logout }, 'Fazer login'));
+    }
+    const form = (state.form ||= { category: 'filme' });
+    const field = (label, name, el) => {
+      el.value = form[name] || el.value || '';
+      el.addEventListener('input', () => { form[name] = el.value; });
+      return h('label', null, label, el);
+    };
+    const detected = h('ul', { class: 'detected' });
+    const preview = () => detected.replaceChildren(...(form.links || '').split(/\s+/).filter(Boolean).map((link) => {
+      const source = parseSource(link);
+      return h('li', { class: source ? 'ok' : 'bad' }, source ? `✓ ${SOURCE_LABELS[source.type]}` : '✗ Link não aceito');
+    }));
+    const links = field('Links do vídeo (um por linha)', 'links', h('textarea', { rows: '3', placeholder: 'https://…' }));
+    links.addEventListener('input', preview);
+    const episodeBox = h('div', null,
+      field('Nome da série (repita igual em todos os episódios)', 'series', h('input', {})),
+      h('div', { class: 'pair' }, field('Temporada', 'season', h('input', { inputmode: 'numeric' })), field('Episódio', 'episode', h('input', { inputmode: 'numeric' }))));
+    const category = field('Categoria', 'category', h('select', {}, Object.entries(CATEGORIES).map(([k, v]) => h('option', { value: k }, v === 'Anime' ? v : v.replace(/s$/, '')))));
+    category.addEventListener('input', () => { episodeBox.hidden = form.category === 'filme'; });
+    episodeBox.hidden = form.category === 'filme';
+    const nsfw = h('input', { type: 'checkbox', checked: Boolean(form.nsfw), onchange: (e) => { form.nsfw = e.target.checked; } });
+    const rights = h('input', { type: 'checkbox' });
+    const submit = h('button', { class: 'btn primary wide', type: 'submit' }, 'Assinar e publicar');
+    preview();
+    return h('div', null, h('header', { class: 'top' }, h('h1', null, 'Publicar')),
+      h('p', { class: 'muted' }, 'Aceita YouTube, Odysee, Internet Archive, pomf2.lain.la e arquivos de vídeo https de servidores de mídia do Nostr. O Equinox publica o link, não envia o arquivo.'),
+      h('form', { onsubmit: async (e) => {
+        e.preventDefault();
+        if (!rights.checked) { toast('Confirme que você pode compartilhar este conteúdo.'); return; }
+        submit.disabled = true;
+        try {
+          const { event, ok } = await publish(buildVideoEvent(form));
+          catalog.addEvent(event);
+          toast(`Publicado em ${ok} relay${ok > 1 ? 's' : ''}.`);
+          state.form = null;
+          stack = [{ name: 'home' }];
+          go('detail', { item: parseVideoEvent(event) });
+        } catch (error) { toast(error.message); submit.disabled = false; }
+      } },
+      field('Título', 'title', h('input', { maxlength: '200' })), category, episodeBox, links, detected,
+      field('Capa (link https, opcional)', 'image', h('input', { type: 'url' })),
+      field('Sinopse', 'summary', h('textarea', { rows: '4' })),
+      field('Hashtags', 'hashtags', h('input', { placeholder: 'acao ficcao' })),
+      h('label', { class: 'check' }, nsfw, 'Conteúdo adulto ou sensível'),
+      h('label', { class: 'check' }, rights, 'Tenho o direito de compartilhar este conteúdo, ou ele é de domínio público ou licença livre.'),
+      submit));
+  },
+
+  mylist() {
+    const entries = load('mylist', []);
+    const sync = signer ? h('div', { class: 'actions' },
+      h('button', { class: 'btn ghost', onclick: backupList }, 'Salvar no Nostr'),
+      h('button', { class: 'btn ghost', onclick: restoreList }, 'Restaurar do Nostr')) : null;
+    return h('div', null, h('header', { class: 'top' }, h('h1', null, 'Minha lista')),
+      entries.length ? grid(entries.map((e) => e.item)) : h('p', { class: 'muted' }, 'Toque em “☆ Minha lista” num título para guardá-lo aqui.'),
+      sync, signer ? h('p', { class: 'muted' }, 'A cópia no Nostr é pública: qualquer pessoa pode ver o que você salvou.') : null);
+  },
+
+  settings() {
+    const toggle = (key, label) => h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: settings[key], onchange: (e) => { settings[key] = e.target.checked; save(key, settings[key]); } }), label);
+    const input = h('input', { placeholder: 'wss://relay.exemplo.com', 'aria-label': 'Novo relay', autocapitalize: 'off' });
+    const setRelays = (relays) => {
+      pool.close(settings.relays);
+      settings.relays = relays;
+      save('relays', relays);
+      catalog = new Catalog();
+      startFeed();
+      render();
+    };
+    return h('div', null, h('header', { class: 'top' }, h('h1', null, 'Ajustes')),
+      h('h2', null, 'Conta'),
+      signer ? h('p', { class: 'key' }, nip19.npubEncode(signer.pubkey)) : null,
+      h('p', { class: 'muted' }, signer ? `Login: ${signer.method === 'amber' ? 'Amber (NIP-55)' : 'nsec'}` : 'Navegando sem login.'),
+      h('button', { class: 'btn', onclick: logout }, signer ? 'Sair e apagar o login deste aparelho' : 'Fazer login'),
+      h('h2', null, 'Conteúdo'),
+      toggle('showUncategorized', 'Mostrar vídeos sem categoria (feed aberto, sem moderação)'),
+      toggle('showNsfw', 'Mostrar conteúdo marcado como adulto (18+)'),
+      settings.muted.size ? h('button', { class: 'btn ghost', onclick: () => { settings.muted.clear(); save('muted', []); render(); } }, `Reativar ${settings.muted.size} autor(es) silenciado(s)`) : null,
+      h('h2', null, 'Relays'),
+      h('ul', { class: 'relays' }, settings.relays.map((url) => h('li', null, h('span', null, url),
+        h('button', { class: 'icon', 'aria-label': `Remover ${url}`, onclick: () => {
+          if (settings.relays.length < 2) { toast('Mantenha pelo menos um relay.'); return; }
+          setRelays(settings.relays.filter((r) => r !== url));
+        } }, '×')))),
+      h('form', { class: 'pair', onsubmit: (e) => {
+        e.preventDefault();
+        const url = normalizeRelay(input.value);
+        if (!url) { toast('Use um endereço wss:// válido.'); return; }
+        if (!settings.relays.includes(url)) setRelays([...settings.relays, url]);
+      } }, input, h('button', { class: 'btn', type: 'submit' }, 'Adicionar')),
+      h('button', { class: 'btn ghost', onclick: () => setRelays([...DEFAULT_RELAYS]) }, 'Restaurar relays padrão'),
+      h('h2', null, 'Sobre'),
+      h('p', { class: 'muted' }, 'Equinox 1.0.0, software livre sob GPL-3.0-or-later. O app não hospeda vídeos nem tem servidor próprio: o conteúdo vem dos relays e das fontes que você acessa.'));
+  },
+};
+
+// ---------- Ações ----------
+
+const now = () => Math.floor(Date.now() / 1000);
+const LIST_ID = 'equinox-lista';
+
+async function backupList() {
+  const entries = load('mylist', []);
+  if (!entries.length) { toast('A lista está vazia. Nada foi enviado.'); return; }
+  const tags = [['d', LIST_ID], ['title', 'Minha lista no Equinox']];
+  for (const { item } of entries) {
+    if (item.address) tags.push(['a', item.address]);
+    else if (item.pubkey) tags.push(['e', item.id]);
+    else tags.push(['r', item.sources[0].url]);
+  }
+  try {
+    await publish({ kind: 30003, created_at: now(), tags, content: '' });
+    toast('Lista salva no Nostr.');
+  } catch (error) { toast(error.message); }
+}
+
+async function restoreList() {
+  toast('Procurando sua lista…');
+  const lists = await pool.querySync(settings.relays, { kinds: [30003], authors: [signer.pubkey], '#d': [LIST_ID] }, { maxWait: 6000 });
+  const latest = lists.sort((a, b) => b.created_at - a.created_at)[0];
+  if (!latest) { toast('Nenhuma lista encontrada.'); return; }
+  const found = [];
+  for (const [type, value] of latest.tags) {
+    let filter = null;
+    if (type === 'e') filter = { ids: [value] };
+    if (type === 'a') {
+      const [kind, author, ...d] = value.split(':');
+      filter = { kinds: [Number(kind)], authors: [author], '#d': [d.join(':')] };
+    }
+    if (filter) {
+      const events = await pool.querySync(settings.relays, filter, { maxWait: 4000 });
+      const item = events.sort((a, b) => b.created_at - a.created_at).map(parseVideoEvent).find(Boolean);
+      if (item) found.push({ key: keyOf(item), item });
+    }
+    if (type === 'r') {
+      const source = parseSource(value);
+      if (source?.type === 'archive') {
+        const item = archiveDocToItem({ identifier: source.id }, 'filme');
+        found.push({ key: item.id, item });
+      }
+    }
+  }
+  const merged = new Map([...load('mylist', []), ...found].map((e) => [e.key, e]));
+  save('mylist', [...merged.values()]);
+  toast(`${found.length} título(s) restaurado(s).`);
+  if (view().name === 'mylist') render();
+}
+
+function enter(next) {
+  signer = next;
+  stack = [{ name: 'home' }];
+  startFeed();
+  render();
+}
+
+function logout() {
+  bridge.clearSession();
+  signer = null;
+  subscriptions.forEach((s) => s.close());
+  catalog = new Catalog();
+  stack = [{ name: 'login' }];
+  render();
+}
+
+function boot() {
+  try {
+    const session = bridge.loadSession();
+    if (session?.method === 'nsec') { enter(new LocalSigner(session.nsec)); return; }
+    if (session?.method === 'amber') { enter(new AmberSigner(bridge, session.pubkey, session.packageName)); return; }
+  } catch {
+    bridge.clearSession();
+    toast('Não consegui recuperar o login. Entre novamente.');
+  }
+  render();
+}
+
+boot();

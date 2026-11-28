@@ -1,0 +1,83 @@
+// Organiza os itens: remove duplicatas e versões antigas, aplica exclusões e filtros.
+import { parseVideoEvent } from './video-event.js';
+
+export class Catalog {
+  constructor() {
+    this.items = new Map(); // chave: endereço (kinds 34235/6) ou id
+    this.deletions = [];
+  }
+
+  addEvent(ev) {
+    if (ev?.kind === 5) { this.addDeletion(ev); return false; }
+    const item = parseVideoEvent(ev);
+    if (!item || this.deletions.some((d) => isDeletedBy(item, d))) return false;
+    const key = item.address || item.id;
+    const current = this.items.get(key);
+    if (current && current.createdAt >= item.createdAt) return false;
+    this.items.set(key, item);
+    return true;
+  }
+
+  addDeletion(ev) {
+    this.deletions.push(ev);
+    for (const [key, item] of this.items) {
+      if (isDeletedBy(item, ev)) this.items.delete(key);
+    }
+  }
+
+  get(key) { return this.items.get(key); }
+
+  list({ category, query, showNsfw = false, muted = new Set() } = {}) {
+    const q = fold(query || '').trim();
+    return [...this.items.values()]
+      .filter((i) => (showNsfw || !i.nsfw) && !muted.has(i.pubkey))
+      .filter((i) => !category || i.category === category)
+      .filter((i) => !q || fold(`${i.title} ${i.series} ${i.tags.join(' ')}`).includes(q))
+      .sort((a, b) => b.publishedAt - a.publishedAt);
+  }
+}
+
+// NIP-09: só o próprio autor pode apagar.
+function isDeletedBy(item, del) {
+  if (del.pubkey !== item.pubkey) return false;
+  return del.tags.some((t) =>
+    (t[0] === 'e' && t[1] === item.id) ||
+    (t[0] === 'a' && item.address && t[1] === item.address && del.created_at >= item.createdAt));
+}
+
+export const keyOf = (item) => item.address || item.id;
+
+export function fold(text) {
+  return String(text).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+}
+
+// Episódios só são agrupados quando vêm do mesmo autor, para que um terceiro
+// não consiga inserir um "episódio" na série de outra pessoa.
+export const seriesKey = (item) => (item.series ? `${item.pubkey}|${fold(item.series)}` : null);
+
+/** Junta episódios em um único cartão. */
+export function groupSeries(items) {
+  const out = [];
+  const byKey = new Map();
+  for (const item of items) {
+    const key = seriesKey(item);
+    if (!key) { out.push({ ...item, episodes: null }); continue; }
+    let group = byKey.get(key);
+    if (!group) {
+      group = { ...item, title: item.series, episodes: [] };
+      byKey.set(key, group);
+      out.push(group);
+    }
+    group.episodes.push(item);
+  }
+  for (const group of byKey.values()) {
+    group.episodes.sort(compareEpisodes);
+    const head = group.episodes[0];
+    Object.assign(group, { id: head.id, address: head.address, image: group.episodes.find((e) => e.image)?.image || '' });
+  }
+  return out;
+}
+
+export function compareEpisodes(a, b) {
+  return (a.season ?? 1) - (b.season ?? 1) || (a.episode ?? 1e6) - (b.episode ?? 1e6) || a.publishedAt - b.publishedAt;
+}

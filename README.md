@@ -1,0 +1,101 @@
+# Equinox
+
+Cliente **Nostr** para Android no formato de plataforma de **filmes, séries e anime**. Software livre, sem servidor próprio, sem anúncios e sem analytics.
+
+*Equinox is an open source Android Nostr client for movies, series and anime. The UI is in Brazilian Portuguese.*
+
+> **Estado do projeto: versão inicial (1.0.0).** O núcleo tem testes automatizados e a interface é testada no Chromium com rede e ponte Android simuladas. O app **ainda não foi validado em aparelho nem em emulador**. Veja o [checklist de teste](#checklist-em-aparelho).
+
+## Recursos
+
+- Login com **Amber** (NIP-55) ou **nsec**, e modo visitante
+- Início com destaque e fileiras de Filmes, Séries e Anime
+- Séries com temporadas e episódios agrupados por autor
+- Aba **Acervo**, com busca ao vivo no Internet Archive
+- Várias fontes por título, com espelhos (`fallback`) para arquivos diretos
+- Continuar de onde parou em arquivos de vídeo diretos (não vale para players incorporados)
+- Minha lista local, com cópia opcional e **pública** no Nostr (NIP-51)
+- Publicação e exclusão de títulos (NIP-71 e NIP-09)
+- Conteúdo adulto marcado fica oculto por padrão; silenciar autor e denunciar (NIP-56)
+- Relays configuráveis
+
+## Fontes de vídeo
+
+| Fonte | Como toca |
+|---|---|
+| YouTube | Player oficial incorporado |
+| Odysee | Player incorporado |
+| Internet Archive | `<video>` com o arquivo escolhido pela API de metadados; player incorporado como reserva |
+| pomf2.lain.la | `<video>` com o link direto |
+| Mídia Nostr (nostr.build, Blossom etc.) | `<video>` com link https direto; HLS via hls.js quando necessário |
+
+Formatos que tocam dependem do WebView do aparelho. MP4 (H.264/AAC) e WebM são as escolhas seguras. MKV, MOV e OGV podem falhar.
+
+## Instalar
+
+Baixe o APK na página de *Releases* (ou nos artefatos do GitHub Actions) e permita a instalação. Requer **Android 7.0+** com o Android System WebView atualizado. Para o login recomendado, instale o [Amber](https://github.com/greenart7c3/Amber).
+
+## Compilar
+
+Em Ubuntu 24.04, com Node.js 20 ou mais novo. Não precisa de Android Studio nem de Gradle.
+
+```bash
+sudo apt-get install aapt apksigner zipalign dalvik-exchange android-sdk-platform-23 default-jdk zip
+npm ci
+npm test
+npm run apk        # gera dist/equinox-<versão>.apk
+```
+
+O app compila contra o `android.jar` da API 23, que é o disponível no apt, e declara `minSdk 24` e `targetSdk 34`. Essa escolha mantém o build simples e livre. Para publicar na Play Store será preciso migrar para o SDK oficial e um `targetSdk` mais novo.
+
+Teste de interface (opcional): requer `ffmpeg` e o Playwright para Python.
+
+```bash
+pip install playwright && playwright install --with-deps chromium
+npm run web && npm run test:ui
+```
+
+## Assinatura e releases
+
+Sem configuração, o APK é assinado com uma chave de desenvolvimento criada em `~/.equinox/dev.keystore`. O Android só atualiza um app assinado com a **mesma chave**, então crie a sua antes de distribuir e guarde uma cópia segura:
+
+```bash
+keytool -genkeypair -keystore equinox.keystore -alias equinox -keyalg RSA -keysize 4096 -validity 10000
+base64 -w0 equinox.keystore
+```
+
+No GitHub, em *Settings → Secrets and variables → Actions*, crie `KEYSTORE_BASE64`, `KEYSTORE_PASS` (use a mesma senha para o keystore e a chave) e `KEY_ALIAS`. Depois, uma tag `v1.0.0` publica a release. **Nunca faça commit do keystore.**
+
+## Segurança da chave
+
+- **Amber:** a nsec nunca entra no Equinox. Cada assinatura devolvida é verificada (autor, conteúdo, tags e assinatura).
+- **nsec:** é cifrada em repouso (AES-GCM com chave no Android Keystore). Durante o uso, fica na memória do WebView e é lá que os eventos são assinados. É menos seguro que o Amber.
+
+Detalhes e limites em [SECURITY.md](SECURITY.md).
+
+## Checklist em aparelho
+
+Itens que os testes automatizados **não** cobrem:
+
+- [ ] Instalação e abertura no Android 7 e em uma versão recente
+- [ ] Login por nsec, fechar o app e reabrir (Android Keystore)
+- [ ] Login com Amber, assinatura com pedido de confirmação, recusa e assinatura automática
+- [ ] Reprodução real de YouTube (sem erro 153), Odysee, Archive, pomf2 e um servidor de mídia Nostr
+- [ ] HLS (`.m3u8`)
+- [ ] Tela cheia, rotação e botão voltar
+- [ ] Pausa ao sair do app
+- [ ] Conexão com os relays padrão
+
+## Conteúdo e direitos
+
+O Equinox é um cliente: não hospeda, envia nem distribui vídeos. Ele mostra links publicados por terceiros nos relays e resultados de serviços públicos. Publique somente o que você tem direito de compartilhar. Estar no Internet Archive não significa que a obra é de domínio público. Cada serviço tem seus próprios termos.
+
+## Documentação
+
+- [Formato dos eventos](docs/PROTOCOL.md)
+- [Arquitetura](docs/ARCHITECTURE.md)
+- [Como contribuir](CONTRIBUTING.md)
+
+## Licença
+
+[GPL-3.0-or-later](LICENSE). Bibliotecas: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
