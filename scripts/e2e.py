@@ -29,6 +29,7 @@ def relay(ws):
             sub, filters = msg[1], msg[2:]
             for ev in fx["events"] + published:
                 for f in filters:
+                    if "search" in f and f["search"].lower() not in ev["content"].lower(): continue
                     if "kinds" in f and ev["kind"] not in f["kinds"]: continue
                     if "authors" in f and ev["pubkey"] not in f["authors"]: continue
                     if "ids" in f and ev["id"] not in f["ids"]: continue
@@ -126,8 +127,21 @@ with sync_playwright() as p:
     nav(page, "Início"); card(page, "Espelho Nostr")
     expect(page.locator(".player-msg")).to_contain_text("Não foi possível tocar"); ok("link fora do ar mostra erro legível")
 
-    nav(page, "Início"); page.get_by_role("button", name="Acervo", exact=True).click()
-    expect(page.locator(".card", has_text="Clássico do Acervo")).to_be_visible(); ok("aba Acervo")
+    nav(page, "Início")
+    expect(page.locator(".card", has_text="Post Kinostr")).to_have_count(1)
+    expect(page.locator(".card", has_text="Post Marcado")).to_have_count(1)
+    for hidden in ("Kinostr sem imagem", "Post Adulto", "NIP-71 Alheio"):
+        expect(page.get_by_text(hidden)).to_have_count(0)
+    ok("seleção: #kinostr com imagem e vídeo, marcadores, filtro adulto")
+    tabs = page.locator("#app > div > .chips").first.locator("button")
+    expect(tabs).to_have_text(["Tudo", "Filmes", "Séries", "Anime", "Animação", "Documentário", "Internet", "Clássicos"])
+    for name in ("Documentário", "Internet", "Clássicos"):
+        page.get_by_role("button", name=name, exact=True).click()
+        expect(page.locator(".card", has_text="Clássico do Acervo")).to_be_visible()
+    expect(page.get_by_role("button", name="Animação clássica")).to_be_visible()
+    expect(tabs.filter(has_text="Clássicos")).to_be_in_viewport(ratio=0.9)
+    page.screenshot(path=SHOTS / "9-classicos.png")
+    ok("seções Documentário, Internet e Clássicos")
 
     nav(page, "Buscar"); page.get_by_label("Buscar", exact=True).fill("serie")
     expect(page.locator(".card", has_text="Série Teste")).to_be_visible(); ok("busca sem acento")

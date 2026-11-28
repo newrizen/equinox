@@ -24,6 +24,13 @@ if (command === 'fixtures') {
       make(5, { title: '<img src=x onerror="window.pwned=1">', category: 'filme', links: yt }),
       make(6, { title: 'ADULTO ESCONDIDO', category: 'filme', links: yt, nsfw: true }),
       make(7, { title: 'Espelho Nostr', category: 'filme', links: 'https://media.example/quebrado.webm' }),
+      ...[
+        ['Post Kinostr\nhttps://i.example/a.jpg https://youtu.be/dQw4w9WgXcQ', [['t', 'kinostr']]],
+        ['Kinostr sem imagem https://youtu.be/dQw4w9WgXcQ', [['t', 'kinostr']]],
+        ['[Animação] Post Marcado\nhttps://youtu.be/dQw4w9WgXcQ', []],
+        ['[filme] Post Adulto https://youtu.be/dQw4w9WgXcQ', [['content-warning', '18']]],
+      ].map(([content, tags], n) => finalizeEvent({ kind: 1, created_at: t + 20 + n, content, tags }, other)),
+      finalizeEvent({ kind: 21, created_at: t + 30, content: '', tags: [['title', 'NIP-71 Alheio'], ['t', 'movie'], ['imeta', 'url https://a.example/v.mp4']] }, other),
     ],
   });
 } else if (command === 'sign') {

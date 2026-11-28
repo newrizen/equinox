@@ -1,5 +1,5 @@
 // Organiza os itens: remove duplicatas e versões antigas, aplica exclusões e filtros.
-import { parseVideoEvent } from './video-event.js';
+import { parseVideoEvent, isSelected } from './video-event.js';
 
 export class Catalog {
   constructor() {
@@ -10,7 +10,7 @@ export class Catalog {
   addEvent(ev) {
     if (ev?.kind === 5) { this.addDeletion(ev); return false; }
     const item = parseVideoEvent(ev);
-    if (!item || this.deletions.some((d) => isDeletedBy(item, d))) return false;
+    if (!item || !isSelected(item) || this.deletions.some((d) => isDeletedBy(item, d))) return false;
     const key = item.address || item.id;
     const current = this.items.get(key);
     if (current && current.createdAt >= item.createdAt) return false;

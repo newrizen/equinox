@@ -1,5 +1,13 @@
 # Mudanças
 
+## 1.2.0
+
+- Conteúdo do Nostr selecionado pela regra do Stremstr, por marcadores entre colchetes e pelas publicações do Equinox.
+- Removida a opção de mostrar vídeos sem categoria.
+- Nova categoria Animação.
+- "Acervo" agora é "Clássicos", com as novas seções "Documentário" e "Internet".
+- Filtro adulto também nas consultas ao Internet Archive.
+
 ## 1.1.0
 
 - A fonte pomf2.lain.la aparece como "pomf".

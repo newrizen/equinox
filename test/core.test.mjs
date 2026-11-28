@@ -105,7 +105,7 @@ test('evento NIP-71 de outro cliente, com fallback e sem extensão', () => {
 
 test('evento sem fonte tocável é ignorado', () => {
   assert.equal(parseVideoEvent(sign({ kind: 21, created_at: 1, content: 'nada', tags: [['title', 'x']] })), null);
-  assert.equal(parseVideoEvent(sign({ kind: 1, created_at: 1, content: `https://youtu.be/${YT}`, tags: [] })), null);
+  assert.equal(parseVideoEvent(sign({ kind: 1, created_at: 1, content: `filme https://youtu.be/${YT}`, tags: [] })), null);
 });
 
 test('catálogo: versão nova substitui, exclusão só vale se for do autor', () => {
@@ -169,7 +169,7 @@ test('relays: só wss', () => {
 
 test('busca no Archive não deixa o usuário injetar operadores', () => {
   const q = new URL(archiveSearchUrl('filme', 'a) OR collection:(x')).searchParams.get('q');
-  assert.ok(q.endsWith('title:(a collection x)'), q);
+  assert.ok(q.endsWith('title:(a AND collection AND x)'), q);
   assert.equal(archiveDocToItem({ identifier: '../x' }, 'filme'), null);
   assert.equal(archiveDocToItem({ identifier: 'ok', description: '<b>oi</b>' }, 'filme').summary, 'oi');
 });
@@ -257,4 +257,55 @@ test('naddr e link de compartilhamento', () => {
   assert.deepEqual(data.relays, ['wss://nos.lol', 'wss://a.example', 'wss://b.example']);
   assert.equal(shareLink(naddr), `https://njump.me/${naddr}`);
   assert.equal(naddrFor(parseVideoEvent(edit(item.event, { title: 'z' })), ['wss://nos.lol']), naddrFor(item, ['wss://nos.lol']));
+});
+
+const post = (content, tags = []) => sign({ kind: 1, created_at: 50, content, tags });
+const KINO = [['t', 'kinostr']];
+const IMG = 'https://i.example/capa.jpg';
+
+test('regra do Stremstr: #kinostr exige imagem E vídeo', () => {
+  const ok = parseVideoEvent(post(`Meu filme\nSinopse\n${IMG}\nhttps://youtu.be/${YT}\n#kinostr`, KINO));
+  assert.deepEqual([ok.title, ok.summary, ok.image, ok.category, ok.sources[0].type], ['Meu filme', 'Sinopse', IMG, 'filme', 'youtube']);
+  assert.equal(parseVideoEvent(post(`X https://youtu.be/${YT}`, KINO)), null, 'sem imagem');
+  assert.equal(parseVideoEvent(post(`X ${IMG}`, KINO)), null, 'sem vídeo');
+  assert.equal(parseVideoEvent(post(`X ${IMG} https://youtu.be/${YT}`)), null, 'sem hashtag');
+  assert.equal(parseVideoEvent(post(`X ${IMG} https://odysee.com/@a:1/b:2`, KINO)), null, 'o Stremstr não aceita só Odysee');
+  assert.equal(parseVideoEvent(post(`X ${IMG} https://v.example/a.mp4`, [...KINO, ['t', 'anime']])).category, 'anime');
+});
+
+test('marcadores entre colchetes entram sem exigir hashtag ou imagem', () => {
+  const cases = { '[Filme] A': 'filme', '[ANIME] B': 'anime', '[Animação] C': 'animacao', '[animacao] D': 'animacao', '[Série] E': 'serie', '[series] F': 'serie', '[Filme: G]': 'filme' };
+  for (const [text, category] of Object.entries(cases)) {
+    assert.equal(parseVideoEvent(post(`${text}\nhttps://youtu.be/${YT}`))?.category, category, text);
+  }
+  assert.equal(parseVideoEvent(post(`[Filme] Matrix (1999) https://youtu.be/${YT}`)).title, 'Matrix (1999)');
+  assert.equal(parseVideoEvent(post('[filme] sem vídeo')), null);
+  assert.equal(parseVideoEvent(post(`filme anime serie https://youtu.be/${YT}`)), null);
+});
+
+test('catálogo: posts selecionados e publicações do Equinox; outros NIP-71 ficam fora', () => {
+  const c = new Catalog();
+  const foreign = sign({ kind: 21, created_at: 1, content: '', tags: [['title', 'Alheio'], ['t', 'movie'], ['imeta', 'url https://a.example/v.mp4']] });
+  assert.equal(c.addEvent(foreign), false);
+  assert.equal(c.addEvent(video()), true);
+  const p1 = post(`[filme] P https://youtu.be/${YT}`);
+  assert.equal(c.addEvent(p1), true);
+  assert.equal(c.addEvent(post(`[filme] Q https://youtu.be/${YT}`, [['content-warning', 'x']])), true);
+  assert.equal(c.addEvent(post(`[filme] R https://youtu.be/${YT}`, [['t', 'nsfw']])), true);
+  assert.deepEqual(c.list().map((i) => i.title).sort(), ['P', 'T']);
+  assert.equal(c.list({ showNsfw: true }).length, 4);
+  c.addEvent(sign({ kind: 5, created_at: 99, content: '', tags: [['e', p1.id]] }));
+  assert.deepEqual(c.list().map((i) => i.title), ['T']);
+});
+
+test('Internet Archive: seções, exclusão dos clássicos e filtro adulto', () => {
+  const q = (shelf, adult) => new URL(archiveSearchUrl(shelf, '', 1, adult)).searchParams.get('q');
+  assert.match(q('internet'), /-collection:\(feature_films OR classic_cartoons OR classic_tv OR tvnews OR tvarchive\)/);
+  assert.match(q('documentario'), /subject:\(documentary/);
+  assert.match(q('internet'), /-collection:\(deemphasize\).*-subject:\(porn/);
+  assert.doesNotMatch(q('internet', true), /deemphasize|porn/);
+  assert.equal(archiveDocToItem({ identifier: 'a', subject: ['drama', 'XXX'] }, 'internet').nsfw, true);
+  assert.equal(archiveDocToItem({ identifier: 'a', collection: ['deemphasize'] }, 'internet').nsfw, true);
+  assert.equal(archiveDocToItem({ identifier: 'a', title: 'Adulthood in Essex' }, 'internet').nsfw, false);
+  assert.equal(archiveDocToItem({ identifier: 'a' }, 'animacao').category, 'animacao');
 });

@@ -4,14 +4,15 @@ Cliente **Nostr** para Android no formato de plataforma de **filmes, séries e a
 
 *Equinox is an open source Android Nostr client for movies, series and anime. The UI is in Brazilian Portuguese.*
 
-> **Estado do projeto: versão inicial (1.1.0).** O núcleo tem testes automatizados e a interface é testada no Chromium com rede e ponte Android simuladas. O app **ainda não foi validado em aparelho nem em emulador**. Veja o [checklist de teste](#checklist-em-aparelho).
+> **Estado do projeto: versão inicial (1.2.0).** O núcleo tem testes automatizados e a interface é testada no Chromium com rede e ponte Android simuladas. O app **ainda não foi validado em aparelho nem em emulador**. Veja o [checklist de teste](#checklist-em-aparelho).
 
 ## Recursos
 
 - Login com **Amber** (NIP-55) ou **nsec**, e modo visitante
-- Início com destaque e fileiras de Filmes, Séries e Anime
+- Início com destaque e fileiras de Filmes, Séries, Anime e Animação
 - Séries com temporadas e episódios agrupados por autor
-- Aba **Acervo**, com busca ao vivo no Internet Archive
+- Seções **Documentário**, **Internet** e **Clássicos**, com busca ao vivo no Internet Archive
+- Seleção do Nostr: regra do [Stremstr](https://github.com/silencesoft/stremstr), marcadores entre colchetes e publicações do Equinox ([detalhes](docs/PROTOCOL.md#seleção-do-catálogo))
 - Várias fontes por título, com escolha da preferida, troca durante a reprodução e espelhos (`fallback`)
 - Link separado para "Abrir na fonte original"
 - Idioma do conteúdo, incluindo "Universal" e "Outro"

@@ -10,6 +10,20 @@
 | Nome do autor | 0 | NIP-01 |
 | Signer externo | n/a | NIP-55 |
 
+## Seleção do catálogo
+
+Entram:
+
+1. **Regra do Stremstr 0.3.7:** kind 1 com a tag `kinostr`, contendo uma URL de imagem (`jpg`, `jpeg`, `png`, `gif`) **e** um vídeo (`mp4`, `webm`, `youtube.com/watch?v=` ou `youtu.be`). O Equinox só carrega links `https`.
+2. **Marcadores:** kind 1 cujo texto contenha `[filme`, `[anime`, `[animacao` ou `[serie` (sem diferenciar acentos e maiúsculas), com um vídeo de fonte aceita. A descoberta usa busca NIP-50, então a cobertura depende dos relays de busca. A busca por autor logado cobre também os próprios posts recentes.
+3. **Publicações do Equinox:** NIP-71 com a tag `equinox`. Outros vídeos NIP-71 não entram.
+
+Em posts, a categoria vem do marcador; sem ele, das hashtags; sem nenhuma, é Filme. O filtro adulto (`content-warning` ou hashtag adulta) vale para tudo.
+
+### Internet Archive
+
+As consultas estão em `src/core/archive-search.js`, ordenadas por downloads. **Internet** são os itens `mediatype:movies` fora de `feature_films`, `classic_cartoons`, `classic_tv` e dos noticiários de TV. **Documentário** exige a palavra "documentary" ou equivalente no assunto ou no título. Itens de acesso restrito ficam fora. O filtro adulto usa a coleção `deemphasize` e palavras-chave, e **não é garantia**.
+
 ## Categoria
 
 Definida pelas tags `t`, nesta ordem de prioridade: `anime`, `serie`/`series`, `filme`/`movie`. A lista completa de sinônimos está em `src/core/video-event.js`. Sem nenhuma delas, o vídeo só aparece se o usuário ativar "vídeos sem categoria". Vídeos curtos sem categoria não aparecem.

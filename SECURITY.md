@@ -15,8 +15,9 @@
 - **Não houve auditoria externa.** O código Java ainda não foi testado em aparelho.
 - No login por nsec, a chave fica na memória do WebView enquanto o app está aberto. Uma falha de execução de código na interface ou no WebView poderia expô-la. Prefira o Amber.
 - A tela de login bloqueia capturas, mas não protege contra teclado malicioso ou área de transferência observada.
+- A leitura também conecta aos relays do Stremstr e aos de busca (ver `src/core/selection.js`), mesmo que não estejam na sua lista.
 - Relays, sites de vídeo e servidores de imagens veem o seu IP. O app não tem Tor nem proxy próprio.
-- A moderação é limitada: conteúdo adulto sem marcação pode aparecer, principalmente com o feed sem categoria ativado.
+- A moderação é limitada: conteúdo adulto sem marcação pode aparecer.
 - Minha lista, silenciados e progresso são preferências do aparelho e não são apagados no logout.
 
 ## Relatar uma falha

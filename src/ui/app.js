@@ -5,12 +5,13 @@ import { bridge } from './native.js';
 import { load, save } from './store.js';
 import { createPlayer } from './player.js';
 import { Catalog, groupSeries, keyOf, seriesKey, compareEpisodes } from '../core/catalog.js';
-import { VIDEO_KINDS, CATEGORIES, CATEGORY_TAGS, buildVideoEvent, parseVideoEvent, formFromEvent, isEditable } from '../core/video-event.js';
+import { VIDEO_KINDS, CATEGORIES, buildVideoEvent, parseVideoEvent, formFromEvent, isEditable } from '../core/video-event.js';
 import { LANGUAGES, languageText } from '../core/languages.js';
 import { naddrFor, shareLink } from '../core/share.js';
 import { LocalSigner, AmberSigner, normalizePubkey } from '../core/signers.js';
 import { DEFAULT_RELAYS, normalizeRelay } from '../core/relays.js';
 import { SOURCE_LABELS, parseSource } from '../core/sources.js';
+import { STREMSTR_TAG, STREMSTR_RELAYS, SEARCH_RELAYS, SEARCH_TERMS } from '../core/selection.js';
 import { ARCHIVE_SHELVES, archiveSearchUrl, archiveDocToItem } from '../core/archive-search.js';
 
 const root = document.getElementById('app');
@@ -23,7 +24,6 @@ const profiles = new Map();
 const settings = {
   relays: load('relays', DEFAULT_RELAYS),
   showNsfw: load('showNsfw', false),
-  showUncategorized: load('showUncategorized', false),
   muted: new Set(load('muted', [])),
 };
 
@@ -40,16 +40,17 @@ function startFeed() {
   subscriptions.forEach((s) => s.close());
   subscriptions = [];
   loading = true;
-  const tags = [...Object.values(CATEGORY_TAGS).flat(), 'equinox'];
-  const filters = [
-    { kinds: VIDEO_KINDS, '#t': tags, limit: 300 },
-    { kinds: VIDEO_KINDS, limit: 200 },
+  // Cada consulta diz em quais relays roda.
+  const queries = [
+    [readRelays(), { kinds: [1], '#t': [STREMSTR_TAG], limit: 500 }],
+    [settings.relays, { kinds: VIDEO_KINDS, '#t': ['equinox'], limit: 500 }],
+    ...SEARCH_TERMS.map((term) => [SEARCH_RELAYS, { kinds: [1], search: term, limit: 200 }]),
   ];
-  if (signer) filters.push({ kinds: VIDEO_KINDS, authors: [signer.pubkey], limit: 200 });
-  let remaining = filters.length;
-  for (const filter of filters) {
+  if (signer) queries.push([settings.relays, { kinds: [1, ...VIDEO_KINDS], authors: [signer.pubkey], limit: 300 }]);
+  let remaining = queries.length;
+  for (const [relays, filter] of queries) {
     let done = false;
-    subscriptions.push(pool.subscribeMany(settings.relays, filter, {
+    subscriptions.push(pool.subscribeMany(relays, filter, {
       maxWait: 7000,
       onevent: (ev) => { if (catalog.addEvent(ev)) scheduleRender(); },
       oneose: () => {
@@ -61,10 +62,13 @@ function startFeed() {
   }
 }
 
+// Relays do usuário mais os que o Stremstr consulta. Publicações continuam só nos do usuário.
+const readRelays = () => [...new Set([...settings.relays, ...STREMSTR_RELAYS].map(normalizeRelay))];
+
 async function loadDeletions() {
   const authors = [...new Set([...catalog.items.values()].map((i) => i.pubkey))].slice(0, 500);
   if (!authors.length) return;
-  const events = await pool.querySync(settings.relays, { kinds: [5], authors, limit: 500 }, { maxWait: 6000 });
+  const events = await pool.querySync(readRelays(), { kinds: [5], authors, limit: 500 }, { maxWait: 6000 });
   events.forEach((ev) => catalog.addEvent(ev));
   scheduleRender();
 }
@@ -93,7 +97,7 @@ async function copy(text, message) {
 
 async function profileName(pubkey) {
   if (!profiles.has(pubkey)) {
-    profiles.set(pubkey, pool.get(settings.relays, { kinds: [0], authors: [pubkey] }, { maxWait: 4000 })
+    profiles.set(pubkey, pool.get(readRelays(), { kinds: [0], authors: [pubkey] }, { maxWait: 4000 })
       .then((ev) => {
         const meta = JSON.parse(ev?.content || '{}');
         return String(meta.display_name || meta.name || '').slice(0, 60);
@@ -175,16 +179,16 @@ const header = (title) => h('header', { class: 'top' }, h('button', { class: 'ic
 const visible = (opts = {}) => catalog.list({ showNsfw: settings.showNsfw, muted: settings.muted, ...opts });
 
 function archiveShelf(shelf, text = '') {
-  const box = h('div', { class: 'shelf' }, h('p', { class: 'muted' }, 'Carregando o acervo…'));
+  const box = h('div', { class: 'shelf' }, h('p', { class: 'muted' }, 'Carregando do Internet Archive…'));
   let page = 1;
   const items = [];
   const fetchPage = async () => {
     try {
-      const response = await fetch(archiveSearchUrl(shelf, text, page));
+      const response = await fetch(archiveSearchUrl(shelf, text, page, settings.showNsfw));
       if (!response.ok) throw new Error();
       const docs = (await response.json()).response?.docs || [];
-      items.push(...docs.map((d) => archiveDocToItem(d, shelf)).filter(Boolean));
-      box.replaceChildren(items.length ? grid(items) : h('p', { class: 'muted' }, 'Nada encontrado no acervo.'),
+      items.push(...docs.map((d) => archiveDocToItem(d, shelf)).filter((i) => i && (settings.showNsfw || !i.nsfw)));
+      box.replaceChildren(items.length ? grid(items) : h('p', { class: 'muted' }, 'Nada encontrado no Internet Archive.'),
         docs.length === 30 ? h('button', { class: 'btn ghost wide', onclick: () => { page++; fetchPage(); } }, 'Carregar mais') : '');
     } catch {
       box.replaceChildren(h('p', { class: 'muted' }, 'Não consegui falar com o Internet Archive.'),
@@ -195,9 +199,10 @@ function archiveShelf(shelf, text = '') {
   return box;
 }
 
-// O acervo fica em cache para não ser baixado de novo a cada redesenho.
+// As prateleiras ficam em cache para não serem baixadas de novo a cada redesenho.
 const shelves = {};
-const cachedShelf = (name) => (shelves[name] ||= archiveShelf(name));
+const cachedShelf = (name) => (shelves[`${name}:${settings.showNsfw}`] ||= archiveShelf(name));
+const ARCHIVE_TABS = { documentario: 'Documentário', internet: 'Internet', classicos: 'Clássicos' };
 
 // ---------- Telas ----------
 
@@ -236,26 +241,35 @@ const screens = {
 
   home(state) {
     const selected = state.category || '';
-    const chips = h('div', { class: 'chips' }, [['', 'Tudo'], ...Object.entries(CATEGORIES), ['acervo', 'Acervo']].map(([key, label]) =>
+    const chips = h('div', { class: 'chips' }, [['', 'Tudo'], ...Object.entries(CATEGORIES), ...Object.entries(ARCHIVE_TABS)].map(([key, label]) =>
       h('button', { class: 'chip', 'aria-pressed': String(selected === key), onclick: () => { state.category = key; render(); } }, label)));
     const page = h('div', null, h('header', { class: 'top brand' }, h('img', { src: 'logo.svg', alt: '' }), h('h1', null, 'Equinox'),
       h('button', { class: 'icon', 'aria-label': 'Atualizar', onclick: () => { startFeed(); toast('Atualizando…'); } }, '↻')), chips);
+    // Com muitas abas, a barra volta ao começo a cada redesenho: mantém a aba escolhida visível.
+    requestAnimationFrame(() => {
+      const on = chips.querySelector('[aria-pressed="true"]')?.getBoundingClientRect();
+      const bar = chips.getBoundingClientRect();
+      if (on) chips.scrollLeft += on.left + on.width / 2 - (bar.left + bar.width / 2);
+    });
 
-    if (selected === 'acervo') {
-      const shelf = state.shelf || 'filme';
-      page.append(h('p', { class: 'muted' }, 'Direto do Internet Archive. Os direitos de cada obra variam: confira a página do item.'),
-        h('div', { class: 'chips' }, Object.entries(ARCHIVE_SHELVES).map(([key, s]) =>
-          h('button', { class: 'chip', 'aria-pressed': String(shelf === key), onclick: () => { state.shelf = key; render(); } }, s.label))),
-        cachedShelf(shelf));
+    if (Object.hasOwn(ARCHIVE_TABS, selected)) {
+      const classics = selected === 'classicos';
+      const shelf = classics ? state.shelf || 'filme' : selected;
+      page.append(h('p', { class: 'muted' }, 'Direto do Internet Archive. Os direitos de cada obra variam: confira a página do item.'));
+      if (classics) {
+        page.append(h('div', { class: 'chips' }, Object.entries(ARCHIVE_SHELVES).filter(([, s]) => s.classic).map(([key, s]) =>
+          h('button', { class: 'chip', 'aria-pressed': String(shelf === key), onclick: () => { state.shelf = key; render(); } }, s.label))));
+      }
+      page.append(cachedShelf(shelf));
       return page;
     }
 
     const items = visible(selected ? { category: selected } : {});
-    const categorized = groupSeries(items.filter((i) => i.category !== 'outros'));
+    const categorized = groupSeries(items);
     if (!categorized.length) {
       page.append(h('div', { class: 'empty' },
         h('p', null, loading ? 'Buscando vídeos nos relays…' : 'Ainda não há títulos desta categoria nos seus relays.'),
-        loading ? null : h('button', { class: 'btn primary', onclick: () => { state.category = 'acervo'; render(); } }, 'Ver o Acervo'),
+        loading ? null : h('button', { class: 'btn primary', onclick: () => { state.category = 'classicos'; render(); } }, 'Ver os Clássicos'),
         loading ? null : h('button', { class: 'btn ghost', onclick: () => tab('publish') }, 'Publicar o primeiro')));
     } else {
       const hero = categorized.find((i) => i.image) || categorized[0];
@@ -264,10 +278,6 @@ const screens = {
       if (selected) page.append(grid(categorized));
       else page.append(...Object.entries(CATEGORIES).map(([key, label]) => row(label, categorized.filter((i) => i.category === key))).filter(Boolean));
     }
-    if (!selected && settings.showUncategorized) {
-      const others = row('Outros vídeos do Nostr', items.filter((i) => i.category === 'outros' && (i.kind === 21 || i.kind === 34235)));
-      if (others) page.append(others);
-    }
     return page;
   },
 
@@ -275,7 +285,7 @@ const screens = {
     const results = h('div');
     const refresh = () => {
       const q = (state.query || '').trim();
-      const found = q ? groupSeries(visible({ query: q }).filter((i) => i.category !== 'outros' || settings.showUncategorized)) : [];
+      const found = q ? groupSeries(visible({ query: q })) : [];
       results.replaceChildren(!q ? h('p', { class: 'muted' }, 'Busque por título, série ou hashtag.')
         : found.length ? grid(found) : h('p', { class: 'muted' }, 'Nenhum resultado nos vídeos carregados dos relays.'));
     };
@@ -284,7 +294,7 @@ const screens = {
     const archive = h('div');
     const archiveButton = h('button', { class: 'btn ghost wide', onclick: () => {
       if (!input.value.trim()) { toast('Digite o que procurar.'); return; }
-      archive.replaceChildren(...Object.entries(ARCHIVE_SHELVES).flatMap(([key, s]) => [h('h2', null, `Acervo: ${s.label}`), archiveShelf(key, input.value)]));
+      archive.replaceChildren(...Object.entries(ARCHIVE_SHELVES).flatMap(([key, s]) => [h('h2', null, `Internet Archive: ${s.label}`), archiveShelf(key, input.value)]));
     } }, 'Buscar também no Internet Archive');
     archive.append(archiveButton);
     refresh();
@@ -477,10 +487,10 @@ const screens = {
       h('p', { class: 'muted' }, signer ? `Login: ${signer.method === 'amber' ? 'Amber (NIP-55)' : 'nsec'}` : 'Navegando sem login.'),
       h('button', { class: 'btn', onclick: logout }, signer ? 'Sair e apagar o login deste aparelho' : 'Fazer login'),
       h('h2', null, 'Conteúdo'),
-      toggle('showUncategorized', 'Mostrar vídeos sem categoria (feed aberto, sem moderação)'),
       toggle('showNsfw', 'Mostrar conteúdo marcado como adulto (18+)'),
       settings.muted.size ? h('button', { class: 'btn ghost', onclick: () => { settings.muted.clear(); save('muted', []); render(); } }, `Reativar ${settings.muted.size} autor(es) silenciado(s)`) : null,
       h('h2', null, 'Relays'),
+      h('p', { class: 'muted' }, `Além destes, a leitura usa os relays do Stremstr (${STREMSTR_RELAYS.join(', ')}) e de busca (${SEARCH_RELAYS.join(', ')}).`),
       h('ul', { class: 'relays' }, settings.relays.map((url) => h('li', null, h('span', null, url),
         h('button', { class: 'icon', 'aria-label': `Remover ${url}`, onclick: () => {
           if (settings.relays.length < 2) { toast('Mantenha pelo menos um relay.'); return; }

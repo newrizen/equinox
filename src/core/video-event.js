@@ -1,14 +1,16 @@
 // Conversão entre eventos NIP-71 e os itens do catálogo.
 // As convenções próprias do Equinox estão documentadas em docs/PROTOCOL.md.
 import { parseSource, safeHttpsUrl } from './sources.js';
+import { STREMSTR_TAG, markerCategory, stremstrMedia, postTitle } from './selection.js';
 import { languageTags, readLanguage, LANGUAGE_NAMESPACES } from './languages.js';
 
 export const VIDEO_KINDS = [21, 22, 34235, 34236];
-export const CATEGORIES = { filme: 'Filmes', serie: 'Séries', anime: 'Anime' };
+export const CATEGORIES = { filme: 'Filmes', serie: 'Séries', anime: 'Anime', animacao: 'Animação' };
 
 // A ordem importa: um anime costuma ter também a tag "serie".
 export const CATEGORY_TAGS = {
   anime: ['anime', 'animes'],
+  animacao: ['animacao', 'animação', 'animation', 'cartoon', 'cartoons'],
   serie: ['serie', 'series', 'série', 'séries', 'seriado', 'tvshow', 'tvseries'],
   filme: ['filme', 'filmes', 'movie', 'movies', 'film', 'films', 'cinema', 'curta', 'shortfilm'],
 };
@@ -19,6 +21,41 @@ const first = (ev, name) => ev.tags.find((t) => t[0] === name)?.[1];
 const all = (ev, name) => ev.tags.filter((t) => t[0] === name);
 const clip = (s, n) => String(s || '').slice(0, n);
 const toInt = (v) => (/^\d{1,5}$/.test(v || '') ? Number(v) : null);
+const hashtagsOf = (ev) => all(ev, 't').map((t) => clip(t[1], 50).toLowerCase()).filter(Boolean);
+// O mesmo filtro adulto vale para vídeos NIP-71 e para posts.
+const isAdult = (ev, hashtags) => ev.tags.some((t) => t[0] === 'content-warning') || hashtags.some((t) => NSFW_TAGS.has(t));
+
+/** Post de texto (kind 1): entra pela regra do Stremstr ou por um marcador entre colchetes. */
+function parsePost(ev) {
+  const hashtags = hashtagsOf(ev);
+  const marker = markerCategory(ev.content);
+  const media = stremstrMedia(ev.content);
+  const stremstr = hashtags.includes(STREMSTR_TAG) && Boolean(media.image && media.video);
+  if (!stremstr && !marker) return null;
+  const sources = [];
+  // O vídeo que o Stremstr escolheria vem primeiro; os demais links são alternativas.
+  for (const raw of [media.video, ...media.urls]) {
+    const source = raw && parseSource(raw);
+    if (source && !sources.some((s) => s.url === source.url)) sources.push(source);
+  }
+  if (!sources.length) return null;
+  const byTag = detectCategory(hashtags);
+  const { title, summary } = postTitle(ev.content);
+  return {
+    id: ev.id, pubkey: ev.pubkey, kind: 1, address: null,
+    createdAt: ev.created_at, publishedAt: ev.created_at,
+    title, summary: clip(summary, 4000),
+    image: [media.image, ...sources.map((s) => s.thumb)].find((u) => safeHttpsUrl(u)) || '',
+    tags: hashtags.slice(0, 30),
+    category: marker || (byTag === 'outros' ? 'filme' : byTag),
+    series: '', season: null, episode: null, duration: null,
+    free: false, nsfw: isAdult(ev, hashtags), sources, originUrl: '', language: '', languageName: '',
+    event: ev,
+  };
+}
+
+/** NIP-71 só entra no catálogo se tiver sido publicado com a marca do Equinox. */
+export const isSelected = (item) => item.kind === 1 || item.tags.includes('equinox');
 
 export function parseImeta(tag) {
   const meta = { fallback: [], image: [] };
@@ -48,7 +85,9 @@ export function addressOf(ev) {
 
 /** @returns {object|null} null quando o evento não tem nenhuma fonte aceita */
 export function parseVideoEvent(ev) {
-  if (!ev || !VIDEO_KINDS.includes(ev.kind) || !Array.isArray(ev.tags)) return null;
+  if (!ev || !Array.isArray(ev.tags)) return null;
+  if (ev.kind === 1) return parsePost(ev);
+  if (!VIDEO_KINDS.includes(ev.kind)) return null;
   const sources = [];
   const seen = new Set();
   const images = [];
@@ -87,7 +126,7 @@ export function parseVideoEvent(ev) {
   }
   if (!sources.length) return null;
 
-  const hashtags = all(ev, 't').map((t) => clip(t[1], 50).toLowerCase()).filter(Boolean);
+  const hashtags = hashtagsOf(ev);
   const image = [first(ev, 'image'), first(ev, 'thumb'), ...images, ...sources.map((s) => s.thumb)]
     .find((u) => safeHttpsUrl(u)) || '';
   const title = clip(first(ev, 'title') || first(ev, 'alt') || String(ev.content || '').split('\n')[0] || 'Sem título', 200);
@@ -109,7 +148,7 @@ export function parseVideoEvent(ev) {
     episode: toInt(first(ev, 'episode')),
     duration: Number(first(ev, 'duration')) || duration,
     free: ev.tags.some((t) => t[0] === 'free-content' && t[1] === 'self-declared'),
-    nsfw: ev.tags.some((t) => t[0] === 'content-warning') || hashtags.some((t) => NSFW_TAGS.has(t)),
+    nsfw: isAdult(ev, hashtags),
     sources,
     // Página que o botão "Abrir na fonte original" abre, se diferente do vídeo (tag origin, NIP-71).
     originUrl: safeHttpsUrl(all(ev, 'origin')[0]?.[3])?.href || '',
