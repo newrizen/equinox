@@ -143,6 +143,29 @@ with sync_playwright() as p:
     page.screenshot(path=SHOTS / "9-classicos.png")
     ok("seções Documentário, Internet e Clássicos")
 
+    def choose_language(label):
+        nav(page, "Ajustes"); page.get_by_label("Idioma do conteúdo").select_option(label=label); nav(page, "Início")
+    nav(page, "Ajustes")
+    expect(page.get_by_label("Idioma do conteúdo").locator("option").first).to_have_text("Geral")
+    page.screenshot(path=SHOTS / "10-ajustes-idioma.png", full_page=True)
+    choose_language("Português")
+    expect(page.get_by_text("Filtro de idioma ativo: Português")).to_be_visible()
+    for shown in ("Comédia PT-BR", "Mudo Universal"):
+        expect(page.locator(".card", has_text=shown)).to_have_count(1)
+    for hidden in ("Série Teste", "Post Kinostr", "Anime Direto"):
+        expect(page.locator(".card", has_text=hidden)).to_have_count(0)
+    page.screenshot(path=SHOTS / "11-filtro-portugues.png")
+    page.get_by_role("button", name="Internet", exact=True).click()
+    expect(page.get_by_text("Nada encontrado no Internet Archive neste idioma.")).to_be_visible()
+    assert "language%3A%28por+OR+pt" in [u for u in requested if "advancedsearch" in u][-1]
+    nav(page, "Minha lista"); expect(page.locator(".card", has_text="Anime Direto")).to_be_visible()
+    assert page.evaluate("Object.values(localStorage).includes(JSON.stringify('pt'))")
+    choose_language("Geral")
+    expect(page.locator(".card", has_text="Série Teste")).to_have_count(1)
+    page.get_by_role("button", name="Internet", exact=True).click()
+    expect(page.locator(".card", has_text="Clássico do Acervo")).to_be_visible()
+    ok("filtro por idioma: termos, universal, Internet Archive, Minha lista e volta ao Geral")
+
     nav(page, "Buscar"); page.get_by_label("Buscar", exact=True).fill("serie")
     expect(page.locator(".card", has_text="Série Teste")).to_be_visible(); ok("busca sem acento")
 

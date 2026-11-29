@@ -1,5 +1,6 @@
 // Seções "Documentário", "Internet" e "Clássicos": busca ao vivo no Internet Archive.
 import { parseSource } from './sources.js';
+import { archiveLanguages, archiveLanguageQuery } from './language-filter.js';
 
 const CLASSICS = 'feature_films OR classic_cartoons OR classic_tv';
 const NEWS = 'tvnews OR tvarchive'; // noticiários gravados não são filmes
@@ -19,7 +20,7 @@ export const ARCHIVE_SHELVES = {
 const ADULT_WORDS = ['porn', 'porno', 'pornô', 'pornography', 'pornografia', 'xxx', 'hentai', 'erotic', 'erotica', 'nsfw', 'adult'];
 const ADULT = new RegExp(`(^|[^\\p{L}])(${ADULT_WORDS.join('|')})(?![\\p{L}])`, 'iu');
 
-export function archiveSearchUrl(shelf, text = '', page = 1, showNsfw = false) {
+export function archiveSearchUrl(shelf, text = '', page = 1, showNsfw = false, language = '') {
   const words = String(text).replace(/[^\p{L}\p{N}\s]/gu, ' ').split(/\s+/)
     .filter((w) => w && !/^(AND|OR|NOT)$/.test(w));
   const parts = [`(${ARCHIVE_SHELVES[shelf].query})`, '-access-restricted-item:true'];
@@ -27,10 +28,11 @@ export function archiveSearchUrl(shelf, text = '', page = 1, showNsfw = false) {
     const list = ADULT_WORDS.join(' OR ');
     parts.push('-collection:(deemphasize)', `-subject:(${list} OR sex)`, `-title:(${list})`);
   }
+  if (archiveLanguageQuery(language)) parts.push(archiveLanguageQuery(language));
   if (words.length) parts.push(`title:(${words.join(' AND ')})`);
   const params = new URLSearchParams();
   params.set('q', parts.join(' AND '));
-  for (const field of ['identifier', 'title', 'description', 'year', 'subject', 'collection']) params.append('fl[]', field);
+  for (const field of ['identifier', 'title', 'description', 'year', 'subject', 'collection', 'language']) params.append('fl[]', field);
   params.append('sort[]', 'downloads desc');
   params.set('rows', '30');
   params.set('page', String(page));
@@ -50,5 +52,6 @@ export function archiveDocToItem(doc, shelf) {
     image: source.thumb, category: ARCHIVE_SHELVES[shelf]?.category || 'filme', tags: [], series: '', season: null, episode: null,
     year: text(doc.year), duration: null, nsfw: ADULT.test(flags) || /deemphasize/i.test(flags), publishedAt: 0, createdAt: 0,
     sources: [source], episodes: null,
+    spoken: archiveLanguages(doc.language), subject: text(doc.subject).slice(0, 500),
   };
 }

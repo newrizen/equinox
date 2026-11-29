@@ -10,6 +10,7 @@ import { Catalog, groupSeries } from '../src/core/catalog.js';
 import { AmberSigner, LocalSigner, decodeNsec, normalizePubkey } from '../src/core/signers.js';
 import { normalizeRelay } from '../src/core/relays.js';
 import { archiveSearchUrl, archiveDocToItem } from '../src/core/archive-search.js';
+import { textMentionsLanguage, matchesLanguage, archiveLanguages } from '../src/core/language-filter.js';
 
 const YT = 'dQw4w9WgXcQ';
 const sk = generateSecretKey();
@@ -308,4 +309,45 @@ test('Internet Archive: seções, exclusão dos clássicos e filtro adulto', () 
   assert.equal(archiveDocToItem({ identifier: 'a', collection: ['deemphasize'] }, 'internet').nsfw, true);
   assert.equal(archiveDocToItem({ identifier: 'a', title: 'Adulthood in Essex' }, 'internet').nsfw, false);
   assert.equal(archiveDocToItem({ identifier: 'a' }, 'animacao').category, 'animacao');
+});
+
+test('filtro de idioma: termos de português sem confundir com outras palavras', () => {
+  for (const text of ['Dublado em Português', 'audio PORTUGUES', 'Filme [PT-BR]', 'legendas pt_BR', 'Cinema BR', '(pt) curta', '#br', 'Filme.2019.PT.1080p', 'Dublado PT 1080p', 'português']) {
+    assert.ok(textMentionsLanguage(text, 'pt'), text);
+  }
+  for (const text of ['Aptidão', 'Brasil', 'Bruxas', 'Chapter script', 'Harry Potter Pt. 2', 'Kill Bill pt 1', 'Duna pt.II', 'Movie BRRip', 'Movie BR-Rip 720p',
+    'veja https://site.com/br/pt', 'acesse exemplo.com.br', 'fulano@nostr.br', 'linha<br>nova', 'www.sapo.pt', 'portuguesa', 'br2049']) {
+    assert.ok(!textMentionsLanguage(text, 'pt'), text);
+  }
+});
+
+test('filtro de idioma: siglas ambíguas de outras línguas só entre colchetes', () => {
+  assert.ok(!textMentionsLanguage('um filme de terror en la casa es it', 'en'));
+  for (const code of ['es', 'de', 'it']) assert.ok(!textMentionsLanguage('um filme de terror en la casa es it', code), code);
+  assert.ok(textMentionsLanguage('Movie [EN]', 'en'));
+  assert.ok(textMentionsLanguage('audio en-US', 'en'));
+  assert.ok(textMentionsLanguage('Película en Español', 'es'));
+  assert.ok(textMentionsLanguage('中文字幕', 'zh'));
+});
+
+test('filtro de idioma: marcados no idioma ou universal, e Geral mostra tudo', () => {
+  const item = (language, title = 'Sem pista') => ({ language, title, tags: [] });
+  assert.ok(matchesLanguage(item('pt'), 'pt'));
+  assert.ok(matchesLanguage(item('universal'), 'pt'));
+  assert.ok(!matchesLanguage(item('en'), 'pt'));
+  assert.ok(!matchesLanguage(item(''), 'pt'));
+  assert.ok(matchesLanguage(item('en', 'Legendas PT-BR'), 'pt'));
+  assert.ok(matchesLanguage(item('en'), ''));
+  assert.ok(matchesLanguage({ title: 'x', tags: ['português'] }, 'pt'));
+});
+
+test('filtro de idioma no Internet Archive', () => {
+  assert.deepEqual(archiveLanguages(['Portuguese', 'eng']), ['pt', 'en']);
+  assert.deepEqual(archiveLanguages('zxx'), ['universal']);
+  assert.ok(matchesLanguage(archiveDocToItem({ identifier: 'abc', title: 'Filme', language: 'por' }, 'internet'), 'pt'));
+  assert.ok(!matchesLanguage(archiveDocToItem({ identifier: 'abc', title: 'Saga pt 2', language: 'eng' }, 'internet'), 'pt'));
+  const query = new URL(archiveSearchUrl('internet', '', 1, false, 'pt')).searchParams;
+  assert.match(query.get('q'), /language:\(por OR pt OR "pt-br"/);
+  assert.ok(query.getAll('fl[]').includes('language'));
+  assert.doesNotMatch(new URL(archiveSearchUrl('internet')).searchParams.get('q'), /language:/);
 });

@@ -26,7 +26,7 @@ As consultas estão em `src/core/archive-search.js`, ordenadas por downloads. **
 
 ## Categoria
 
-Definida pelas tags `t`, nesta ordem de prioridade: `anime`, `serie`/`series`, `filme`/`movie`. A lista completa de sinônimos está em `src/core/video-event.js`. Sem nenhuma delas, o vídeo só aparece se o usuário ativar "vídeos sem categoria". Vídeos curtos sem categoria não aparecem.
+Definida pelas tags `t`, nesta ordem de prioridade: `anime`, `animacao`, `serie`/`series`, `filme`/`movie`. A lista completa de sinônimos está em `src/core/video-event.js`. Nos posts de texto, o marcador entre colchetes vem antes das tags.
 
 ## Extensões do Equinox
 
@@ -57,6 +57,17 @@ Rótulo NIP-32. Idiomas da lista usam o código ISO 639-1:
 ```
 
 "Universal" e "Outro" não são códigos ISO e usam o espaço `equinox-language` (`universal` ou `other`). O nome digitado em "Outro" vai em `["language-name", "..."]`.
+
+## Filtro por idioma
+
+É um filtro local, escolhido em Ajustes. "Geral" mostra tudo. Com um idioma escolhido, o título aparece se:
+
+- estiver marcado (NIP-32) nesse idioma ou como "Universal"; ou
+- citar o idioma no título, na série, no texto ou nas hashtags.
+
+Para português, os termos são `portugues`, `português`, `pt` e `br`, sempre como palavra inteira. Endereços de sites e e-mails são ignorados, assim como `pt` usado como "parte" (`Pt. 2`) e `br` em `BR-Rip`. Nos outros idiomas valem os nomes do idioma; siglas ambíguas (`en`, `es`, `de`, `it`) só entre colchetes ou parênteses, ou no formato `en-US`. As listas estão em `src/core/language-filter.js`.
+
+No Internet Archive, a consulta usa o campo `language` (incluindo `zxx`, sem conteúdo linguístico, tratado como Universal) e os termos no título e no assunto. "Minha lista" não é filtrada.
 
 ## Link da fonte original
 

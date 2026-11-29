@@ -49,7 +49,7 @@ function parsePost(ev) {
     tags: hashtags.slice(0, 30),
     category: marker || (byTag === 'outros' ? 'filme' : byTag),
     series: '', season: null, episode: null, duration: null,
-    free: false, nsfw: isAdult(ev, hashtags), sources, originUrl: '', language: '', languageName: '',
+    free: false, nsfw: isAdult(ev, hashtags), sources, originUrl: '', ...readLanguage(ev.tags),
     event: ev,
   };
 }

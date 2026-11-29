@@ -1,5 +1,6 @@
 // Organiza os itens: remove duplicatas e versões antigas, aplica exclusões e filtros.
 import { parseVideoEvent, isSelected } from './video-event.js';
+import { matchesLanguage } from './language-filter.js';
 
 export class Catalog {
   constructor() {
@@ -27,11 +28,12 @@ export class Catalog {
 
   get(key) { return this.items.get(key); }
 
-  list({ category, query, showNsfw = false, muted = new Set() } = {}) {
+  list({ category, query, showNsfw = false, muted = new Set(), language = '' } = {}) {
     const q = fold(query || '').trim();
     return [...this.items.values()]
       .filter((i) => (showNsfw || !i.nsfw) && !muted.has(i.pubkey))
       .filter((i) => !category || i.category === category)
+      .filter((i) => matchesLanguage(i, language))
       .filter((i) => !q || fold(`${i.title} ${i.series} ${i.tags.join(' ')}`).includes(q))
       .sort((a, b) => b.publishedAt - a.publishedAt);
   }

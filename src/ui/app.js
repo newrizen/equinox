@@ -7,6 +7,7 @@ import { createPlayer } from './player.js';
 import { Catalog, groupSeries, keyOf, seriesKey, compareEpisodes } from '../core/catalog.js';
 import { VIDEO_KINDS, CATEGORIES, buildVideoEvent, parseVideoEvent, formFromEvent, isEditable } from '../core/video-event.js';
 import { LANGUAGES, languageText } from '../core/languages.js';
+import { FILTER_LANGUAGES, matchesLanguage } from '../core/language-filter.js';
 import { naddrFor, shareLink } from '../core/share.js';
 import { LocalSigner, AmberSigner, normalizePubkey } from '../core/signers.js';
 import { DEFAULT_RELAYS, normalizeRelay } from '../core/relays.js';
@@ -24,8 +25,11 @@ const profiles = new Map();
 const settings = {
   relays: load('relays', DEFAULT_RELAYS),
   showNsfw: load('showNsfw', false),
+  language: load('contentLanguage', ''), // '' = Geral
   muted: new Set(load('muted', [])),
 };
+
+if (!Object.hasOwn(FILTER_LANGUAGES, settings.language)) settings.language = '';
 
 let signer = null;
 let stack = [{ name: 'login' }];
@@ -176,19 +180,21 @@ const grid = (items) => h('div', { class: 'grid' }, items.map(card));
 const row = (title, items) => items.length ? h('section', null, h('h2', null, title), h('div', { class: 'row' }, items.slice(0, 20).map(card))) : null;
 const header = (title) => h('header', { class: 'top' }, h('button', { class: 'icon', 'aria-label': 'Voltar', onclick: back }, '‹'), h('h1', null, title));
 
-const visible = (opts = {}) => catalog.list({ showNsfw: settings.showNsfw, muted: settings.muted, ...opts });
+const visible = (opts = {}) => catalog.list({ showNsfw: settings.showNsfw, muted: settings.muted, language: settings.language, ...opts });
+const languageNotice = () => (settings.language ? `Filtro de idioma ativo: ${FILTER_LANGUAGES[settings.language]} (mude em Ajustes).` : null);
 
 function archiveShelf(shelf, text = '') {
   const box = h('div', { class: 'shelf' }, h('p', { class: 'muted' }, 'Carregando do Internet Archive…'));
+  const { language } = settings;
   let page = 1;
   const items = [];
   const fetchPage = async () => {
     try {
-      const response = await fetch(archiveSearchUrl(shelf, text, page, settings.showNsfw));
+      const response = await fetch(archiveSearchUrl(shelf, text, page, settings.showNsfw, language));
       if (!response.ok) throw new Error();
       const docs = (await response.json()).response?.docs || [];
-      items.push(...docs.map((d) => archiveDocToItem(d, shelf)).filter((i) => i && (settings.showNsfw || !i.nsfw)));
-      box.replaceChildren(items.length ? grid(items) : h('p', { class: 'muted' }, 'Nada encontrado no Internet Archive.'),
+      items.push(...docs.map((d) => archiveDocToItem(d, shelf)).filter((i) => i && (settings.showNsfw || !i.nsfw) && matchesLanguage(i, language)));
+      box.replaceChildren(items.length ? grid(items) : h('p', { class: 'muted' }, language ? 'Nada encontrado no Internet Archive neste idioma.' : 'Nada encontrado no Internet Archive.'),
         docs.length === 30 ? h('button', { class: 'btn ghost wide', onclick: () => { page++; fetchPage(); } }, 'Carregar mais') : '');
     } catch {
       box.replaceChildren(h('p', { class: 'muted' }, 'Não consegui falar com o Internet Archive.'),
@@ -201,7 +207,7 @@ function archiveShelf(shelf, text = '') {
 
 // As prateleiras ficam em cache para não serem baixadas de novo a cada redesenho.
 const shelves = {};
-const cachedShelf = (name) => (shelves[`${name}:${settings.showNsfw}`] ||= archiveShelf(name));
+const cachedShelf = (name) => (shelves[`${name}:${settings.showNsfw}:${settings.language}`] ||= archiveShelf(name));
 const ARCHIVE_TABS = { documentario: 'Documentário', internet: 'Internet', classicos: 'Clássicos' };
 
 // ---------- Telas ----------
@@ -245,6 +251,7 @@ const screens = {
       h('button', { class: 'chip', 'aria-pressed': String(selected === key), onclick: () => { state.category = key; render(); } }, label)));
     const page = h('div', null, h('header', { class: 'top brand' }, h('img', { src: 'logo.svg', alt: '' }), h('h1', null, 'Equinox'),
       h('button', { class: 'icon', 'aria-label': 'Atualizar', onclick: () => { startFeed(); toast('Atualizando…'); } }, '↻')), chips);
+    if (settings.language) page.append(h('p', { class: 'muted' }, languageNotice()));
     // Com muitas abas, a barra volta ao começo a cada redesenho: mantém a aba escolhida visível.
     requestAnimationFrame(() => {
       const on = chips.querySelector('[aria-pressed="true"]')?.getBoundingClientRect();
@@ -288,6 +295,7 @@ const screens = {
       const found = q ? groupSeries(visible({ query: q })) : [];
       results.replaceChildren(!q ? h('p', { class: 'muted' }, 'Busque por título, série ou hashtag.')
         : found.length ? grid(found) : h('p', { class: 'muted' }, 'Nenhum resultado nos vídeos carregados dos relays.'));
+      if (settings.language) results.append(h('p', { class: 'muted' }, languageNotice()));
     };
     state.refresh = refresh;
     const input = h('input', { type: 'search', placeholder: 'Buscar…', 'aria-label': 'Buscar', value: state.query || '', oninput: (e) => { state.query = e.target.value; archive.replaceChildren(archiveButton); refresh(); } });
@@ -305,7 +313,7 @@ const screens = {
     const { item } = state;
     // Recalcula os episódios para incluir os que chegaram depois.
     const key = seriesKey(item);
-    const episodes = key ? [...catalog.items.values()].filter((i) => seriesKey(i) === key && (settings.showNsfw || !i.nsfw)).sort(compareEpisodes) : [];
+    const episodes = key ? [...catalog.items.values()].filter((i) => seriesKey(i) === key && (settings.showNsfw || !i.nsfw) && (i.id === item.id || matchesLanguage(i, settings.language))).sort(compareEpisodes) : [];
     if (key && !episodes.length) episodes.push(...(item.episodes || [item]));
     const chosen = state.active || episodes[0] || item;
     const active = catalog.get(keyOf(chosen)) || chosen;
@@ -472,6 +480,12 @@ const screens = {
 
   settings() {
     const toggle = (key, label) => h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: settings[key], onchange: (e) => { settings[key] = e.target.checked; save(key, settings[key]); } }), label);
+    const languageSelect = () => {
+      const select = h('select', { 'aria-label': 'Idioma do conteúdo', onchange: () => { settings.language = select.value; save('contentLanguage', select.value); } },
+        h('option', { value: '' }, 'Geral'), Object.entries(FILTER_LANGUAGES).map(([value, label]) => h('option', { value }, label)));
+      select.value = settings.language;
+      return h('label', null, 'Idioma do conteúdo', select);
+    };
     const input = h('input', { placeholder: 'wss://relay.exemplo.com', 'aria-label': 'Novo relay', autocapitalize: 'off' });
     const setRelays = (relays) => {
       pool.close(settings.relays);
@@ -487,6 +501,8 @@ const screens = {
       h('p', { class: 'muted' }, signer ? `Login: ${signer.method === 'amber' ? 'Amber (NIP-55)' : 'nsec'}` : 'Navegando sem login.'),
       h('button', { class: 'btn', onclick: logout }, signer ? 'Sair e apagar o login deste aparelho' : 'Fazer login'),
       h('h2', null, 'Conteúdo'),
+      languageSelect(),
+      h('p', { class: 'muted' }, '“Geral” mostra tudo. Ao escolher um idioma, aparecem os títulos marcados nesse idioma ou como Universal e os que o citam no texto. Os demais ficam ocultos, menos na Minha lista.'),
       toggle('showNsfw', 'Mostrar conteúdo marcado como adulto (18+)'),
       settings.muted.size ? h('button', { class: 'btn ghost', onclick: () => { settings.muted.clear(); save('muted', []); render(); } }, `Reativar ${settings.muted.size} autor(es) silenciado(s)`) : null,
       h('h2', null, 'Relays'),

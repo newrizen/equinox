@@ -24,7 +24,9 @@ if (command === 'fixtures') {
       make(5, { title: '<img src=x onerror="window.pwned=1">', category: 'filme', links: yt }),
       make(6, { title: 'ADULTO ESCONDIDO', category: 'filme', links: yt, nsfw: true }),
       make(7, { title: 'Espelho Nostr', category: 'filme', links: 'https://media.example/quebrado.webm' }),
+      make(8, { title: 'Mudo Universal', category: 'filme', links: yt, language: 'universal' }),
       ...[
+        ['[filme] Comédia PT-BR\nhttps://youtu.be/dQw4w9WgXcQ', []],
         ['Post Kinostr\nhttps://i.example/a.jpg https://youtu.be/dQw4w9WgXcQ', [['t', 'kinostr']]],
         ['Kinostr sem imagem https://youtu.be/dQw4w9WgXcQ', [['t', 'kinostr']]],
         ['[Animação] Post Marcado\nhttps://youtu.be/dQw4w9WgXcQ', []],

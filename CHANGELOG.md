@@ -1,5 +1,10 @@
 # Mudanças
 
+## 1.3.0
+
+- Filtro "Idioma do conteúdo" em Ajustes, aplicado ao Nostr, à busca e ao Internet Archive.
+- Posts de texto passam a respeitar o rótulo de idioma NIP-32.
+
 ## 1.2.0
 
 - Conteúdo do Nostr selecionado pela regra do Stremstr, por marcadores entre colchetes e pelas publicações do Equinox.
