@@ -1,6 +1,6 @@
 {
   "name": "equinox",
-  "version": "1.5.0",
+  "version": "1.5.5",
   "description": "Cliente Nostr open source de filmes, séries e anime para Android",
   "scripts": {
     "test": "node --test test/*.test.mjs",
@@ -12,6 +12,7 @@
   "author": "",
   "license": "GPL-3.0-or-later",
   "dependencies": {
+    "@noble/hashes": "2.0.1",
     "hls.js": "1.6.13",
     "nostr-tools": "2.23.0"
   },

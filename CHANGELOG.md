@@ -1,5 +1,13 @@
 # Mudanças
 
+## 1.5.5
+
+- Links do Vimeo, Dailymotion e OK.ru aceitos, com reprodução em player incorporado.
+- Envio de vídeos, capas, foto e capa de perfil a servidores de mídia do Nostr (Blossom e NIP-96), com escolha do servidor, progresso e cancelamento. LiberMedia é a primeira opção, com saída pelo site se ele recusar.
+- Nova categoria Documentários depois de Animação, no catálogo e na publicação. A aba junta os títulos do Nostr e os do Internet Archive.
+- Marcadores `[documentario]` e `[documentary]` entram na seleção.
+- Fotos JPEG enviadas pelo app perdem os metadados.
+
 ## 1.5.0
 
 - Reações com emoji e comentários nos títulos do Nostr, com respostas, reações aos comentários e exclusão dos próprios.

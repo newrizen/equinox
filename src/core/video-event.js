@@ -7,11 +7,12 @@ import { t } from './i18n.js';
 
 export const VIDEO_KINDS = [21, 22, 34235, 34236];
 // Rótulos em inglês; a interface traduz com t().
-export const CATEGORIES = { filme: 'Movies', serie: 'Series', anime: 'Anime', animacao: 'Animation' };
-export const CATEGORY_SINGULAR = { filme: 'Movie', serie: 'TV series', anime: 'Anime', animacao: 'Animation' };
+export const CATEGORIES = { filme: 'Movies', serie: 'Series', anime: 'Anime', animacao: 'Animation', documentario: 'Documentaries' };
+export const CATEGORY_SINGULAR = { filme: 'Movie', serie: 'TV series', anime: 'Anime', animacao: 'Animation', documentario: 'Documentary' };
 
-// A ordem importa: um anime costuma ter também a tag "serie".
+// A ordem importa: um anime ou documentário costuma ter também a tag "serie" ou "filme".
 export const CATEGORY_TAGS = {
+  documentario: ['documentario', 'documentário', 'documentarios', 'documentários', 'documentary', 'documentaries'],
   anime: ['anime', 'animes'],
   animacao: ['animacao', 'animação', 'animation', 'cartoon', 'cartoons'],
   serie: ['serie', 'series', 'série', 'séries', 'seriado', 'tvshow', 'tvseries'],
@@ -214,7 +215,8 @@ export function buildVideoEvent(form, now = Math.floor(Date.now() / 1000), dTag 
   const sources = [];
   for (const link of links) {
     const known = oldImeta.find((o) => o.source && (o.meta.url === link || o.source.url === link));
-    const source = known ? known.source : parseSource(link);
+    // Um arquivo recém-enviado pode vir sem extensão: o tipo é conhecido pelo envio.
+    const source = known ? known.source : parseSource(link, { mime: form.uploads?.[link]?.mime });
     if (!source) throw new Error(t('Unsupported link: {link}', { link: clip(link, 80) }));
     if (!sources.some((s) => s.url === source.url)) sources.push(source);
   }
@@ -248,6 +250,9 @@ export function buildVideoEvent(form, now = Math.floor(Date.now() / 1000), dTag 
       if (source.mime) imeta.push(`m ${source.mime}`);
       const thumb = image || source.thumb;
       if (thumb) imeta.push(`image ${thumb}`);
+      const upload = form.uploads?.[source.url];
+      if (upload?.sha256) imeta.push(`x ${upload.sha256}`);
+      if (upload?.size) imeta.push(`size ${upload.size}`);
     }
     tags.push(imeta);
     if (source.player !== 'video') tags.push(['r', source.url]);

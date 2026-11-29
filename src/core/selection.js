@@ -8,13 +8,14 @@ export const STREMSTR_RELAYS = ['wss://nostr.mom', 'wss://nos.lol', 'wss://nostr
 
 // Relays comuns não pesquisam texto; os termos entre colchetes dependem de busca NIP-50.
 export const SEARCH_RELAYS = ['wss://search.nos.today', 'wss://relay.ditto.pub'];
-export const SEARCH_TERMS = ['filme', 'anime', 'animacao', 'animação', 'serie', 'série'];
+export const SEARCH_TERMS = ['filme', 'anime', 'animacao', 'animação', 'serie', 'série', 'documentario', 'documentário', 'documentary'];
 
 const plain = (text) => String(text).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 
-/** Categoria do primeiro marcador "[filme", "[anime", "[animacao" ou "[serie" do texto. */
+/** Categoria do primeiro marcador "[filme", "[anime", "[animacao", "[serie" ou "[documentario" do texto. */
 export function markerCategory(content) {
-  return /\[(filme|anime|animacao|serie)/.exec(plain(content || ''))?.[1] || '';
+  const found = /\[(filme|anime|animacao|serie|documentario|documentary)/.exec(plain(content || ''))?.[1] || '';
+  return found === 'documentary' ? 'documentario' : found;
 }
 
 /** Mesmas expressões do Stremstr (utils/extractMedia.ts). */
@@ -30,7 +31,7 @@ export function postTitle(content) {
   const lines = String(content || '').split('\n')
     .map((line) => line.replace(/(https?:\/\/|nostr:)\S+/gi, '').trim())
     .filter((line) => line && !/^(#[\p{L}\p{N}_]+\s*)+$/u.test(line));
-  const marker = /^\[(filmes?|animes?|anima[cç][aã]o|s[eé]ries?)\]\s*[:\-–—]?\s*/i;
+  const marker = /^\[(filmes?|animes?|anima[cç][aã]o|s[eé]ries?|document[aá]rios?|documentary)\]\s*[:\-–—]?\s*/i;
   const title = (lines[0] || '').replace(marker, '') || (lines[1] || '');
   return { title: title.slice(0, 100) || t('Untitled'), summary: lines.slice(1).join('\n') };
 }

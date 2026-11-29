@@ -7,6 +7,7 @@ import { createPlayer } from './player.js';
 import { Catalog, groupSeries, keyOf, seriesKey, compareEpisodes } from '../core/catalog.js';
 import { createProfileStore, avatar, picture } from './profiles.js';
 import { createSocial } from './social.js';
+import { createUploadPanel } from './uploader.js';
 import { classifyQuery, resolveNip05, profileMatches } from '../core/lookup.js';
 import { normalizeStore, upsertAccount, removeAccount, findAccount } from '../core/accounts.js';
 import { VIDEO_KINDS, CATEGORIES, CATEGORY_SINGULAR, buildVideoEvent, parseVideoEvent, formFromEvent, isEditable, isSelected } from '../core/video-event.js';
@@ -366,7 +367,8 @@ function archiveShelf(shelf, text = '') {
 // As prateleiras ficam em cache para não serem baixadas de novo a cada redesenho.
 const shelves = {};
 const cachedShelf = (name) => (shelves[`${name}:${settings.showNsfw}:${settings.language}:${uiLanguage()}`] ||= archiveShelf(name));
-const ARCHIVE_TABS = { documentario: 'Documentary', internet: 'Internet', classicos: 'Classics' };
+// Abas só do Internet Archive. "Documentários" é uma categoria que junta Nostr e Internet Archive.
+const ARCHIVE_TABS = { internet: 'Internet', classicos: 'Classics' };
 
 // ---------- Telas ----------
 
@@ -437,10 +439,23 @@ const screens = {
         return h('label', null, label, el);
       };
       drawPreview();
+      if (state.uploaderFor !== owner) {
+        state.uploaderFor = owner;
+        const image = (id, key, label) => ({ id, kind: 'image', label, done: (result) => {
+          if (!stack.includes(state)) return false;
+          state.form[key] = result.url;
+          toast(t('Image uploaded. Tap "Save profile" to apply it.'));
+          if (view() === state) render();
+          return true;
+        } });
+        state.uploader = createUploadPanel({ signer: owner, copy, targets: [
+          image('picture', 'picture', t('Upload picture')), image('banner', 'banner', t('Upload banner')),
+        ] });
+      }
       const text = (extra = {}) => h('input', { autocapitalize: 'off', ...extra });
       let confirmedNew = false;
       const submit = h('button', { class: 'btn primary wide', type: 'submit' }, t('Save profile'));
-      body.replaceChildren(preview,
+      body.replaceChildren(preview, state.uploader,
         state.previous ? '' : h('p', { class: 'notice' }, t('No profile was found on the relays. That is expected for a new account.')),
         h('form', { onsubmit: async (e) => {
           e.preventDefault();
@@ -519,6 +534,14 @@ const screens = {
 
     const items = visible(selected ? { category: selected } : {});
     const categorized = groupSeries(items);
+    if (selected === 'documentario') {
+      page.append(h('h2', null, t('On Nostr')), categorized.length ? grid(categorized)
+        : h('p', { class: 'muted' }, t(loading ? 'Looking for videos on the relays…' : 'There are no titles in this category on your relays yet.')),
+        h('h2', null, 'Internet Archive'),
+        h('p', { class: 'muted' }, t('Straight from the Internet Archive. Rights vary for each work: check the item page.')),
+        cachedShelf('documentario'));
+      return page;
+    }
     if (!categorized.length) {
       page.append(h('div', { class: 'empty' },
         h('p', null, t(loading ? 'Looking for videos on the relays…' : 'There are no titles in this category on your relays yet.')),
@@ -779,7 +802,7 @@ const screens = {
     const preview = () => {
       const lines = (form.links || '').split(/\s+/).filter(Boolean);
       detected.replaceChildren(...lines.map((link, index) => {
-        const source = knownSources.find((s) => s.url === link) || parseSource(link);
+        const source = knownSources.find((s) => s.url === link) || parseSource(link, { mime: form.uploads?.[link]?.mime });
         const name = source ? SOURCE_LABELS[source.type] : t('Unsupported link');
         return h('li', { class: source ? 'ok' : 'bad' },
           h('span', null, `${source ? '✓' : '✗'} ${index + 1}. ${name}${source && index === 0 ? ` (${t('preferred')})` : ''}`),
@@ -807,8 +830,27 @@ const screens = {
     const free = h('input', { type: 'checkbox', checked: Boolean(form.free), onchange: (e) => { form.free = e.target.checked; } });
     const submit = h('button', { class: 'btn primary wide', type: 'submit' }, t(editing ? 'Save changes' : 'Publish'));
     preview();
+    // O painel vive junto do rascunho: um redesenho não interrompe o envio em andamento.
+    if (state.uploaderFor !== signer) {
+      state.uploaderFor = signer;
+      const finished = (apply) => (result) => {
+        if (!stack.includes(state) || !state.form) return false;
+        apply(state.form, result);
+        if (view() === state) render();
+        return true;
+      };
+      state.uploader = createUploadPanel({ signer, copy, targets: [
+        { id: 'video', kind: 'video', label: t('Upload video'), done: finished((draft, result) => {
+          draft.uploads = { ...draft.uploads, [result.url]: { mime: result.mime, sha256: result.sha256, size: result.size } };
+          const lines = (draft.links || '').split(/\s+/).filter(Boolean);
+          draft.links = [...new Set([...lines, result.url])].join('\n');
+        }) },
+        { id: 'cover', kind: 'image', label: t('Upload cover image'), done: finished((draft, result) => { draft.image = result.url; }) },
+      ] });
+    }
     return h('div', null, editing ? header(t('Edit post')) : h('header', { class: 'top' }, h('h1', null, t('Publish'))),
-      h('p', { class: 'muted' }, t('Accepts YouTube, Odysee, Internet Archive, pomf and https video files from Nostr media servers. Equinox publishes the link; it does not upload the file.')),
+      h('p', { class: 'muted' }, t('Paste links from YouTube, Vimeo, Dailymotion, OK.ru, Odysee, Internet Archive, pomf or https video files, or upload your own to a Nostr media server.')),
+      state.uploader,
       h('form', { onsubmit: async (e) => {
         e.preventDefault();
         submit.disabled = true;

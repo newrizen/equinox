@@ -6,6 +6,7 @@ import { t, setUiLanguage, uiLanguage } from '../src/core/i18n.js';
 import { CATEGORIES, CATEGORY_SINGULAR } from '../src/core/video-event.js';
 import { LANGUAGES } from '../src/core/languages.js';
 import { ARCHIVE_SHELVES } from '../src/core/archive-search.js';
+import { MEDIA_SERVERS, UPLOAD_STAGES, REFUSALS } from '../src/core/media.js';
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
 const files = ['src/ui', 'src/core'].flatMap((dir) => readdirSync(new URL(`../${dir}`, import.meta.url))
@@ -18,7 +19,8 @@ function usedKeys() {
   for (const [, key] of code.matchAll(/\bt\(\s*'((?:[^'\\]|\\.)+)'/g)) keys.add(key);
   for (const [, a, b] of code.matchAll(/\bt\([^()'?]+\?\s*'([^']+)'\s*:\s*'([^']+)'/g)) { keys.add(a); keys.add(b); }
   for (const [, key] of read('android/java/io/github/equinoxnostr/NativeBridge.java').matchAll(/fail\(id, "([^"]+)"\)/g)) keys.add(key);
-  const constants = [CATEGORIES, CATEGORY_SINGULAR, LANGUAGES].flatMap(Object.values);
+  const constants = [CATEGORIES, CATEGORY_SINGULAR, LANGUAGES, UPLOAD_STAGES, REFUSALS].flatMap(Object.values);
+  constants.push(...MEDIA_SERVERS.map((s) => s.note), 'Other server');
   return [...keys, ...constants, ...Object.values(ARCHIVE_SHELVES).map((s) => s.label)];
 }
 

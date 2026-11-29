@@ -4,7 +4,7 @@ Cliente **Nostr** para Android no formato de plataforma de **filmes, séries e a
 
 *Equinox is an open source Android Nostr client for movies, series and anime. The UI is in English (default) and Brazilian Portuguese.*
 
-> **Estado do projeto: versão inicial (1.5.0).** O núcleo tem testes automatizados e a interface é testada no Chromium com rede e ponte Android simuladas. O app **ainda não foi validado em aparelho nem em emulador**. Veja o [checklist de teste](#checklist-em-aparelho).
+> **Estado do projeto: versão inicial (1.5.5).** O núcleo tem testes automatizados e a interface é testada no Chromium com rede e ponte Android simuladas. O app **ainda não foi validado em aparelho nem em emulador**. Veja o [checklist de teste](#checklist-em-aparelho).
 
 ## Recursos
 
@@ -13,9 +13,10 @@ Cliente **Nostr** para Android no formato de plataforma de **filmes, séries e a
 - Reações com emoji e comentários em cada título do Nostr, com respostas e reações aos comentários ([formato](docs/PROTOCOL.md#reações-e-comentários))
 - Fotos de perfil e página de cada usuário, com capa e os títulos dele no Equinox
 - Busca de usuários por npub, `@nome` ou `nome@domínio`, e de títulos pelo ID da nota, `nevent` ou `naddr`
-- Início com destaque e fileiras de Filmes, Séries, Anime e Animação
+- Início com destaque e fileiras de Filmes, Séries, Anime, Animação e Documentários
 - Séries com temporadas e episódios agrupados por autor
-- Seções **Documentário**, **Internet** e **Clássicos**, com busca ao vivo no Internet Archive
+- Seção **Documentários** (Nostr e Internet Archive) e seções **Internet** e **Clássicos**, com busca ao vivo no Internet Archive
+- Envio dos seus vídeos e imagens a um servidor de mídia do Nostr, com LiberMedia como primeira opção ([detalhes](docs/PROTOCOL.md#envio-de-arquivos))
 - Seleção do Nostr: regra do [Stremstr](https://github.com/silencesoft/stremstr), marcadores entre colchetes e publicações do Equinox ([detalhes](docs/PROTOCOL.md#seleção-do-catálogo))
 - Várias fontes por título, com escolha da preferida, troca durante a reprodução e espelhos (`fallback`)
 - Link separado para "Abrir na fonte original"
@@ -38,6 +39,9 @@ Cliente **Nostr** para Android no formato de plataforma de **filmes, séries e a
 |---|---|
 | YouTube | Player oficial incorporado |
 | Odysee | Player incorporado |
+| Vimeo (inclusive não listado) | Player incorporado; o dono do vídeo pode bloquear a exibição em outros apps |
+| Dailymotion | Player incorporado |
+| OK.ru | Player incorporado; vídeos privados ou bloqueados não tocam |
 | Internet Archive | `<video>` com o arquivo escolhido pela API de metadados; player incorporado como reserva |
 | pomf (pomf2.lain.la) | `<video>` com o link direto |
 | Nostr (nostr.build, Blossom etc.) | `<video>` com link https direto; HLS via hls.js quando necessário |
@@ -96,6 +100,9 @@ Itens que os testes automatizados **não** cobrem:
 - [ ] Reagir e comentar com Amber e com nsec; conferir em outro app Nostr
 - [ ] Atualizar da 1.4.0 mantendo o login; adicionar, trocar e remover contas (incluindo duas contas do Amber)
 - [ ] Reprodução real de YouTube (sem erro 153), Odysee, Archive, pomf2 e um servidor de mídia Nostr
+- [ ] Reprodução real de Vimeo, Dailymotion e OK.ru, inclusive tela cheia
+- [ ] Envio de foto e de vídeo (pequeno e grande) pelo seletor do Android, com Amber e com nsec; cancelar um envio
+- [ ] Envio ao LiberMedia (confirmar se ele aceita)
 - [ ] HLS (`.m3u8`)
 - [ ] Tela cheia, rotação e botão voltar
 - [ ] Pausa ao sair do app

@@ -53,6 +53,8 @@ export const bridge = {
     memorySession = null;
     native?.clearSession(token);
   },
+  /** Libera o seletor de arquivos do Android para o próximo toque. */
+  allowFilePicker: () => native?.allowFilePicker(token),
   setSecureScreen: (on) => native?.setSecureScreen(token, on),
   async copyText(text) {
     if (native) return native.copyText(token, text);

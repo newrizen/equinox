@@ -9,7 +9,9 @@
 - nsec cifrada com AES-GCM e chave no Android Keystore; backup do app desativado; captura de tela bloqueada na tela de login.
 - Respostas do signer são verificadas antes de publicar.
 - Links `lightning:` só são abertos para um endereço Lightning ou LNURL bem formado, no JavaScript e no Java, e por toque do usuário.
-- A assinatura de perfil (kind 0) e a de posts de texto (kind 1) não são pré-autorizadas no pedido de login ao signer. Reações (7) e comentários (1111) são.
+- A assinatura de perfil (kind 0) e a de posts de texto (kind 1) não são pré-autorizadas no pedido de login ao signer. Reações (7) e comentários (1111) são. As autorizações de envio de arquivo (24242 e 27235) também não são.
+- O seletor de arquivos só abre logo após um toque no botão de envio do app (um player incorporado não consegue abri-lo), e só aceita arquivos `content:` de outros apps.
+- Cada envio mostra o arquivo e o destino e pede confirmação.
 - A busca nunca envia um texto que pareça uma chave privada.
 - Única permissão pedida: internet.
 
@@ -27,6 +29,7 @@
 - Contas no mesmo aparelho compartilham a conexão e o IP, o que pode permitir associá-las. Não use esse recurso para separar identidades que não possam ser ligadas.
 - Fotos e capas são carregadas dos endereços escolhidos por cada pessoa, e a verificação NIP-05 consulta o domínio dela. Esses servidores veem o seu IP.
 - Nomes e fotos podem ser imitados. Confira a npub.
+- Um arquivo enviado é público, liga o arquivo à sua chave e ao seu IP no servidor escolhido, e o Equinox não tem como apagá-lo. Vídeos podem conter metadados, inclusive localização.
 - Minha lista (separada por conta), silenciados e progresso são preferências do aparelho e não são apagados no logout.
 
 ## Relatar uma falha

@@ -19,18 +19,18 @@
 Entram:
 
 1. **Regra do Stremstr 0.3.7:** kind 1 com a tag `kinostr`, contendo uma URL de imagem (`jpg`, `jpeg`, `png`, `gif`) **e** um vídeo (`mp4`, `webm`, `youtube.com/watch?v=` ou `youtu.be`). O Equinox só carrega links `https`.
-2. **Marcadores:** kind 1 cujo texto contenha `[filme`, `[anime`, `[animacao` ou `[serie` (sem diferenciar acentos e maiúsculas), com um vídeo de fonte aceita. A descoberta usa busca NIP-50, então a cobertura depende dos relays de busca. A busca por autor logado cobre também os próprios posts recentes.
+2. **Marcadores:** kind 1 cujo texto contenha `[filme`, `[anime`, `[animacao`, `[serie`, `[documentario` ou `[documentary` (sem diferenciar acentos e maiúsculas), com um vídeo de fonte aceita. A descoberta usa busca NIP-50, então a cobertura depende dos relays de busca. A busca por autor logado cobre também os próprios posts recentes.
 3. **Publicações do Equinox:** NIP-71 com a tag `equinox`. Outros vídeos NIP-71 não entram.
 
 Em posts, a categoria vem do marcador; sem ele, das hashtags; sem nenhuma, é Filme. O filtro adulto (`content-warning` ou hashtag adulta) vale para tudo.
 
 ### Internet Archive
 
-As consultas estão em `src/core/archive-search.js`, ordenadas por downloads. **Internet** são os itens `mediatype:movies` fora de `feature_films`, `classic_cartoons`, `classic_tv` e dos noticiários de TV. **Documentário** exige a palavra "documentary" ou equivalente no assunto ou no título. Itens de acesso restrito ficam fora. O filtro adulto usa a coleção `deemphasize` e palavras-chave, e **não é garantia**.
+As consultas estão em `src/core/archive-search.js`, ordenadas por downloads. **Internet** são os itens `mediatype:movies` fora de `feature_films`, `classic_cartoons`, `classic_tv` e dos noticiários de TV. **Documentários** (a parte do Internet Archive nessa seção) exige a palavra "documentary" ou equivalente no assunto ou no título. Itens de acesso restrito ficam fora. O filtro adulto usa a coleção `deemphasize` e palavras-chave, e **não é garantia**.
 
 ## Categoria
 
-Definida pelas tags `t`, nesta ordem de prioridade: `anime`, `animacao`, `serie`/`series`, `filme`/`movie`. A lista completa de sinônimos está em `src/core/video-event.js`. Nos posts de texto, o marcador entre colchetes vem antes das tags.
+Definida pelas tags `t`, nesta ordem de prioridade: `documentario`/`documentary`, `anime`, `animacao`, `serie`/`series`, `filme`/`movie`. A lista completa de sinônimos está em `src/core/video-event.js`. Nos posts de texto, o marcador entre colchetes vem antes das tags.
 
 ## Extensões do Equinox
 
@@ -104,6 +104,22 @@ O prefixo `nostr:` e links que contêm um desses códigos são aceitos. Um texto
 
 A página de usuário mostra os títulos dele que fazem parte da seleção e que os relays consultados devolveram. O filtro adulto vale; o de idioma, não.
 
+## Envio de arquivos
+
+| Servidor | Protocolo |
+|---|---|
+| LiberMedia (padrão) | automático |
+| blossom.band, Primal, nostrcheck.me, Nostrmedia | Blossom |
+| Outro (endereço `https` digitado) | automático |
+
+No modo automático, o app procura `/.well-known/nostr/nip96.json` (NIP-96). Sem ele, testa se `/upload` (Blossom) aceita pedidos de outros apps. Se nenhum responder, nada é assinado nem enviado. O envio próprio do site do LiberMedia usa uma sessão interna do site e **não** é usado pelo Equinox; o suporte do LiberMedia aos protocolos abertos não foi confirmado.
+
+- **Blossom (BUD-02, BUD-11):** `PUT /upload` com autorização kind 24242 limitada ao hash do arquivo, ao servidor e a uma hora. A codificação é base64 comum; se o servidor responder 400 ou 401, o app tenta uma vez em base64url, a forma pedida pela versão atual da especificação.
+- **NIP-96 (descontinuado, mantido para servidores antigos):** `POST` com autorização NIP-98 (kind 27235). O endereço anunciado precisa ser do mesmo domínio (ou subdomínio). Delegação e processamento posterior não são acompanhados.
+- O vídeo publicado leva `m`, `x` (hash devolvido pelo servidor) e `size` na tag `imeta`.
+- Fotos JPEG são redesenhadas antes do envio, o que remove os metadados. Vídeos, PNG, GIF e WebP vão sem alteração.
+- Os limites e planos mostrados no app podem mudar. O Equinox não apaga arquivos já enviados.
+
 ## Link da fonte original
 
 Usa a tag `origin` do NIP-71, `["origin", "<plataforma>", "<id>", "<url>"]`. Ela só define o botão "Abrir na fonte original" e não entra na lista de reprodução.
@@ -119,7 +135,7 @@ O link copiado é `https://njump.me/<naddr>` (ver `src/core/share.js`).
 A primeira tag `imeta` é a fonte preferida.
 
 
-Cada fonte vai em uma tag `imeta`. O NIP-71 prevê em `url` o arquivo de vídeo. Para YouTube, Odysee e páginas do Internet Archive, o Equinox coloca o link da página em `url`, sem `m`, e repete o link em uma tag `r`. **Isso é uma convenção do Equinox:** outros clientes podem não tocar esses itens.
+Cada fonte vai em uma tag `imeta`. O NIP-71 prevê em `url` o arquivo de vídeo. Para YouTube, Odysee, Vimeo, Dailymotion, OK.ru e páginas do Internet Archive, o Equinox coloca o link da página em `url`, sem `m`, e repete o link em uma tag `r`. **Isso é uma convenção do Equinox:** outros clientes podem não tocar esses itens.
 
 Na leitura, o app também aceita a tag `url`, tags `r` e, se nada disso existir, links no texto. Um arquivo sem extensão só é aceito quando o `imeta` informa um tipo de vídeo em `m`.
 

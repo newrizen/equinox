@@ -200,4 +200,50 @@ export const PT = {
   'This title is marked as adult. Enable adult content in Settings to see it.': 'Este título está marcado como adulto. Ative o conteúdo adulto nos Ajustes para vê-lo.',
   'No user was found for this identifier.': 'Nenhum usuário foi encontrado com este identificador.',
   'No user was found with this name. Try the npub or the full identifier (name@domain).': 'Nenhum usuário foi encontrado com este nome. Tente a npub ou o identificador completo (nome@dominio).',
+
+  // Envio de arquivos
+  'Upload your own files': 'Envie seus próprios arquivos', 'Media server': 'Servidor de mídia', 'Other server': 'Outro servidor',
+  'Server address': 'Endereço do servidor', 'Enter the https address of the media server.': 'Informe o endereço https do servidor de mídia.',
+  'Upload video': 'Enviar vídeo', 'Upload cover image': 'Enviar capa', 'Upload picture': 'Enviar foto', 'Upload banner': 'Enviar imagem de capa',
+  'Image uploaded. Tap "Save profile" to apply it.': 'Imagem enviada. Toque em "Salvar perfil" para aplicar.',
+  'Paste links from YouTube, Vimeo, Dailymotion, OK.ru, Odysee, Internet Archive, pomf or https video files, or upload your own to a Nostr media server.':
+    'Cole links do YouTube, Vimeo, Dailymotion, OK.ru, Odysee, Internet Archive, pomf ou de arquivos de vídeo https, ou envie o seu a um servidor de mídia do Nostr.',
+  'Send file': 'Enviar arquivo', 'Cancel': 'Cancelar', 'Cancel upload': 'Cancelar envio', 'Copy': 'Copiar', 'Open {name}': 'Abrir {name}',
+  'Recent uploads ({count})': 'Envios recentes ({count})', 'Upload finished.': 'Envio concluído.',
+  'Upload finished. The link is in "Recent uploads".': 'Envio concluído. O link está em "Envios recentes".',
+  'Keep Equinox open until the upload finishes.': 'Deixe o Equinox aberto até o envio terminar.',
+  'The file becomes public: anyone with the link can see it. Only upload what you have the right to share.':
+    'O arquivo fica público: quem tiver o link pode ver. Envie só o que você tem direito de compartilhar.',
+  'Videos are sent unchanged and may contain metadata, such as the place where they were recorded.':
+    'Vídeos são enviados sem alteração e podem conter metadados, como o local da gravação.',
+  'This format may not play on every device. MP4 (H.264) and WebM are the safest choices.':
+    'Este formato pode não tocar em todos os aparelhos. MP4 (H.264) e WebM são as opções mais seguras.',
+  'Choose a video file.': 'Escolha um arquivo de vídeo.', 'Choose a JPG, PNG, GIF or WebP image.': 'Escolha uma imagem JPG, PNG, GIF ou WebP.',
+  'Could not prepare the image.': 'Não foi possível preparar a imagem.', 'The file is empty.': 'O arquivo está vazio.',
+  'Checking the server…': 'Consultando o servidor…', 'Preparing the file… {percent}%': 'Preparando o arquivo… {percent}%',
+  'Waiting for the signature…': 'Aguardando a assinatura…', 'Uploading… {percent}%': 'Enviando… {percent}%',
+  'Upload canceled.': 'Envio cancelado.',
+  'This server did not accept uploads from the app, or it is unreachable.': 'Este servidor não aceitou envios pelo app, ou está inacessível.',
+  'Upload the file on the {name} website, copy its link and paste it in Equinox, or choose another server.':
+    'Envie o arquivo pelo site do {name}, copie o link e cole no Equinox, ou escolha outro servidor.',
+  'The upload failed: no connection, or the server blocked the app.': 'O envio falhou: sem conexão, ou o servidor bloqueou o app.',
+  'The server refused the authorization.': 'O servidor recusou a autorização.',
+  'The server requires payment for this upload.': 'O servidor exige pagamento para este envio.',
+  'The server refused this upload. It may require an account or a paid plan.': 'O servidor recusou o envio. Ele pode exigir conta ou plano pago.',
+  'The file is too large for this server.': 'O arquivo é grande demais para este servidor.',
+  'The server does not accept this type of file.': 'O servidor não aceita este tipo de arquivo.',
+  'Too many uploads. Try again later.': 'Envios demais. Tente mais tarde.',
+  'The server answered with an error ({status}).': 'O servidor respondeu com erro ({status}).',
+  'Unreadable reply from the media server.': 'Resposta ilegível do servidor de mídia.',
+  'The media server did not return a usable https link.': 'O servidor de mídia não devolveu um link https utilizável.',
+  'The server returned a different file from the one sent.': 'O servidor devolveu um arquivo diferente do enviado.',
+  'Preferred. Equinox could not confirm that LiberMedia accepts uploads from other apps. If it refuses, upload on its website and paste the link here.':
+    'Preferido. O Equinox não conseguiu confirmar que o LiberMedia aceita envios de outros apps. Se ele recusar, envie pelo site e cole o link aqui.',
+  'Its page announces free uploads of up to 20 MiB per file; larger files need a plan. Files with GPS data are rejected.':
+    'A página do serviço anuncia envio grátis de até 20 MiB por arquivo; acima disso exige plano. Arquivos com dados de GPS são recusados.',
+  'Limits are set by the provider.': 'Os limites são definidos pelo provedor.',
+  'Requires a paid plan. Direct uploads go up to 125 MB.': 'Exige plano pago. O envio direto vai até 125 MB.',
+  'Any Blossom or NIP-96 server.': 'Qualquer servidor Blossom ou NIP-96.',
+
+  'On Nostr': 'No Nostr',
 };

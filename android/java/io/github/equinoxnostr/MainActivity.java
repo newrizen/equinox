@@ -1,6 +1,7 @@
 package io.github.equinoxnostr;
 
 import android.app.Activity;
+import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.pm.ActivityInfo;
 import android.graphics.Color;
@@ -50,6 +51,8 @@ public class MainActivity extends Activity {
     private String token;
     private View fullscreenView;
     private WebChromeClient.CustomViewCallback fullscreenCallback;
+    private static final int FILE_REQUEST = 5502;
+    private ValueCallback<Uri[]> fileCallback;
 
     @Override
     protected void onCreate(Bundle state) {
@@ -178,6 +181,31 @@ public class MainActivity extends Activity {
         }
 
         @Override
+        public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback, FileChooserParams params) {
+            deliverFile(null);
+            if (!bridge.consumeFilePicker()) {
+                callback.onReceiveValue(null);
+                return true;
+            }
+            String type = "video/*";
+            for (String accept : params.getAcceptTypes()) {
+                if (accept.startsWith("image/")) {
+                    type = "image/*";
+                }
+            }
+            Intent intent = new Intent(Intent.ACTION_GET_CONTENT)
+                    .addCategory(Intent.CATEGORY_OPENABLE)
+                    .setType(type);
+            fileCallback = callback;
+            try {
+                startActivityForResult(intent, FILE_REQUEST);
+            } catch (ActivityNotFoundException error) {
+                deliverFile(null);
+            }
+            return true;
+        }
+
+        @Override
         public void onPermissionRequest(PermissionRequest request) {
             // Câmera, microfone e afins nunca são concedidos. Só mídia protegida (DRM do player).
             for (String resource : request.getResources()) {
@@ -187,6 +215,13 @@ public class MainActivity extends Activity {
                 }
             }
             request.deny();
+        }
+    }
+
+    private void deliverFile(Uri[] files) {
+        if (fileCallback != null) {
+            fileCallback.onReceiveValue(files);
+            fileCallback = null;
         }
     }
 
@@ -225,6 +260,12 @@ public class MainActivity extends Activity {
         super.onActivityResult(requestCode, resultCode, data);
         if (requestCode == NativeBridge.SIGNER_REQUEST) {
             bridge.onSignerResult(resultCode, data);
+        } else if (requestCode == FILE_REQUEST) {
+            Uri file = resultCode == RESULT_OK && data != null ? data.getData() : null;
+            // Só "content:" de outro app: um seletor mal-intencionado não aponta para arquivos do Equinox.
+            boolean safe = file != null && "content".equals(file.getScheme())
+                    && file.getAuthority() != null && !file.getAuthority().startsWith(getPackageName());
+            deliverFile(safe ? new Uri[] {file} : null);
         }
     }
 

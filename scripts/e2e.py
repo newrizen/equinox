@@ -3,7 +3,7 @@
 Não substitui o teste em aparelho: não exercita o código Java nem os players reais.
 Uso: npm run web && npm run test:ui   (requer playwright e ffmpeg)
 """
-import json, subprocess, tempfile
+import json, re, subprocess, tempfile
 from pathlib import Path
 from playwright.sync_api import sync_playwright, expect
 
@@ -20,7 +20,7 @@ fx = node("fixtures")
 clip = Path(tempfile.mkdtemp()) / "clip.webm"
 subprocess.run(["ffmpeg", "-loglevel", "error", "-f", "lavfi", "-i", "testsrc=size=320x180:rate=10",
                 "-t", "3", "-c:v", "libvpx", str(clip)], check=True)
-published, requested, errors, sent = [], [], [], []
+published, requested, errors, sent, uploads = [], [], [], [], []
 images = {}
 for key, spec in {"capa": "gradients=s=600x200:c0=0x40306f:c1=0xffb347", "foto": "color=c=0x2a9d8f:s=96x96"}.items():
     out = clip.parent / f"{key}.png"
@@ -66,9 +66,19 @@ def route(r):
         return r.fulfill(body=images["capa" if "capa" in url else "foto"], content_type="image/png", headers=cors)
     if url.startswith("https://autor.example/.well-known/nostr.json"):
         return r.fulfill(json={"names": {"autor": fx["author"]["pubkey"]}}, headers=cors)
+    if url == "https://blossom.band/upload":
+        if r.request.method == "OPTIONS": return r.fulfill(status=204, headers=cors)
+        uploads.append({"headers": r.request.headers, "body": r.request.post_data_buffer, "method": r.request.method})
+        sha = r.request.headers["x-sha-256"]
+        extension = "jpg" if r.request.headers["content-type"] == "image/jpeg" else "webm"
+        return r.fulfill(json={"url": f"https://blossom.band/{sha}.{extension}", "sha256": sha}, headers=cors)
+    if url.startswith("https://blossom.band/") and url.endswith(".jpg"):
+        return r.fulfill(body=images["foto"], content_type="image/png", headers=cors)
+    if url.startswith("https://media.libernet.app/"): return r.abort()
     if "quebrado.webm" in url: return r.fulfill(status=404)
     if url.endswith(".webm"): return r.fulfill(body=clip.read_bytes(), content_type="video/webm", headers=cors)
-    if any(h in url for h in ("youtube.com/embed", "odysee.com/$/embed", "archive.org/embed")):
+    if any(h in url for h in ("youtube.com/embed", "odysee.com/$/embed", "archive.org/embed",
+                              "player.vimeo.com/video", "dailymotion.com/embed", "ok.ru/videoembed")):
         return r.fulfill(body="<body style='background:#222;color:#999;font:14px sans-serif;text-align:center;padding-top:80px'>player externo (simulado)", content_type="text/html")
     return r.abort()
 
@@ -159,14 +169,14 @@ with sync_playwright() as p:
         expect(page.get_by_text(hidden)).to_have_count(0)
     ok("seleção: #kinostr com imagem e vídeo, marcadores, filtro adulto")
     tabs = page.locator("#app > div > .chips").first.locator("button")
-    expect(tabs).to_have_text(["Tudo", "Filmes", "Séries", "Anime", "Animação", "Documentário", "Internet", "Clássicos"])
-    for name in ("Documentário", "Internet", "Clássicos"):
+    expect(tabs).to_have_text(["Tudo", "Filmes", "Séries", "Anime", "Animação", "Documentários", "Internet", "Clássicos"])
+    for name in ("Documentários", "Internet", "Clássicos"):
         page.get_by_role("button", name=name, exact=True).click()
         expect(page.locator(".card", has_text="Clássico do Acervo")).to_be_visible()
     expect(page.get_by_role("button", name="Animação clássica")).to_be_visible()
     expect(tabs.filter(has_text="Clássicos")).to_be_in_viewport(ratio=0.9)
     page.screenshot(path=SHOTS / "9-classicos.png")
-    ok("seções Documentário, Internet e Clássicos")
+    ok("seções Documentários, Internet e Clássicos")
 
     def choose_language(label):
         nav(page, "Ajustes"); page.get_by_label("Idioma do conteúdo").select_option(label=label); nav(page, "Início")
@@ -312,6 +322,7 @@ with sync_playwright() as p:
             loadSession: (t) => (check(t), sessionStorage.getItem('s')),
             saveSession: (t, v) => (check(t), sessionStorage.setItem('s', v), true),
             clearSession: (t) => (check(t), sessionStorage.removeItem('s')),
+            allowFilePicker: (t) => (check(t), window.calls.push(['picker'])),
             setSecureScreen: (t) => check(t), openExternal: (t, url) => (check(t), window.calls.push(['external', url])),
             openSigner: (t) => (check(t), window.calls.push(['signer']), true),
             copyText: (t, text) => (check(t), window.calls.push(['copy', text]), true),
@@ -376,7 +387,7 @@ with sync_playwright() as p:
     page.get_by_role("button", name="Browse without signing in").click()
     expect(page.locator("#nav button")).to_contain_text(["Home", "Search", "Publish", "My list", "Settings"])
     expect(page.locator("#app > div > .chips").first.locator("button")).to_have_text(
-        ["All", "Movies", "Series", "Anime", "Animation", "Documentary", "Internet", "Classics"])
+        ["All", "Movies", "Series", "Anime", "Animation", "Documentaries", "Internet", "Classics"])
     card(page, "Espelho Nostr")
     expect(page.get_by_text("Published by Autor Teste")).to_be_visible()
     expect(page.get_by_role("button", name="Donate bitcoin to the publisher")).to_be_visible()
@@ -580,6 +591,106 @@ with sync_playwright() as p:
     page.locator(".social > .reactions").get_by_role("button", name="Reagir").click()
     expect(page.locator("#toast")).to_contain_text("Entre para reagir")
     ok("visitante lê comentários e precisa entrar para interagir")
+    context.close()
+
+    # ---------- Vimeo, Dailymotion, OK.ru, Documentários e envio de arquivos ----------
+    import hashlib, base64
+    photo = clip.parent / "foto-com-gps.jpg"
+    subprocess.run(["ffmpeg", "-loglevel", "error", "-f", "lavfi", "-i", "color=c=red:s=64x48", "-frames:v", "1", str(photo)], check=True)
+    raw = photo.read_bytes()
+    exif = b"Exif\x00\x00MM\x00*\x00\x00\x00\x08\x00\x00\x00\x00\x00\x00SEGREDO-GPS"
+    photo.write_bytes(raw[:2] + b"\xff\xe1" + (len(exif) + 2).to_bytes(2, "big") + exif + raw[2:])
+
+    published.clear()
+    context, page = start(browser)
+    page.get_by_label("Chave privada nsec").fill(fx["nsec"]); page.get_by_role("button", name="Entrar com nsec").click()
+    nav(page, "Publicar")
+    categories = page.get_by_label("Categoria").locator("option")
+    expect(categories).to_have_text(["Filme", "Série", "Anime", "Animação", "Documentário"])
+    page.get_by_label("Título").fill("Rios do Brasil")
+    page.get_by_label("Categoria").select_option(label="Documentário")
+    page.get_by_label("Links do vídeo").fill("https://vimeo.com/76979871/abc123def4\nhttps://dai.ly/x8abc12\nhttps://ok.ru/video/1234567890123")
+    expect(page.locator(".detected .ok")).to_have_count(3)
+    for label in ("Vimeo", "Dailymotion", "OK.ru"):
+        expect(page.locator(".detected")).to_contain_text(label)
+
+    # LiberMedia é o padrão; sem protocolo aberto, o app explica e oferece o site, sem assinar nem enviar.
+    server = page.get_by_label("Servidor de mídia")
+    expect(server).to_have_value("libermedia")
+    video_input = page.locator('input[data-upload="video"]')
+    video_input.set_input_files(str(clip))
+    expect(page.locator(".upload-status")).to_contain_text("media.libernet.app")
+    assert not uploads
+    page.get_by_role("button", name="Enviar arquivo").click()
+    expect(page.locator(".upload-status")).to_contain_text("não aceitou envios pelo app", timeout=15000)
+    expect(page.get_by_role("button", name="Abrir LiberMedia")).to_be_visible()
+    page.screenshot(path=SHOTS / "24-libermedia-recusou.png", full_page=True)
+
+    server.select_option("blossom.band")
+    video_input.set_input_files({"name": "pagina.html", "mimeType": "text/html", "buffer": b"<p>"})
+    expect(page.locator(".upload-status")).to_contain_text("Escolha um arquivo de vídeo")
+    video_input.set_input_files(str(clip))
+    page.get_by_role("button", name="Enviar arquivo").click()
+    sha = hashlib.sha256(clip.read_bytes()).hexdigest()
+    links = page.get_by_label("Links do vídeo")
+    expect(links).to_have_value(re.compile(re.escape(f"https://blossom.band/{sha}.webm")), timeout=15000)
+    sent_video = uploads[-1]
+    assert sent_video["method"] == "PUT" and sent_video["headers"]["x-sha-256"] == sha
+    auth = json.loads(base64.b64decode(sent_video["headers"]["authorization"][6:]))
+    assert auth["kind"] == 24242 and ["x", sha] in auth["tags"] and ["server", "blossom.band"] in auth["tags"] and node("verify", json.dumps(auth))
+    expect(page.get_by_label("Título")).to_have_value("Rios do Brasil")
+    expect(page.locator(".detected .ok")).to_have_count(4)
+
+    page.locator('input[data-upload="cover"]').set_input_files(str(photo))
+    page.get_by_role("button", name="Enviar arquivo").click()
+    cover = page.get_by_label("Capa (link https, opcional)")
+    expect(cover).to_have_value(re.compile(r"https://blossom\.band/[0-9a-f]{64}\.jpg"), timeout=15000)
+    body = uploads[-1]["body"]
+    if body is not None:
+        assert body[:2] == b"\xff\xd8" and b"SEGREDO-GPS" not in body, "metadados da foto não foram removidos"
+    assert uploads[-1]["headers"]["x-sha-256"] != hashlib.sha256(photo.read_bytes()).hexdigest()
+    expect(page.get_by_text("Envios recentes (2)")).to_be_visible()
+    page.screenshot(path=SHOTS / "25-envio.png", full_page=True)
+    ok("LiberMedia padrão com saída pelo site; envio Blossom de vídeo e capa sem metadados" + (" (corpo conferido)" if body else " (hash conferido)"))
+
+    page.locator("form [type=submit]").last.click()
+    expect(page.get_by_role("heading", name="Rios do Brasil").first).to_be_visible()
+    event = [e for e in published if e["kind"] == 34235][-1]
+    assert ["t", "documentario"] in event["tags"]
+    assert any(t[0] == "imeta" and f"x {sha}" in t for t in event["tags"])
+    expected = ["https://player.vimeo.com/video/76979871?h=abc123def4&playsinline=1&dnt=1",
+                "https://www.dailymotion.com/embed/video/x8abc12", "https://ok.ru/videoembed/1234567890123"]
+    chips = page.locator(".player .chips button")
+    expect(chips).to_have_count(4)
+    for index, src in enumerate(expected):
+        if index: chips.nth(index).click()
+        expect(page.locator("iframe")).to_have_attribute("src", src)
+        assert "allow-top-navigation" not in page.locator("iframe").get_attribute("sandbox")
+    chips.nth(3).click(); playing(page)
+    page.screenshot(path=SHOTS / "26-fontes-novas.png", full_page=True)
+    ok("publica documentário; Vimeo, Dailymotion, OK.ru e arquivo enviado abrem no player")
+
+    nav(page, "Início"); page.get_by_role("button", name="Documentários", exact=True).click()
+    expect(page.get_by_role("heading", name="No Nostr")).to_be_visible()
+    expect(page.locator(".card", has_text="Rios do Brasil")).to_be_visible()
+    expect(page.get_by_role("heading", name="Internet Archive")).to_be_visible()
+    expect(page.locator(".card", has_text="Clássico do Acervo")).to_be_visible()
+    page.screenshot(path=SHOTS / "27-documentarios.png", full_page=True)
+    nav(page, "Início"); page.get_by_role("button", name="Tudo", exact=True).click()
+    expect(page.locator("h2", has_text="Documentários")).to_be_visible()
+    ok("seção Documentários junta Nostr e Internet Archive")
+
+    nav(page, "Ajustes"); page.get_by_role("button", name="Editar dados da conta").click()
+    expect(page.get_by_label("Servidor de mídia")).to_have_value("blossom.band")
+    page.locator('input[data-upload="picture"]').set_input_files(str(photo))
+    page.get_by_role("button", name="Enviar arquivo").click()
+    expect(page.get_by_label("Foto (link https)")).to_have_value(re.compile(r"https://blossom\.band/"), timeout=15000)
+    expect(page.locator(".profile-card .avatar img")).to_have_count(1)
+    page.get_by_label("Servidor de mídia").select_option("custom")
+    page.get_by_label("Endereço do servidor").fill("http://inseguro.example")
+    page.locator('input[data-upload="banner"]').set_input_files(str(photo))
+    expect(page.locator(".upload-status")).to_contain_text("endereço https")
+    ok("foto do perfil por envio; servidor próprio exige https")
     context.close()
 
     # ---------- Visitante ----------

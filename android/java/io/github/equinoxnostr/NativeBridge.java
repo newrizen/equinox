@@ -9,6 +9,7 @@ import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.database.Cursor;
 import android.net.Uri;
+import android.os.SystemClock;
 import android.view.WindowManager;
 import android.webkit.JavascriptInterface;
 
@@ -37,6 +38,7 @@ final class NativeBridge {
     private final byte[] token;
     private final SecureStore store;
     private volatile String pendingId;
+    private volatile long pickerAllowedAt;
 
     NativeBridge(MainActivity activity, String token) {
         this.activity = activity;
@@ -63,6 +65,21 @@ final class NativeBridge {
         if (allowed(auth)) {
             store.clear();
         }
+    }
+
+    /** A interface avisa antes de abrir o seletor de arquivos; players incorporados não têm o token. */
+    @JavascriptInterface
+    public void allowFilePicker(String auth) {
+        if (allowed(auth)) {
+            pickerAllowedAt = SystemClock.elapsedRealtime();
+        }
+    }
+
+    /** Vale uma vez, e só logo depois do toque no botão de envio. */
+    boolean consumeFilePicker() {
+        long at = pickerAllowedAt;
+        pickerAllowedAt = 0;
+        return at != 0 && SystemClock.elapsedRealtime() - at < 5000;
     }
 
     @JavascriptInterface

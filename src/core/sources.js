@@ -7,6 +7,9 @@ const YT_ID = /^[A-Za-z0-9_-]{11}$/;
 export const SOURCE_LABELS = {
   youtube: 'YouTube',
   odysee: 'Odysee',
+  vimeo: 'Vimeo',
+  dailymotion: 'Dailymotion',
+  okru: 'OK.ru',
   archive: 'Internet Archive',
   pomf: 'pomf',
   nostr: 'Nostr',
@@ -71,6 +74,63 @@ function parseOdysee(url) {
   };
 }
 
+function parseVimeo(url) {
+  const host = url.hostname.replace(/^www\./, '');
+  if (host !== 'vimeo.com' && host !== 'player.vimeo.com') return undefined;
+  const parts = url.pathname.split('/').filter(Boolean);
+  const NUM = /^\d{5,12}$/;
+  const KEY = /^[0-9a-f]{6,20}$/i; // vídeos "não listados" têm um código extra
+  let id = null;
+  let key = null;
+  if (host === 'player.vimeo.com') {
+    if (parts[0] === 'video' && parts.length === 2) { id = parts[1]; key = url.searchParams.get('h'); }
+  } else if (NUM.test(parts[0] || '') && parts.length <= 2) [id, key] = parts;
+  else if (parts[0] === 'channels' && parts.length === 3) id = parts[2];
+  else if (['groups', 'showcase', 'album'].includes(parts[0]) && ['videos', 'video'].includes(parts[2]) && parts.length === 4) id = parts[3];
+  if (!id || !NUM.test(id)) return null;
+  if (key && !KEY.test(key)) return null;
+  return {
+    type: 'vimeo', player: 'iframe', id,
+    url: `https://vimeo.com/${id}${key ? `/${key}` : ''}`,
+    embed: `https://player.vimeo.com/video/${id}?${key ? `h=${key}&` : ''}playsinline=1&dnt=1`,
+    thumb: '',
+  };
+}
+
+function parseDailymotion(url) {
+  const host = url.hostname.replace(/^(www|geo)\./, '');
+  if (host !== 'dailymotion.com' && host !== 'dai.ly') return undefined;
+  const parts = url.pathname.split('/').filter(Boolean);
+  let id = null;
+  if (host === 'dai.ly') id = parts[0];
+  else if (parts[0] === 'video') id = parts[1];
+  else if (parts[0] === 'embed' && parts[1] === 'video') id = parts[2];
+  else if (/^player(\/[A-Za-z0-9]+)?\.html$|^player\/[A-Za-z0-9]+\.html$/.test(parts.join('/'))) id = url.searchParams.get('video');
+  id = String(id || '').split('_')[0]; // links antigos trazem o título depois do "_"
+  if (!/^[A-Za-z0-9]{5,12}$/.test(id)) return null;
+  return {
+    type: 'dailymotion', player: 'iframe', id,
+    url: `https://www.dailymotion.com/video/${id}`,
+    // Este endereço redireciona para o player atual (geo.dailymotion.com) com a configuração padrão.
+    embed: `https://www.dailymotion.com/embed/video/${id}`,
+    thumb: `https://www.dailymotion.com/thumbnail/video/${id}`,
+  };
+}
+
+function parseOkRu(url) {
+  const host = url.hostname.replace(/^(www|m)\./, '');
+  if (host !== 'ok.ru' && host !== 'odnoklassniki.ru') return undefined;
+  const found = /^\/(video|videoembed|live)\/(\d{5,24})(?:-\d+)?\/?$/.exec(url.pathname);
+  if (!found) return null;
+  const [, section, id] = found;
+  return {
+    type: 'okru', player: 'iframe', id,
+    url: `https://ok.ru/${section === 'live' ? 'live' : 'video'}/${id}`,
+    embed: `https://ok.ru/videoembed/${id}`,
+    thumb: '',
+  };
+}
+
 function parseArchive(url) {
   const host = url.hostname.replace(/^www\./, '');
   if (host !== 'archive.org' && !host.endsWith('.archive.org')) return undefined;
@@ -100,7 +160,7 @@ function parseArchive(url) {
 export function parseSource(raw, hint = {}) {
   const url = safeHttpsUrl(raw);
   if (!url) return null;
-  for (const parser of [parseYouTube, parseOdysee, parseArchive]) {
+  for (const parser of [parseYouTube, parseOdysee, parseVimeo, parseDailymotion, parseOkRu, parseArchive]) {
     const result = parser(url);
     if (result !== undefined) return result;
   }
