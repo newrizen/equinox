@@ -20,10 +20,16 @@ fx = node("fixtures")
 clip = Path(tempfile.mkdtemp()) / "clip.webm"
 subprocess.run(["ffmpeg", "-loglevel", "error", "-f", "lavfi", "-i", "testsrc=size=320x180:rate=10",
                 "-t", "3", "-c:v", "libvpx", str(clip)], check=True)
-published, requested, errors = [], [], []
+published, requested, errors, sent = [], [], [], []
+images = {}
+for key, spec in {"capa": "gradients=s=600x200:c0=0x40306f:c1=0xffb347", "foto": "color=c=0x2a9d8f:s=96x96"}.items():
+    out = clip.parent / f"{key}.png"
+    subprocess.run(["ffmpeg", "-loglevel", "error", "-f", "lavfi", "-i", spec, "-frames:v", "1", str(out)], check=True)
+    images[key] = out.read_bytes()
 
 def relay(ws):
     def on_message(raw):
+        sent.append(raw)
         msg = json.loads(raw)
         if msg[0] == "REQ":
             sub, filters = msg[1], msg[2:]
@@ -33,8 +39,8 @@ def relay(ws):
                     if "kinds" in f and ev["kind"] not in f["kinds"]: continue
                     if "authors" in f and ev["pubkey"] not in f["authors"]: continue
                     if "ids" in f and ev["id"] not in f["ids"]: continue
-                    if "#d" in f and not any(t[0] == "d" and t[1] in f["#d"] for t in ev["tags"]): continue
-                    if "#t" in f and not any(t[0] == "t" and t[1] in f["#t"] for t in ev["tags"]): continue
+                    if any(k.startswith("#") and not any(t[0] == k[1:] and len(t) > 1 and t[1] in v for t in ev["tags"])
+                           for k, v in f.items()): continue
                     ws.send(json.dumps(["EVENT", sub, ev])); break
             ws.send(json.dumps(["EOSE", sub]))
         elif msg[0] == "EVENT":
@@ -56,6 +62,10 @@ def route(r):
         return r.fulfill(json={"files": [{"name": "ep1.webm"}, {"name": "ep2.webm"}]}, headers=cors)
     if url.startswith("https://archive.org/advancedsearch.php"):
         return r.fulfill(json={"response": {"docs": [{"identifier": "classico", "title": "Clássico do Acervo", "year": "1920"}]}}, headers=cors)
+    if url.startswith("https://img.example/"):
+        return r.fulfill(body=images["capa" if "capa" in url else "foto"], content_type="image/png", headers=cors)
+    if url.startswith("https://autor.example/.well-known/nostr.json"):
+        return r.fulfill(json={"names": {"autor": fx["author"]["pubkey"]}}, headers=cors)
     if "quebrado.webm" in url: return r.fulfill(status=404)
     if url.endswith(".webm"): return r.fulfill(body=clip.read_bytes(), content_type="video/webm", headers=cors)
     if any(h in url for h in ("youtube.com/embed", "odysee.com/$/embed", "archive.org/embed")):
@@ -280,9 +290,10 @@ with sync_playwright() as p:
     assert json.loads(published[-1]["content"])["about"] == "Bio de teste." and published[-1]["created_at"] > profile["created_at"]
     ok("dados da conta: aviso de perfil não encontrado, validação, criação e edição do kind 0")
     nav(page, "Ajustes")
-    page.get_by_label("Novo relay").fill("http://inseguro.com"); page.get_by_role("button", name="Adicionar").click()
+    page.get_by_label("Novo relay").fill("http://inseguro.com"); page.get_by_role("button", name="Adicionar", exact=True).click()
     expect(page.locator("#toast")).to_contain_text("wss://")
     page.get_by_role("button", name="Sair e apagar").click()
+    page.get_by_role("button", name="Toque de novo para sair").click()
     expect(page.get_by_role("button", name="Entrar com Amber")).to_be_visible(); ok("relay inseguro recusado e logout")
     context.close()
 
@@ -386,6 +397,189 @@ with sync_playwright() as p:
     expect(page.locator("#nav button").first).to_contain_text("Início")
     page.reload(); expect(page.get_by_role("button", name="Entrar com Amber")).to_be_visible()
     ok("inglês por padrão, seletor antes do filtro de conteúdo e português persistente")
+    context.close()
+
+    # ---------- Comentários, reações, perfis, busca e contas ----------
+    published.clear()
+    def stored_amber(page):
+        mode["pubkey"] = fx["pubkey"]
+        amber_init(page)
+    context, page = start(browser)
+    page.get_by_label("Chave privada nsec").fill(fx["nsec"]); page.get_by_role("button", name="Entrar com nsec").click()
+    expect(page.locator(".card", has_text="Espelho Nostr")).to_contain_text("Autor Teste")
+    expect(page.locator(".card", has_text="Espelho Nostr").locator(".avatar img")).to_have_count(1)
+    card(page, "Espelho Nostr")
+    expect(page.locator(".publisher .avatar img")).to_have_count(1)
+    comments = page.locator(".comment")
+    expect(comments).to_have_count(2)
+    root = comments.first
+    expect(root.locator("> .comment-text")).to_have_text("Comentário do fã")
+    expect(root.locator("> .author")).to_contain_text("Fã Número Um")
+    expect(root.locator(".replies .comment-text")).to_contain_text("Resposta do autor <img")
+    post_bar = page.locator(".social > .reactions")
+    expect(post_bar.locator(".reaction")).to_have_text(["🔥 1"])
+    expect(root.locator("> .reactions .reaction")).to_have_text(["❤️ 1"])
+    page.wait_for_timeout(300)
+    assert not page.evaluate("window.pwned"), "XSS em comentário"
+    ok("comentários em árvore, reações, fotos de perfil e texto hostil inerte")
+
+    post_bar.get_by_role("button", name="Reagir").click()
+    post_bar.get_by_role("button", name="👍", exact=True).click()
+    mine = post_bar.locator('.reaction[aria-pressed="true"]')
+    expect(mine).to_have_text(["👍 1"])
+    like = published[-1]
+    assert like["kind"] == 7 and like["content"] == "👍" and {t[0] for t in like["tags"]} >= {"e", "a", "p", "k"} and node("verify", json.dumps(like))
+    mine.click(); expect(mine).to_have_count(0)
+    assert published[-1]["kind"] == 5 and ["e", like["id"]] in published[-1]["tags"]
+    post_bar.get_by_role("button", name="Reagir").click()
+    post_bar.get_by_label("Outro emoji").fill("abc"); post_bar.get_by_role("button", name="Enviar").click()
+    expect(page.locator("#toast")).to_contain_text("único emoji")
+    post_bar.get_by_label("Outro emoji").fill("🍿"); post_bar.get_by_role("button", name="Enviar").click()
+    expect(mine).to_have_text(["🍿 1"])
+    ok("reagir com emoji, retirar a reação e recusar texto")
+
+    page.get_by_label("Escreva um comentário").fill("Meu comentário")
+    page.get_by_role("button", name="Comentar", exact=True).click()
+    expect(comments).to_have_count(3)
+    top = published[-1]
+    assert top["kind"] == 1111 and {"A", "K", "P", "a", "e", "k", "p"} <= {t[0] for t in top["tags"]} and node("verify", json.dumps(top))
+    root.locator("> .comment-actions").get_by_role("button", name="Responder").click()
+    root.get_by_label("Escreva uma resposta").first.fill("Minha resposta")
+    root.locator("form.comment-form").first.locator("[type=submit]").click()
+    expect(root.locator(".replies .comment")).to_have_count(2)
+    reply = published[-1]
+    assert reply["kind"] == 1111 and ["k", "1111"] in reply["tags"] and comments.count() == 4
+    root.locator("> .reactions").get_by_role("button", name="Reagir").click()
+    root.locator("> .reactions").get_by_role("button", name="😂", exact=True).click()
+    expect(root.locator('> .reactions .reaction[aria-pressed="true"]')).to_have_text(["😂 1"])
+    assert ["k", "1111"] in published[-1]["tags"]
+    page.screenshot(path=SHOTS / "19-comentarios.png", full_page=True)
+    own = page.locator(".comment", has_text="Meu comentário").last
+    own.get_by_role("button", name="Excluir", exact=True).click()
+    own.get_by_role("button", name="Toque de novo para excluir").click()
+    expect(comments).to_have_count(3)
+    assert published[-1]["kind"] == 5 and ["e", top["id"]] in published[-1]["tags"]
+    ok("comentar, responder, reagir a comentário e excluir o próprio")
+
+    page.get_by_label("Escreva um comentário").fill("rascunho")
+    root.locator("> .author").click()
+    expect(page.locator(".profile-name")).to_have_text("Fã Número Um")
+    expect(page.get_by_text("Nenhum título desta pessoa")).to_be_visible(timeout=10000)
+    page.evaluate("window.__equinoxBack()")
+    expect(page.get_by_label("Escreva um comentário")).to_have_value("rascunho")
+    page.get_by_role("button", name="Copiar ID da nota").click()
+    note_id = page.evaluate("navigator.clipboard.readText()")
+    assert note_id.startswith("note1")
+    page.locator(".publisher").click()
+    expect(page.locator(".profile-name")).to_have_text("Autor Teste")
+    expect(page.locator(".banner img")).to_have_count(1)
+    expect(page.locator(".profile-card .avatar img")).to_have_count(1)
+    expect(page.get_by_text("✓ autor@autor.example")).to_be_visible()
+    expect(page.get_by_text("Bio do autor.")).to_be_visible()
+    expect(page.locator(".card", has_text="Série Teste")).to_have_count(1)
+    expect(page.locator(".card", has_text="Post Kinostr")).to_have_count(1)
+    expect(page.locator(".card", has_text="Kinostr sem imagem")).to_have_count(0)
+    expect(page.get_by_text("ADULTO ESCONDIDO")).to_have_count(0)
+    expect(page.locator(".card", has_text="NIP-71 Alheio")).to_have_count(0)
+    expect(page.get_by_role("heading", name="Títulos no Equinox")).to_be_visible()
+    page.screenshot(path=SHOTS / "20-pagina-usuario.png", full_page=True)
+    ok("página do usuário: capa, foto, NIP-05 conferido e só os títulos dele")
+
+    nav(page, "Buscar")
+    search = page.get_by_label("Buscar", exact=True)
+    for query, name in ((fx["author"]["npub"], "Autor Teste"), ("@Autor", "Autor Teste"), ("autor@autor.example", "Autor Teste"), ("@fa", "Fã Número Um")):
+        search.fill(query)
+        expect(page.locator(".user-row", has_text=name)).to_be_visible(timeout=10000)
+    page.screenshot(path=SHOTS / "21-busca-usuario.png")
+    page.locator(".user-row", has_text="Fã Número Um").click()
+    expect(page.locator(".profile-name")).to_have_text("Fã Número Um")
+    page.evaluate("window.__equinoxBack()")
+    for query in (note_id, fx["mirror"]["id"], "nostr:" + note_id):
+        search.fill("x"); search.fill(query)
+        expect(page.get_by_role("heading", name="Título encontrado")).to_be_visible(timeout=10000)
+        expect(page.locator(".card", has_text="Espelho Nostr")).to_have_count(1)
+    search.fill("0" * 64)
+    expect(page.get_by_text("Nada foi encontrado com este ID")).to_be_visible(timeout=10000)
+    before = len(sent); before_urls = len(requested)
+    search.fill(fx["second"]["nsec"])
+    expect(page.get_by_role("alert")).to_contain_text("chave privada")
+    expect(search).to_have_value("")
+    page.wait_for_timeout(1200)
+    assert not any("nsec1" in m for m in sent[before:]) and not any("nsec1" in u for u in requested[before_urls:])
+    ok("busca por npub, @nome, NIP-05 e ID da nota; nsec nunca sai do aparelho")
+    context.close()
+
+    # Duas contas, com a sessão guardada pela ponte simulada (começa no formato da 1.4.0).
+    context, page = start(browser, stored_amber)
+    page.evaluate("p => sessionStorage.setItem('s', JSON.stringify({method:'amber', pubkey:p, packageName:'com.greenart7c3.nostrsigner'}))", fx["pubkey"])
+    page.evaluate("localStorage.setItem('equinox:mylist', JSON.stringify([]))")
+    page.reload()
+    expect(page.get_by_role("button", name="Trocar de conta")).to_be_visible()
+    card(page, "Anime Direto"); page.get_by_role("button", name="☆ Minha lista").click()
+    nav(page, "Início"); page.get_by_role("button", name="Trocar de conta").click()
+    expect(page.locator(".user-row")).to_have_count(1)
+    page.get_by_role("button", name="Adicionar conta").click()
+    expect(page.get_by_role("button", name="Explorar sem entrar")).to_have_count(0)
+    page.get_by_label("Chave privada nsec").fill(fx["second"]["nsec"]); page.get_by_role("button", name="Entrar com nsec").click()
+    nav(page, "Minha lista"); expect(page.locator(".card")).to_have_count(0)
+    nav(page, "Início"); page.get_by_role("button", name="Trocar de conta").click()
+    rows = page.locator(".user-row")
+    expect(rows).to_have_count(2)
+    expect(rows.nth(1)).to_have_attribute("aria-pressed", "true")
+    page.screenshot(path=SHOTS / "22-contas.png")
+    rows.nth(0).click()
+    expect(page.locator("#toast")).to_have_text("Conta trocada.")
+    nav(page, "Minha lista"); expect(page.locator(".card", has_text="Anime Direto")).to_be_visible()
+    page.reload()
+    nav(page, "Ajustes")
+    expect(page.locator("#app .profile-card")).to_be_visible()
+    stored = json.loads(page.evaluate("sessionStorage.getItem('s')"))
+    assert stored["active"] == fx["pubkey"] and [a["method"] for a in stored["accounts"]] == ["amber", "nsec"]
+    ok("migração da sessão, duas contas, troca, lista separada e persistência")
+    page.get_by_role("button", name="Sair e apagar").click()
+    page.get_by_role("button", name="Toque de novo para sair").click()
+    nav(page, "Ajustes"); expect(page.get_by_text("Login: nsec")).to_be_visible()
+    stored = json.loads(page.evaluate("sessionStorage.getItem('s')"))
+    assert [a["pubkey"] for a in stored["accounts"]] == [fx["second"]["pubkey"]]
+    page.get_by_role("button", name="Editar dados da conta").click()
+    page.get_by_label("Foto (link https)").fill("https://img.example/eu.png"); page.get_by_label("Foto (link https)").blur()
+    page.get_by_label("Capa do perfil").fill("https://img.example/capa.png"); page.get_by_label("Capa do perfil").blur()
+    page.get_by_label("Nome de exibição").fill("Segunda Conta")
+    expect(page.locator(".banner img")).to_have_count(1)
+    expect(page.locator(".profile-card .avatar img")).to_have_count(1)
+    page.get_by_role("button", name="Salvar perfil").click()
+    page.get_by_role("button", name="Toque de novo para criar o perfil").click()
+    expect(page.locator("#toast")).to_contain_text("Perfil salvo")
+    expect(page.locator("#app .profile-name")).to_have_text("Segunda Conta")
+    expect(page.locator("#app .banner img")).to_have_count(1)
+    page.screenshot(path=SHOTS / "23-minha-conta.png", full_page=True)
+    page.get_by_role("button", name="Sair e apagar").click()
+    page.get_by_role("button", name="Toque de novo para sair").click()
+    expect(page.get_by_role("button", name="Entrar com Amber")).to_be_visible()
+    assert page.evaluate("sessionStorage.getItem('s')") is None
+    ok("sair de uma conta mantém a outra; foto e capa na área da conta")
+    context.close()
+
+    # Post de texto recebe resposta kind 1 (NIP-10), e visitante só lê.
+    context, page = start(browser)
+    page.get_by_label("Chave privada nsec").fill(fx["nsec"]); page.get_by_role("button", name="Entrar com nsec").click()
+    card(page, "Post Kinostr")
+    expect(page.get_by_text("Ainda não há comentários.")).to_be_visible(timeout=10000)
+    page.get_by_label("Escreva um comentário").fill("Resposta ao post")
+    page.get_by_role("button", name="Comentar", exact=True).click()
+    expect(page.locator(".comment-text")).to_have_text(["Resposta ao post"])
+    ev = published[-1]
+    assert ev["kind"] == 1 and [t[3] for t in ev["tags"] if t[0] == "e"] == ["root"]
+    ok("post de texto: comentário é uma resposta NIP-10")
+    context.close()
+    context, page = start(browser)
+    page.get_by_role("button", name="Explorar sem entrar").click()
+    card(page, "Espelho Nostr")
+    expect(page.locator(".comment")).not_to_have_count(0)
+    expect(page.get_by_label("Escreva um comentário")).to_have_count(0)
+    page.locator(".social > .reactions").get_by_role("button", name="Reagir").click()
+    expect(page.locator("#toast")).to_contain_text("Entre para reagir")
+    ok("visitante lê comentários e precisa entrar para interagir")
     context.close()
 
     # ---------- Visitante ----------

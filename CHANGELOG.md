@@ -1,5 +1,16 @@
 # Mudanças
 
+## 1.5.0
+
+- Reações com emoji e comentários nos títulos do Nostr, com respostas, reações aos comentários e exclusão dos próprios.
+- Fotos de perfil nos cartões, nos títulos, nos comentários e nas contas.
+- Página de usuário com capa, foto, descrição e os títulos publicados por ele.
+- Foto e capa na área da conta em Ajustes, com prévia na edição do perfil.
+- Busca de usuários por npub, `@nome` e identificador NIP-05, e de títulos pelo ID da nota.
+- Botão para copiar o ID da nota.
+- Várias contas com troca rápida. "Minha lista" passa a ser separada por conta.
+- Sair agora pede dois toques.
+
 ## 1.4.0
 
 - Interface em inglês, agora o idioma principal, com opção de português em Ajustes.

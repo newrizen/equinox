@@ -9,7 +9,8 @@
 - nsec cifrada com AES-GCM e chave no Android Keystore; backup do app desativado; captura de tela bloqueada na tela de login.
 - Respostas do signer são verificadas antes de publicar.
 - Links `lightning:` só são abertos para um endereço Lightning ou LNURL bem formado, no JavaScript e no Java, e por toque do usuário.
-- A assinatura de perfil (kind 0) não é pré-autorizada no pedido de login ao signer.
+- A assinatura de perfil (kind 0) e a de posts de texto (kind 1) não são pré-autorizadas no pedido de login ao signer. Reações (7) e comentários (1111) são.
+- A busca nunca envia um texto que pareça uma chave privada.
 - Única permissão pedida: internet.
 
 ## Limites
@@ -22,7 +23,11 @@
 - A moderação é limitada: conteúdo adulto sem marcação pode aparecer.
 - O endereço de doação de um autor vem do perfil dele e não é verificado. Confira o destinatário na carteira.
 - A edição do perfil parte do que os relays responderam; uma versão mais nova guardada só em outro relay pode ser substituída.
-- Minha lista, silenciados e progresso são preferências do aparelho e não são apagados no logout.
+- Com várias contas, todas as nsec salvas ficam no mesmo registro cifrado e são carregadas na memória. Sair apaga a chave daquela conta; guarde uma cópia antes.
+- Contas no mesmo aparelho compartilham a conexão e o IP, o que pode permitir associá-las. Não use esse recurso para separar identidades que não possam ser ligadas.
+- Fotos e capas são carregadas dos endereços escolhidos por cada pessoa, e a verificação NIP-05 consulta o domínio dela. Esses servidores veem o seu IP.
+- Nomes e fotos podem ser imitados. Confira a npub.
+- Minha lista (separada por conta), silenciados e progresso são preferências do aparelho e não são apagados no logout.
 
 ## Relatar uma falha
 

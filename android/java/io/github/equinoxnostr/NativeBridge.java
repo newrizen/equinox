@@ -181,7 +181,7 @@ final class NativeBridge {
         try {
             // Permissões pedidas: apenas os tipos de evento que o Equinox assina.
             JSONArray permissions = new JSONArray();
-            for (int kind : new int[] {34235, 5, 30003, 1984}) {
+            for (int kind : new int[] {34235, 5, 30003, 1984, 7, 1111}) {
                 permissions.put(new JSONObject().put("type", "sign_event").put("kind", kind));
             }
             intent.putExtra("permissions", permissions.toString());

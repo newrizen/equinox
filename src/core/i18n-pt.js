@@ -80,7 +80,7 @@ export const PT = {
   'There are no titles in this category on your relays yet.': 'Ainda não há títulos desta categoria nos seus relays.',
   'See the Classics': 'Ver os Clássicos', 'Publish the first one': 'Publicar o primeiro',
   '{count} episode': '{count} episódio', '{count} episodes': '{count} episódios',
-  'Search…': 'Buscar…', 'Search by title, series or hashtag.': 'Busque por título, série ou hashtag.',
+
   'No results in the videos loaded from the relays.': 'Nenhum resultado nos vídeos carregados dos relays.',
   'Type what to search for.': 'Digite o que procurar.', 'Also search the Internet Archive': 'Buscar também no Internet Archive',
 
@@ -138,7 +138,7 @@ export const PT = {
   // Ajustes
   'App language': 'Idioma do app', 'Content language': 'Idioma do conteúdo', 'All languages': 'Geral', 'New relay': 'Novo relay',
   'Account': 'Conta', 'Signed in with: {method}': 'Login: {method}', 'Browsing without signing in.': 'Navegando sem login.',
-  'Edit account details': 'Editar dados da conta', 'Sign out and erase the login from this device': 'Sair e apagar o login deste aparelho',
+  'Edit account details': 'Editar dados da conta',
   'Content': 'Conteúdo',
   '“All languages” shows everything. With a language selected, you see titles marked with it or as Universal, and titles that mention it in their text. The others are hidden, except in My list.':
     '“Geral” mostra tudo. Ao escolher um idioma, aparecem os títulos marcados nesse idioma ou como Universal e os que o citam no texto. Os demais ficam ocultos, menos na Minha lista.',
@@ -164,4 +164,40 @@ export const PT = {
   'Signer not found. Install Amber.': 'Signer não encontrado. Instale o Amber.',
   'Request cancelled in the signer.': 'Pedido cancelado no signer.',
   'Request rejected in the signer.': 'Pedido recusado no signer.',
+
+  // Perfis e contas
+  'Switch account': 'Trocar de conta', 'Accounts': 'Contas', 'Active': 'Ativa', 'Tap an account to switch to it.': 'Toque numa conta para trocar.',
+  'No account on this device.': 'Nenhuma conta neste aparelho.', 'Add account': 'Adicionar conta', 'Account switched.': 'Conta trocada.',
+  'Tap again to sign out': 'Toque de novo para sair', 'Sign out and erase this login from the device': 'Sair e apagar este login do aparelho',
+  'My page': 'Minha página', 'Switch or add account': 'Trocar ou adicionar conta',
+  'Profile': 'Perfil', 'Copy npub': 'Copiar npub', 'npub copied.': 'npub copiada.', 'Unmute author': 'Reativar autor',
+  '{identifier} (not verified)': '{identifier} (não verificado)', 'Donate bitcoin': 'Doar bitcoin',
+  'You muted this author, so their titles are hidden.': 'Você silenciou este autor, então os títulos dele estão ocultos.',
+  'Titles on Equinox': 'Títulos no Equinox', 'Looking for titles…': 'Procurando títulos…',
+  'No titles from this person were found on the relays consulted.': 'Nenhum título desta pessoa foi encontrado nos relays consultados.',
+  'Copy note ID': 'Copiar ID da nota', 'Note ID copied.': 'ID da nota copiado.',
+
+  // Reações e comentários
+  'React': 'Reagir', 'Other emoji': 'Outro emoji', 'Send': 'Enviar', '{emoji}: {count}': '{emoji}: {count}',
+  'Choose a single emoji.': 'Escolha um único emoji.',
+  'Comments': 'Comentários', 'Comment': 'Comentar', 'Reply': 'Responder', 'Delete': 'Excluir',
+  'Write a comment': 'Escreva um comentário', 'Write a reply': 'Escreva uma resposta',
+  'Loading comments…': 'Carregando comentários…', 'No comments yet.': 'Ainda não há comentários.',
+  'Sign in to comment.': 'Entre para comentar.', 'Sign in to react or comment.': 'Entre para reagir ou comentar.',
+  'Write something first.': 'Escreva algo primeiro.', 'The comment is too long.': 'O comentário é longo demais.',
+
+  // Busca
+  'Search by title, series or #tag. Find people by npub, @name or name@domain, and titles by note ID, nevent or naddr.':
+    'Busque por título, série ou #hashtag. Encontre pessoas por npub, @nome ou nome@dominio, e títulos pelo ID da nota, nevent ou naddr.',
+  'Title, #tag, npub, @name or note ID': 'Título, #tag, npub, @nome ou ID',
+  'That looks like a private key. It was not searched anywhere. Never paste it here.': 'Isso parece uma chave privada. Ela não foi pesquisada em lugar nenhum. Nunca cole a chave aqui.',
+  'This code is incomplete or invalid.': 'Este código está incompleto ou é inválido.',
+  'Searching…': 'Procurando…', 'The search failed. Check your connection and try again.': 'A busca falhou. Confira a conexão e tente de novo.',
+  'Users': 'Usuários', 'Title found': 'Título encontrado',
+  'Nothing was found with this ID on the relays consulted.': 'Nada foi encontrado com este ID nos relays consultados.',
+  'This ID exists, but it is not a title in the Equinox selection.': 'Este ID existe, mas não é um título da seleção do Equinox.',
+  'The author asked for this post to be deleted.': 'O autor pediu a exclusão desta publicação.',
+  'This title is marked as adult. Enable adult content in Settings to see it.': 'Este título está marcado como adulto. Ative o conteúdo adulto nos Ajustes para vê-lo.',
+  'No user was found for this identifier.': 'Nenhum usuário foi encontrado com este identificador.',
+  'No user was found with this name. Try the npub or the full identifier (name@domain).': 'Nenhum usuário foi encontrado com este nome. Tente a npub ou o identificador completo (nome@dominio).',
 };

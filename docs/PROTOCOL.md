@@ -7,7 +7,11 @@
 | Exclusão | 5 | NIP-09 |
 | Cópia da lista | 30003, `d` = `equinox-lista` | NIP-51 |
 | Denúncia | 1984 | NIP-56 |
-| Nome do autor | 0 | NIP-01 |
+| Reação | 7 | NIP-25 |
+| Comentário em vídeo | 1111 | NIP-22 |
+| Resposta em post de texto | 1 | NIP-10 |
+| Perfil | 0 | NIP-01, NIP-24 |
+| Verificação de identificador | n/a | NIP-05 |
 | Signer externo | n/a | NIP-55 |
 
 ## Seleção do catálogo
@@ -74,6 +78,31 @@ No Internet Archive, a consulta usa o campo `language` (incluindo `zxx`, sem con
 O perfil é o evento kind 0 (NIP-01 e NIP-24). Ao editar, o Equinox parte da versão mais nova encontrada, altera só os campos que a pessoa mudou e mantém os demais campos e as tags. Antes de salvar, busca de novo; se não achar perfil algum, pede uma segunda confirmação.
 
 A doação usa o `lud16` (ou `lud06`) do perfil, validado e entregue à carteira instalada como `lightning:<endereço>`. O Equinox não gera fatura, não envia zap (NIP-57) e não acompanha o pagamento.
+
+## Reações e comentários
+
+Existem só para títulos publicados no Nostr (não para os do Internet Archive). São eventos **públicos**, enviados aos relays do usuário.
+
+- **Vídeos NIP-71:** comentários e respostas são kind 1111 (NIP-22), com a raiz em `A`/`E`, `K` e `P` e o pai em `a`/`e`, `k` e `p`. Respostas kind 1 feitas por outros apps também aparecem.
+- **Posts de texto (kind 1):** a resposta é um kind 1 com marcadores `root`/`reply` (NIP-10), como o NIP-22 exige. Ela aparece como resposta comum em outros apps. A notificação (`p`) vai para o autor e até 19 participantes já marcados.
+- **Reações:** kind 7 com `e`, `p`, `k` e, em eventos endereçáveis, `a`. `+` e vazio contam como 👍; `-` como 👎. Vale uma contagem por pessoa e emoji. Emojis personalizados (NIP-30) são exibidos.
+- **Retirar ou excluir:** kind 5 (NIP-09). É um pedido, que nem todo relay cumpre.
+
+Autores silenciados ficam ocultos, junto com as respostas aos comentários deles. Comentários marcados com `content-warning` seguem o filtro adulto. A lista é consultada de novo a cada 20 segundos enquanto o título está aberto.
+
+## Busca e páginas de usuário
+
+| Entrada | Resultado |
+|---|---|
+| `npub`, `nprofile` | usuário |
+| `nome@domínio` | usuário, pelo NIP-05 (sem seguir redirecionamentos) |
+| `@nome` | busca NIP-50 de perfis; nomes **não são únicos** |
+| `note`, `nevent`, `naddr` | título |
+| 64 caracteres hexadecimais | título e, se não houver, usuário |
+
+O prefixo `nostr:` e links que contêm um desses códigos são aceitos. Um texto com `nsec1` ou `ncryptsec1` é apagado do campo e não é enviado a lugar algum. Dicas de relay do código são usadas só se forem `wss://` (no máximo três). A busca por ID só abre o que faz parte da seleção do catálogo. O ID de uma nota muda quando um vídeo é editado; o `naddr` não muda.
+
+A página de usuário mostra os títulos dele que fazem parte da seleção e que os relays consultados devolveram. O filtro adulto vale; o de idioma, não.
 
 ## Link da fonte original
 

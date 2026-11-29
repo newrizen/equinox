@@ -5,13 +5,17 @@ import { bridge } from './native.js';
 import { load, save } from './store.js';
 import { createPlayer } from './player.js';
 import { Catalog, groupSeries, keyOf, seriesKey, compareEpisodes } from '../core/catalog.js';
-import { VIDEO_KINDS, CATEGORIES, CATEGORY_SINGULAR, buildVideoEvent, parseVideoEvent, formFromEvent, isEditable } from '../core/video-event.js';
+import { createProfileStore, avatar, picture } from './profiles.js';
+import { createSocial } from './social.js';
+import { classifyQuery, resolveNip05, profileMatches } from '../core/lookup.js';
+import { normalizeStore, upsertAccount, removeAccount, findAccount } from '../core/accounts.js';
+import { VIDEO_KINDS, CATEGORIES, CATEGORY_SINGULAR, buildVideoEvent, parseVideoEvent, formFromEvent, isEditable, isSelected } from '../core/video-event.js';
 import { LANGUAGES, languageText } from '../core/languages.js';
 import { FILTER_LANGUAGES, matchesLanguage } from '../core/language-filter.js';
 import { naddrFor, shareLink } from '../core/share.js';
 import { LocalSigner, AmberSigner, normalizePubkey } from '../core/signers.js';
 import { DEFAULT_RELAYS, normalizeRelay } from '../core/relays.js';
-import { SOURCE_LABELS, parseSource } from '../core/sources.js';
+import { SOURCE_LABELS, parseSource, safeHttpsUrl } from '../core/sources.js';
 import { STREMSTR_TAG, STREMSTR_RELAYS, SEARCH_RELAYS, SEARCH_TERMS } from '../core/selection.js';
 import { ARCHIVE_SHELVES, archiveSearchUrl, archiveDocToItem } from '../core/archive-search.js';
 import { t, setUiLanguage, uiLanguage, UI_LANGUAGES } from '../core/i18n.js';
@@ -24,7 +28,8 @@ const pool = new SimplePool();
 pool.trackRelays = true; // para saber quais relays têm cada título (dicas do naddr)
 const acceptedBy = new Map();
 let catalog = new Catalog();
-const profiles = new Map();
+const profiles = createProfileStore((filter) => pool.querySync(readRelays(), filter, { maxWait: 4000 }));
+let accounts = { accounts: [], active: null };
 const settings = {
   relays: load('relays', DEFAULT_RELAYS),
   showNsfw: load('showNsfw', false),
@@ -43,6 +48,7 @@ applyUiLanguage(load('uiLanguage', 'en'));
 let signer = null;
 let stack = [{ name: 'login' }];
 let player = null;
+let social = null;
 let subscriptions = [];
 let loading = false;
 let renderTimer = null;
@@ -98,6 +104,8 @@ async function publish(template) {
   return { event, ok };
 }
 
+const commentRelays = (item) => [...new Set([...readRelays(), ...[...(pool.seenOn.get(item.id) || [])].map((r) => normalizeRelay(r.url)).filter(Boolean)])];
+
 // Primeiro os relays que sabidamente têm o evento; só na falta deles, os configurados.
 function relayHints(item) {
   const known = [...(acceptedBy.get(item.event.id) || []), ...[...(pool.seenOn.get(item.event.id) || [])].map((r) => r.url)];
@@ -111,18 +119,6 @@ async function copy(text, message) {
 const fetchProfileEvent = async (pubkey, maxWait) => latestEvent(
   (await pool.querySync(readRelays(), { kinds: [0], authors: [pubkey] }, { maxWait }))
     .filter((ev) => ev.pubkey === pubkey && ev.kind === 0));
-
-function getProfile(pubkey) {
-  if (!profiles.has(pubkey)) {
-    profiles.set(pubkey, fetchProfileEvent(pubkey, 4000)
-      .then((ev) => {
-        if (!ev) profiles.delete(pubkey); // sem resposta: tenta de novo na próxima vez
-        return parseProfile(ev);
-      })
-      .catch(() => { profiles.delete(pubkey); return {}; }));
-  }
-  return profiles.get(pubkey);
-}
 
 const displayName = (profile, pubkey) => String(profile.display_name || profile.name || '').slice(0, 60)
   || `${nip19.npubEncode(pubkey).slice(0, 12)}…`;
@@ -173,13 +169,15 @@ function scheduleRender() {
   clearTimeout(renderTimer);
   renderTimer = setTimeout(() => {
     if (view().name === 'home') render();
-    else if (view().name === 'search') view().refresh?.();
+    else if (view().name === 'search' || view().name === 'user') view().refresh?.();
   }, 350);
 }
 
 function render() {
   player?.destroy();
   player = null;
+  social?.destroy();
+  social = null;
   const current = view();
   bridge.setSecureScreen(current.name === 'login');
   nav.hidden = current.name === 'login' || current.name === 'create';
@@ -203,8 +201,129 @@ function card(item) {
   const meta = item.episodes ? t(item.episodes.length > 1 ? '{count} episodes' : '{count} episode', { count: item.episodes.length })
     : [item.year, item.sources[0] && SOURCE_LABELS[item.sources[0].type]].filter(Boolean).join(' · ');
   return h('button', { class: 'card', onclick: () => go('detail', { item }) },
-    poster(item), h('strong', null, item.title), h('small', null, meta));
+    poster(item), h('strong', null, item.title),
+    h('small', { class: item.pubkey ? 'by' : null }, item.pubkey ? [authorAvatar(item.pubkey), authorName(item.pubkey)] : null, h('span', null, meta)));
 }
+
+const authorAvatar = (pubkey, size = 'tiny') => avatar(profiles, pubkey, size);
+
+function authorName(pubkey) {
+  const label = h('span', { class: 'by-name' });
+  const ready = profiles.peek(pubkey);
+  if (ready) label.textContent = displayName(ready, pubkey);
+  if (!ready || !Object.keys(ready).length) profiles.get(pubkey).then((meta) => { label.textContent = displayName(meta, pubkey); });
+  return label;
+}
+
+const shortNpub = (pubkey) => {
+  const npub = nip19.npubEncode(pubkey);
+  return `${npub.slice(0, 12)}…${npub.slice(-6)}`;
+};
+
+/** Capa, foto e nome, como aparecem na página da pessoa e nos Ajustes. */
+function profileCard(meta, pubkey) {
+  const name = displayName(meta, pubkey);
+  return h('div', { class: 'profile-card' },
+    h('div', { class: 'banner' }, picture(meta.banner)),
+    h('span', { class: 'avatar large', 'aria-hidden': 'true' }, h('span', null, [...name][0].toUpperCase()), picture(meta.picture)),
+    h('strong', { class: 'profile-name' }, name),
+    h('small', { class: 'muted' }, shortNpub(pubkey)));
+}
+
+const userRow = (pubkey, meta, onclick, extra) => h('button', { type: 'button', class: 'user-row', onclick },
+  authorAvatar(pubkey, ''), h('span', null, h('strong', null, displayName(meta, pubkey)),
+    // Nomes podem ser imitados; a npub ajuda a distinguir.
+    h('small', { class: 'muted' }, [typeof meta.nip05 === 'string' ? meta.nip05.slice(0, 80) : '', shortNpub(pubkey)].filter(Boolean).join(' · '))),
+  extra);
+
+const openUser = (pubkey) => {
+  if (view().name === 'user' && view().pubkey === pubkey) return;
+  go('user', { pubkey });
+};
+
+const listKey = () => (signer ? `mylist:${signer.pubkey}` : 'mylist');
+
+// ---------- Busca por ID e páginas de usuário ----------
+
+async function loadAuthor(pubkey, onProgress) {
+  const own = { authors: [pubkey] };
+  const queries = [
+    [readRelays(), { kinds: VIDEO_KINDS, '#t': ['equinox'], limit: 500, ...own }],
+    [readRelays(), { kinds: [1], '#t': [STREMSTR_TAG], limit: 500, ...own }],
+    [readRelays(), { kinds: [1], limit: 500, ...own }],
+    ...SEARCH_TERMS.map((term) => [SEARCH_RELAYS, { kinds: [1], search: term, limit: 200, ...own }]),
+  ];
+  const target = catalog;
+  await Promise.all(queries.map(async ([relays, filter]) => {
+    const events = await pool.querySync(relays, filter, { maxWait: 6000 }).catch(() => []);
+    events.filter((ev) => ev.pubkey === pubkey).forEach((ev) => target.addEvent(ev));
+    onProgress();
+  }));
+  const deletions = await pool.querySync(readRelays(), { kinds: [5], limit: 500, ...own }, { maxWait: 6000 }).catch(() => []);
+  deletions.forEach((ev) => target.addEvent(ev));
+}
+
+/** Procura um título específico (por id ou por endereço). */
+async function findContent(filter, hints, matches) {
+  const relays = [...new Set([...readRelays(), ...SEARCH_RELAYS, ...hints])];
+  const found = latestEvent((await pool.querySync(relays, filter, { maxWait: 6000 })).filter(matches));
+  if (!found) return { status: 'missing' };
+  const parsed = parseVideoEvent(found);
+  if (!parsed || !isSelected(parsed)) return { status: 'other' };
+  catalog.addEvent(found);
+  const deletions = await pool.querySync(relays, { kinds: [5], authors: [found.pubkey], limit: 500 }, { maxWait: 4000 });
+  deletions.forEach((ev) => catalog.addEvent(ev));
+  const current = catalog.get(keyOf(parsed));
+  if (!current) return { status: 'deleted' };
+  if (current.nsfw && !settings.showNsfw) return { status: 'adult' };
+  return { status: 'ok', item: current };
+}
+
+async function lookup(query) {
+  const note = (text) => h('p', { class: 'muted' }, text);
+  const users = (list) => h('section', null, h('h2', null, t('Users')), list.map(([pubkey, meta]) => userRow(pubkey, meta, () => openUser(pubkey))));
+  const oneUser = async (pubkey, hints = []) => {
+    if (hints.length) {
+      const events = await pool.querySync([...new Set([...readRelays(), ...hints])], { kinds: [0], authors: [pubkey] }, { maxWait: 4000 });
+      events.filter((ev) => ev.pubkey === pubkey).forEach((ev) => profiles.add(ev));
+    }
+    return users([[pubkey, await profiles.get(pubkey)]]);
+  };
+  const content = (result) => {
+    if (result.status === 'ok') return h('section', null, h('h2', null, t('Title found')), grid([result.item]));
+    return note(t({
+      missing: 'Nothing was found with this ID on the relays consulted.',
+      other: 'This ID exists, but it is not a title in the Equinox selection.',
+      deleted: 'The author asked for this post to be deleted.',
+      adult: 'This title is marked as adult. Enable adult content in Settings to see it.',
+    }[result.status]));
+  };
+
+  if (query.type === 'user') return oneUser(query.pubkey, query.relays);
+  if (query.type === 'nip05') {
+    const pubkey = await resolveNip05(query.name, query.domain);
+    return pubkey ? oneUser(pubkey) : note(t('No user was found for this identifier.'));
+  }
+  if (query.type === 'handle') {
+    const events = await pool.querySync(SEARCH_RELAYS, { kinds: [0], search: query.name, limit: 30 }, { maxWait: 6000 });
+    events.forEach((ev) => profiles.add(ev));
+    const matches = profiles.known().filter(([, meta]) => profileMatches(meta, query.name))
+      .filter(([pubkey]) => !settings.muted.has(pubkey)).slice(0, 20);
+    return matches.length ? users(matches) : note(t('No user was found with this name. Try the npub or the full identifier (name@domain).'));
+  }
+  if (query.type === 'event') return content(await findContent({ ids: [query.id] }, query.relays, (ev) => ev.id === query.id));
+  if (query.type === 'address') {
+    if (!VIDEO_KINDS.includes(query.kind)) return content({ status: 'other' });
+    return content(await findContent({ kinds: [query.kind], authors: [query.pubkey], '#d': [query.identifier] }, query.relays,
+      (ev) => ev.kind === query.kind && ev.pubkey === query.pubkey && (ev.tags.find((tag) => tag[0] === 'd')?.[1] || '') === query.identifier));
+  }
+  // 64 caracteres hexadecimais podem ser o id de uma nota ou uma chave pública.
+  const result = await findContent({ ids: [query.value] }, [], (ev) => ev.id === query.value);
+  if (result.status !== 'missing') return content(result);
+  const meta = await profiles.get(query.value);
+  return Object.keys(meta).length ? users([[query.value, meta]]) : content(result);
+}
+
 
 const freeLabel = () => t('Original, public domain or freely licensed content.');
 
@@ -252,19 +371,20 @@ const ARCHIVE_TABS = { documentario: 'Documentary', internet: 'Internet', classi
 // ---------- Telas ----------
 
 const screens = {
-  login() {
+  login(state) {
     const input = h('input', { type: 'password', placeholder: 'nsec1…', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', 'aria-label': t('nsec private key') });
     const withNsec = (e) => {
       e.preventDefault();
       try {
         const next = new LocalSigner(input.value);
-        if (!bridge.saveSession({ method: 'nsec', nsec: input.value.trim() })) toast(t('Could not save the key. It will only last until you close the app.'));
+        const account = { method: 'nsec', nsec: input.value.trim() };
         input.value = '';
-        enter(next);
+        signIn(next, account);
       } catch (error) { toast(error.message); }
     };
     const amberButton = h('button', { class: 'btn primary wide', onclick: () => loginWithAmber(amberButton) }, t('Sign in with Amber'));
     return h('div', { class: 'login' },
+      state.adding ? header(t('Add account')) : null,
       h('img', { src: 'logo.svg', alt: '', class: 'logo' }),
       h('h1', null, 'Equinox'),
       h('p', null, t('Movies, series and anime on Nostr.')),
@@ -273,7 +393,7 @@ const screens = {
       h('button', { class: 'btn wide', onclick: () => go('create') }, t('Create account with Amber')),
       h('form', { onsubmit: withNsec }, input, h('button', { class: 'btn wide', type: 'submit' }, t('Sign in with nsec'))),
       h('p', { class: 'hint' }, t('The nsec is encrypted with the Android Keystore and stays only on this device.')),
-      h('button', { class: 'btn ghost wide', onclick: () => enter(null) }, t('Browse without signing in')));
+      state.adding ? null : h('button', { class: 'btn ghost wide', onclick: () => activate(null) }, t('Browse without signing in')));
   },
 
   // O NIP-55 não permite pedir a criação de uma conta: ela é criada dentro do Amber.
@@ -306,15 +426,21 @@ const screens = {
     // A versão carregada fica na tela, para um redesenho não apagar o que foi digitado.
     const owner = signer;
     const showForm = () => {
+      const preview = h('div');
+      const drawPreview = () => preview.replaceChildren(profileCard(state.form, owner.pubkey));
       const field = (label, name, el) => {
         el.value = state.form[name];
         el.addEventListener('input', () => { state.form[name] = el.value; });
+        if (['name', 'display_name'].includes(name)) el.addEventListener('input', drawPreview);
+        // As imagens só são carregadas quando o link está completo.
+        if (['picture', 'banner'].includes(name)) el.addEventListener('change', drawPreview);
         return h('label', null, label, el);
       };
+      drawPreview();
       const text = (extra = {}) => h('input', { autocapitalize: 'off', ...extra });
       let confirmedNew = false;
       const submit = h('button', { class: 'btn primary wide', type: 'submit' }, t('Save profile'));
-      body.replaceChildren(
+      body.replaceChildren(preview,
         state.previous ? '' : h('p', { class: 'notice' }, t('No profile was found on the relays. That is expected for a new account.')),
         h('form', { onsubmit: async (e) => {
           e.preventDefault();
@@ -337,7 +463,7 @@ const screens = {
             const { event, ok } = await publish(buildProfileEvent(state.form, now(), state.previous));
             state.previous = event;
             state.form = profileForm(event);
-            profiles.set(owner.pubkey, Promise.resolve(parseProfile(event)));
+            profiles.add(event);
             toast(t('Profile saved on {count} relay(s).', { count: ok }));
             if (view() === state) back();
           } catch (error) { toast(error.message); submit.disabled = false; }
@@ -369,7 +495,8 @@ const screens = {
     const chips = h('div', { class: 'chips' }, [['', 'All'], ...Object.entries(CATEGORIES), ...Object.entries(ARCHIVE_TABS)].map(([key, label]) =>
       h('button', { class: 'chip', 'aria-pressed': String(selected === key), onclick: () => { state.category = key; render(); } }, t(label))));
     const page = h('div', null, h('header', { class: 'top brand' }, h('img', { src: 'logo.svg', alt: '' }), h('h1', null, 'Equinox'),
-      h('button', { class: 'icon', 'aria-label': t('Refresh'), onclick: () => { startFeed(); toast(t('Refreshing…')); } }, '↻')), chips);
+      h('button', { class: 'icon', 'aria-label': t('Refresh'), onclick: () => { startFeed(); toast(t('Refreshing…')); } }, '↻'),
+      signer ? h('button', { class: 'icon', 'aria-label': t('Switch account'), onclick: () => go('accounts') }, authorAvatar(signer.pubkey, '')) : null), chips);
     if (settings.language) page.append(h('p', { class: 'muted' }, languageNotice()));
     // Com muitas abas, a barra volta ao começo a cada redesenho: mantém a aba escolhida visível.
     requestAnimationFrame(() => {
@@ -409,23 +536,117 @@ const screens = {
 
   search(state) {
     const results = h('div');
-    const refresh = () => {
+    const archive = h('div');
+    let timer = null;
+    let generation = 0;
+    const showText = () => {
       const q = (state.query || '').trim();
       const found = q ? groupSeries(visible({ query: q })) : [];
-      results.replaceChildren(!q ? h('p', { class: 'muted' }, t('Search by title, series or hashtag.'))
+      results.replaceChildren(!q ? h('p', { class: 'muted' }, t('Search by title, series or #tag. Find people by npub, @name or name@domain, and titles by note ID, nevent or naddr.'))
         : found.length ? grid(found) : h('p', { class: 'muted' }, t('No results in the videos loaded from the relays.')));
       if (settings.language) results.append(h('p', { class: 'muted' }, languageNotice()));
     };
-    state.refresh = refresh;
-    const input = h('input', { type: 'search', placeholder: t('Search…'), 'aria-label': t('Search'), value: state.query || '', oninput: (e) => { state.query = e.target.value; archive.replaceChildren(archiveButton); refresh(); } });
-    const archive = h('div');
+    const run = () => {
+      clearTimeout(timer);
+      const mine = ++generation;
+      const query = classifyQuery(state.query);
+      archive.hidden = query.type !== 'text';
+      state.textMode = query.type === 'text';
+      if (query.type === 'secret') {
+        state.query = '';
+        input.value = '';
+        results.replaceChildren(h('p', { class: 'notice', role: 'alert' }, t('That looks like a private key. It was not searched anywhere. Never paste it here.')));
+        return;
+      }
+      if (query.type === 'text') { showText(); return; }
+      if (query.type === 'invalid') { results.replaceChildren(h('p', { class: 'muted' }, t('This code is incomplete or invalid.'))); return; }
+      results.replaceChildren(h('p', { class: 'muted', role: 'status' }, t('Searching…')));
+      // Espera a pessoa parar de digitar antes de consultar os relays.
+      timer = setTimeout(async () => {
+        const stale = () => mine !== generation || view() !== state;
+        if (stale()) return;
+        try {
+          const found = await lookup(query);
+          if (!stale()) results.replaceChildren(found);
+        } catch {
+          if (!stale()) results.replaceChildren(h('p', { class: 'muted' }, t('The search failed. Check your connection and try again.')));
+        }
+      }, 500);
+    };
+    state.refresh = () => { if (state.textMode && (state.query || '').trim()) showText(); };
+    const input = h('input', { type: 'search', placeholder: t('Title, #tag, npub, @name or note ID'), 'aria-label': t('Search'), autocapitalize: 'off', autocomplete: 'off', spellcheck: 'false', value: state.query || '', oninput: (e) => { state.query = e.target.value; archive.replaceChildren(archiveButton); run(); } });
     const archiveButton = h('button', { class: 'btn ghost wide', onclick: () => {
-      if (!input.value.trim()) { toast(t('Type what to search for.')); return; }
-      archive.replaceChildren(...Object.entries(ARCHIVE_SHELVES).flatMap(([key, s]) => [h('h2', null, `Internet Archive: ${t(s.label)}`), archiveShelf(key, input.value)]));
+      const text = input.value.trim();
+      if (!text || classifyQuery(text).type !== 'text') { toast(t('Type what to search for.')); return; }
+      archive.replaceChildren(...Object.entries(ARCHIVE_SHELVES).flatMap(([key, s]) => [h('h2', null, `Internet Archive: ${t(s.label)}`), archiveShelf(key, text)]));
     } }, t('Also search the Internet Archive'));
     archive.append(archiveButton);
-    refresh();
+    run();
     return h('div', null, h('header', { class: 'top' }, h('h1', null, t('Search'))), input, results, archive);
+  },
+
+  user(state) {
+    const { pubkey } = state;
+    const own = signer?.pubkey === pubkey;
+    const head = h('div');
+    const contents = h('div');
+    const draw = (meta) => {
+      const identifier = typeof meta.nip05 === 'string' ? meta.nip05.trim().slice(0, 120) : '';
+      const nip05 = h('p', { class: 'muted' });
+      const claimed = classifyQuery(identifier);
+      if (claimed.type === 'nip05') {
+        const shown = identifier.startsWith('_@') ? identifier.slice(2) : identifier;
+        nip05.textContent = shown;
+        state.nip05 ||= resolveNip05(claimed.name, claimed.domain);
+        state.nip05.then((found) => { nip05.textContent = found === pubkey ? `✓ ${shown}` : t('{identifier} (not verified)', { identifier: shown }); });
+      }
+      const website = safeHttpsUrl(meta.website);
+      const target = lightningTarget(meta);
+      head.replaceChildren(profileCard(meta, pubkey), nip05,
+        typeof meta.about === 'string' && meta.about ? h('p', { class: 'summary' }, meta.about.slice(0, 1000)) : '',
+        h('div', { class: 'actions' },
+          website ? h('button', { class: 'btn ghost', title: website.href, onclick: () => bridge.openExternal(website.href) }, website.hostname) : null,
+          h('button', { class: 'btn ghost', onclick: () => copy(nip19.npubEncode(pubkey), t('npub copied.')) }, t('Copy npub')),
+          own ? h('button', { class: 'btn', onclick: () => go('profile') }, t('Edit account details')) : h('button', { class: 'btn ghost', onclick: () => {
+            if (settings.muted.has(pubkey)) settings.muted.delete(pubkey); else settings.muted.add(pubkey);
+            save('muted', [...settings.muted]);
+            render();
+          } }, t(settings.muted.has(pubkey) ? 'Unmute author' : 'Mute author'))),
+        target && !own ? donation(target, t('Donate bitcoin')) : '');
+    };
+    // Todos os títulos da pessoa, sem o filtro de idioma; o filtro adulto continua valendo.
+    const list = () => {
+      if (settings.muted.has(pubkey)) { contents.replaceChildren(h('p', { class: 'muted' }, t('You muted this author, so their titles are hidden.'))); return; }
+      const items = catalog.list({ showNsfw: settings.showNsfw }).filter((i) => i.pubkey === pubkey);
+      contents.replaceChildren(h('h2', null, `${t('Titles on Equinox')} (${items.length})`),
+        items.length ? grid(groupSeries(items)) : '',
+        h('p', { class: 'muted', role: 'status' }, state.done ? (items.length ? '' : t('No titles from this person were found on the relays consulted.')) : t('Looking for titles…')));
+    };
+    state.refresh = list;
+    draw(profiles.peek(pubkey) || {});
+    profiles.get(pubkey).then(draw);
+    list();
+    if (!state.loading) {
+      state.loading = loadAuthor(pubkey, () => { if (view() === state) state.refresh(); })
+        .catch(() => {})
+        .then(() => { state.done = true; if (view() === state) state.refresh(); });
+    }
+    return h('div', null, header(t('Profile')), head, contents);
+  },
+
+  accounts() {
+    const rows = accounts.accounts.map((account) => {
+      const active = signer?.pubkey === account.pubkey;
+      const row = userRow(account.pubkey, profiles.peek(account.pubkey) || {}, () => { if (!active) switchTo(account.pubkey); },
+        h('span', { class: 'account-state' }, active ? `✓ ${t('Active')}` : account.method === 'amber' ? 'Amber' : 'nsec'));
+      row.setAttribute('aria-pressed', String(active));
+      profiles.get(account.pubkey).then((meta) => { row.querySelector('strong').textContent = displayName(meta, account.pubkey); });
+      return row;
+    });
+    return h('div', null, header(t('Accounts')),
+      rows.length ? h('div', null, h('p', { class: 'muted' }, t('Tap an account to switch to it.')), rows) : h('p', { class: 'muted' }, t('No account on this device.')),
+      h('button', { class: 'btn wide', onclick: () => go('login', { adding: true }) }, t('Add account')),
+      signer ? signOutButton() : null);
   },
 
   detail(state) {
@@ -438,23 +659,24 @@ const screens = {
     const active = catalog.get(keyOf(chosen)) || chosen;
     player = createPlayer(active, keyOf(active));
 
-    const saved = load('mylist', []);
+    const saved = load(listKey(), []);
     const savedKey = keyOf(active);
     let inList = saved.some((e) => e.key === savedKey);
     const listButton = h('button', { class: 'btn', onclick: () => {
-      const list = load('mylist', []).filter((e) => e.key !== savedKey);
+      const list = load(listKey(), []).filter((e) => e.key !== savedKey);
       inList = !inList;
       if (inList) list.unshift({ key: savedKey, item: { ...active, episodes: null } });
-      save('mylist', list);
+      save(listKey(), list);
       listButton.textContent = t(inList ? '★ In my list' : '☆ My list');
     } }, t(inList ? '★ In my list' : '☆ My list'));
 
-    const author = h('p', { class: 'muted' });
+    let author = h('p', { class: 'muted' });
     const support = h('div');
     if (active.pubkey) {
-      author.textContent = t('Published by {name}', { name: '…' });
-      getProfile(active.pubkey).then((profile) => {
-        author.textContent = t('Published by {name}', { name: displayName(profile, active.pubkey) });
+      const label = h('span', null, t('Published by {name}', { name: '…' }));
+      author = h('button', { type: 'button', class: 'author publisher', onclick: () => openUser(active.pubkey) }, authorAvatar(active.pubkey, ''), label);
+      profiles.get(active.pubkey).then((profile) => {
+        label.textContent = t('Published by {name}', { name: displayName(profile, active.pubkey) });
         const target = lightningTarget(profile);
         support.replaceChildren(target ? donation(target, t('Donate bitcoin to the publisher'))
           : h('p', { class: 'muted' }, t('No Lightning address was found in the publisher’s profile, so bitcoin donations are unavailable.')));
@@ -462,6 +684,24 @@ const screens = {
     } else author.textContent = t('Source: Internet Archive');
 
     const actions = [listButton];
+    if (active.event) {
+      actions.push(h('button', { class: 'btn ghost', onclick: () => copy(nip19.noteEncode(active.id), t('Note ID copied.')) }, t('Copy note ID')));
+    }
+    // Reações e comentários só existem para o que está no Nostr.
+    if (active.event) {
+      social = createSocial(active, {
+        query: (filter) => pool.querySync(commentRelays(active), filter, { maxWait: 4500 }),
+        publish: async (template) => (await publish(template)).event,
+        me: () => signer?.pubkey || null,
+        profiles, name: displayName, openUser,
+        muted: settings.muted,
+        mute: (pubkey) => { settings.muted.add(pubkey); save('muted', [...settings.muted]); },
+        showNsfw: () => settings.showNsfw,
+        hint: (event) => [...(pool.seenOn.get(event.id) || [])][0]?.url || '',
+        requireLogin: () => { if (signer) return; toast(t('Sign in to react or comment.')); },
+        drafts: ((state.drafts ||= {})[active.id] ||= {}),
+      });
+    }
     if (active.event && active.address) {
       actions.push(
         h('button', { class: 'btn ghost', onclick: () => copy(naddrFor(active, relayHints(active)), t('naddr copied.')) }, t('Copy naddr')),
@@ -515,13 +755,14 @@ const screens = {
         active.summary ? h('p', { class: 'summary' }, active.summary) : null) : null,
       episodes.length > 1 ? h('section', null, h('h2', null, t('Episodes')), episodes.map((ep) => h('button', {
         class: 'file', 'aria-pressed': String(ep.id === active.id), onclick: () => { state.active = ep; render(); window.scrollTo(0, 0); },
-      }, `T${ep.season ?? 1}${ep.episode === null ? '' : ` E${ep.episode}`} · ${ep.title}`))) : null);
+      }, `T${ep.season ?? 1}${ep.episode === null ? '' : ` E${ep.episode}`} · ${ep.title}`))) : null,
+      social ? social.element : null);
   },
 
   publish(state) {
     if (!signer) {
       return h('div', { class: 'empty' }, h('h1', null, t('Publish')), h('p', null, t('Sign in with Amber or nsec to publish.')),
-        h('button', { class: 'btn primary', onclick: logout }, t('Sign in')));
+        h('button', { class: 'btn primary', onclick: showLogin }, t('Sign in')));
     }
     const editing = state.editing || null;
     const form = (state.form ||= editing ? formFromEvent(editing) : { category: 'filme', language: '' });
@@ -595,7 +836,7 @@ const screens = {
   },
 
   mylist() {
-    const entries = load('mylist', []);
+    const entries = load(listKey(), []);
     const sync = signer ? h('div', { class: 'actions' },
       h('button', { class: 'btn ghost', onclick: backupList }, t('Save to Nostr')),
       h('button', { class: 'btn ghost', onclick: restoreList }, t('Restore from Nostr'))) : null;
@@ -611,6 +852,20 @@ const screens = {
         h('option', { value: '' }, t('All languages')), Object.entries(FILTER_LANGUAGES).map(([value, label]) => h('option', { value }, t(label))));
       select.value = settings.language;
       return h('label', null, t('Content language'), select);
+    };
+    const accountSection = () => {
+      if (!signer) return h('div', null, h('p', { class: 'muted' }, t('Browsing without signing in.')), h('button', { class: 'btn', onclick: showLogin }, t('Sign in')));
+      const owner = signer.pubkey;
+      const card = h('div', null, profileCard(profiles.peek(owner) || {}, owner));
+      profiles.get(owner).then((meta) => card.replaceChildren(profileCard(meta, owner)));
+      return h('div', null, card,
+        h('p', { class: 'key' }, nip19.npubEncode(owner)),
+        h('p', { class: 'muted' }, t('Signed in with: {method}', { method: signer.method === 'amber' ? 'Amber (NIP-55)' : 'nsec' })),
+        h('div', { class: 'actions' },
+          h('button', { class: 'btn', onclick: () => openUser(owner) }, t('My page')),
+          h('button', { class: 'btn', onclick: () => go('profile') }, t('Edit account details')),
+          h('button', { class: 'btn', onclick: () => go('accounts') }, t('Switch or add account'))),
+        signOutButton());
     };
     const uiLanguageSelect = () => {
       const select = h('select', { 'aria-label': t('App language'), onchange: () => {
@@ -632,11 +887,7 @@ const screens = {
     };
     return h('div', null, h('header', { class: 'top' }, h('h1', null, t('Settings'))),
       h('h2', null, t('Account')),
-      signer ? h('p', { class: 'key' }, nip19.npubEncode(signer.pubkey)) : null,
-      h('p', { class: 'muted' }, signer ? t('Signed in with: {method}', { method: signer.method === 'amber' ? 'Amber (NIP-55)' : 'nsec' }) : t('Browsing without signing in.')),
-      h('div', { class: 'actions' },
-        signer ? h('button', { class: 'btn', onclick: () => go('profile') }, t('Edit account details')) : null,
-        h('button', { class: 'btn ghost', onclick: logout }, t(signer ? 'Sign out and erase the login from this device' : 'Sign in'))),
+      accountSection(),
       h('h2', null, t('Content')),
       uiLanguageSelect(),
       languageSelect(),
@@ -682,13 +933,13 @@ async function assertLatest(previous) {
 
 function updateSavedEntry(item) {
   const key = keyOf(item);
-  save('mylist', load('mylist', []).map((e) => (e.key === key ? { key, item } : e)));
+  save(listKey(), load(listKey(), []).map((e) => (e.key === key ? { key, item } : e)));
 }
 
 const LIST_ID = 'equinox-lista';
 
 async function backupList() {
-  const entries = load('mylist', []);
+  const entries = load(listKey(), []);
   if (!entries.length) { toast(t('The list is empty. Nothing was sent.')); return; }
   const tags = [['d', LIST_ID], ['title', t('My Equinox list')]];
   for (const { item } of entries) {
@@ -703,6 +954,7 @@ async function backupList() {
 }
 
 async function restoreList() {
+  const key = listKey(); // a conta pode ser trocada enquanto a busca acontece
   toast(t('Looking for your list…'));
   const lists = await pool.querySync(settings.relays, { kinds: [30003], authors: [signer.pubkey], '#d': [LIST_ID] }, { maxWait: 6000 });
   const latest = lists.sort((a, b) => b.created_at - a.created_at)[0];
@@ -728,8 +980,8 @@ async function restoreList() {
       }
     }
   }
-  const merged = new Map([...load('mylist', []), ...found].map((e) => [e.key, e]));
-  save('mylist', [...merged.values()]);
+  const merged = new Map([...load(key, []), ...found].map((e) => [e.key, e]));
+  save(key, [...merged.values()]);
   toast(t('{count} title(s) restored.', { count: found.length }));
   if (view().name === 'mylist') render();
 }
@@ -743,8 +995,7 @@ async function loginWithAmber(button, isNewAccount = false) {
   try {
     const response = await bridge.getPublicKey();
     const next = new AmberSigner(bridge, normalizePubkey(response.result), response.package);
-    bridge.saveSession({ method: 'amber', pubkey: next.pubkey, packageName: next.packageName });
-    enter(next);
+    signIn(next, { method: 'amber', packageName: next.packageName });
     // Conta nova ainda sem perfil: leva direto para preenchê-lo.
     if (isNewAccount) {
       const home = view();
@@ -754,15 +1005,72 @@ async function loginWithAmber(button, isNewAccount = false) {
   } catch (error) { toast(error.message); } finally { button.disabled = false; }
 }
 
-function enter(next) {
+// ---------- Contas ----------
+
+const signerFor = (account) => (account.method === 'nsec' ? new LocalSigner(account.nsec) : new AmberSigner(bridge, account.pubkey, account.packageName));
+
+function persistAccounts() {
+  if (!accounts.accounts.length) { bridge.clearSession(); return; }
+  if (!bridge.saveSession(accounts)) toast(t('Could not save the key. It will only last until you close the app.'));
+}
+
+// "Minha lista" é separada por conta, para a cópia pública de uma não expor a lista da outra.
+function migrateList() {
+  if (!signer || load('mylistMigrated', false)) return;
+  const old = load('mylist', []);
+  if (old.length && !load(listKey(), []).length) {
+    save(listKey(), old);
+    save('mylist', []);
+  }
+  save('mylistMigrated', true);
+}
+
+function activate(next) {
   signer = next;
+  migrateList();
+  catalog = new Catalog();
   stack = [{ name: 'home' }];
   startFeed();
   render();
+  window.scrollTo(0, 0);
 }
 
-function logout() {
-  bridge.clearSession();
+function signIn(next, account) {
+  accounts = upsertAccount(accounts, { ...account, pubkey: next.pubkey });
+  persistAccounts();
+  activate(next);
+}
+
+function switchTo(pubkey) {
+  const account = findAccount(accounts, pubkey);
+  if (!account) return;
+  let next;
+  try { next = signerFor(account); } catch (error) { toast(error.message); return; }
+  accounts = { ...accounts, active: pubkey };
+  persistAccounts();
+  activate(next);
+  toast(t('Account switched.'));
+}
+
+/** Remove só a conta ativa; havendo outra, ela assume. */
+function signOut() {
+  accounts = removeAccount(accounts, signer.pubkey);
+  persistAccounts();
+  const next = findAccount(accounts, accounts.active);
+  if (next) activate(signerFor(next));
+  else showLogin();
+}
+
+// Dois toques: sair apaga a chave nsec deste aparelho.
+function signOutButton() {
+  const button = h('button', { class: 'btn ghost wide', onclick: () => {
+    if (button.dataset.armed !== '1') { button.dataset.armed = '1'; button.textContent = t('Tap again to sign out'); return; }
+    signOut();
+  } }, t('Sign out and erase this login from the device'));
+  return button;
+}
+
+function showLogin() {
   signer = null;
   subscriptions.forEach((s) => s.close());
   catalog = new Catalog();
@@ -772,11 +1080,10 @@ function logout() {
 
 function boot() {
   try {
-    const session = bridge.loadSession();
-    if (session?.method === 'nsec') { enter(new LocalSigner(session.nsec)); return; }
-    if (session?.method === 'amber') { enter(new AmberSigner(bridge, session.pubkey, session.packageName)); return; }
+    accounts = normalizeStore(bridge.loadSession(), (nsec) => new LocalSigner(nsec).pubkey);
+    const active = findAccount(accounts, accounts.active);
+    if (active) { activate(signerFor(active)); return; }
   } catch {
-    bridge.clearSession();
     toast(t('Could not restore your login. Sign in again.'));
   }
   render();

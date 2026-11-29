@@ -4,11 +4,15 @@ Cliente **Nostr** para Android no formato de plataforma de **filmes, séries e a
 
 *Equinox is an open source Android Nostr client for movies, series and anime. The UI is in English (default) and Brazilian Portuguese.*
 
-> **Estado do projeto: versão inicial (1.4.0).** O núcleo tem testes automatizados e a interface é testada no Chromium com rede e ponte Android simuladas. O app **ainda não foi validado em aparelho nem em emulador**. Veja o [checklist de teste](#checklist-em-aparelho).
+> **Estado do projeto: versão inicial (1.5.0).** O núcleo tem testes automatizados e a interface é testada no Chromium com rede e ponte Android simuladas. O app **ainda não foi validado em aparelho nem em emulador**. Veja o [checklist de teste](#checklist-em-aparelho).
 
 ## Recursos
 
 - Login com **Amber** (NIP-55) ou **nsec**, e modo visitante
+- Várias contas no mesmo aparelho, com troca rápida pela foto no topo do Início
+- Reações com emoji e comentários em cada título do Nostr, com respostas e reações aos comentários ([formato](docs/PROTOCOL.md#reações-e-comentários))
+- Fotos de perfil e página de cada usuário, com capa e os títulos dele no Equinox
+- Busca de usuários por npub, `@nome` ou `nome@domínio`, e de títulos pelo ID da nota, `nevent` ou `naddr`
 - Início com destaque e fileiras de Filmes, Séries, Anime e Animação
 - Séries com temporadas e episódios agrupados por autor
 - Seções **Documentário**, **Internet** e **Clássicos**, com busca ao vivo no Internet Archive
@@ -89,6 +93,8 @@ Itens que os testes automatizados **não** cobrem:
 - [ ] Instalação e abertura no Android 7 e em uma versão recente
 - [ ] Login por nsec, fechar o app e reabrir (Android Keystore)
 - [ ] Login com Amber, assinatura com pedido de confirmação, recusa e assinatura automática
+- [ ] Reagir e comentar com Amber e com nsec; conferir em outro app Nostr
+- [ ] Atualizar da 1.4.0 mantendo o login; adicionar, trocar e remover contas (incluindo duas contas do Amber)
 - [ ] Reprodução real de YouTube (sem erro 153), Odysee, Archive, pomf2 e um servidor de mídia Nostr
 - [ ] HLS (`.m3u8`)
 - [ ] Tela cheia, rotação e botão voltar
