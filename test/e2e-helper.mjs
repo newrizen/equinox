@@ -16,7 +16,9 @@ if (command === 'fixtures') {
   const yt = 'https://youtu.be/dQw4w9WgXcQ';
   out({
     nsec: nip19.nsecEncode(user), secret: hex(user), pubkey: getPublicKey(user),
+    newcomer: getPublicKey(generateSecretKey()),
     events: [
+      finalizeEvent({ kind: 0, created_at: t, tags: [], content: JSON.stringify({ name: 'Autor Teste', lud16: 'autor@carteira.example' }) }, other),
       make(1, { title: 'Filme do Arquivo', category: 'filme', links: 'https://archive.org/details/item-teste', summary: 'Sinopse de teste.' }),
       make(2, { title: 'Piloto', category: 'serie', series: 'Série Teste', season: '1', episode: '1', links: yt }),
       make(3, { title: 'Segundo', category: 'serie', series: 'Série Teste', season: '1', episode: '2', links: 'https://odysee.com/@canal:a/video:b' }),

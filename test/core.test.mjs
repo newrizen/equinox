@@ -11,6 +11,10 @@ import { AmberSigner, LocalSigner, decodeNsec, normalizePubkey } from '../src/co
 import { normalizeRelay } from '../src/core/relays.js';
 import { archiveSearchUrl, archiveDocToItem } from '../src/core/archive-search.js';
 import { textMentionsLanguage, matchesLanguage, archiveLanguages } from '../src/core/language-filter.js';
+import { setUiLanguage } from '../src/core/i18n.js';
+
+// Estes testes conferem as mensagens em português; o inglês é testado em i18n.test.mjs.
+setUiLanguage('pt');
 
 const YT = 'dQw4w9WgXcQ';
 const sk = generateSecretKey();

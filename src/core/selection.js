@@ -1,6 +1,8 @@
 // O que entra no catálogo do Nostr. Regras descritas em docs/PROTOCOL.md.
 
 // Regra do Stremstr 0.3.7 (silencesoft, MIT): posts kind 1 com #kinostr que tenham imagem E vídeo.
+import { t } from './i18n.js';
+
 export const STREMSTR_TAG = 'kinostr';
 export const STREMSTR_RELAYS = ['wss://nostr.mom', 'wss://nos.lol', 'wss://nostr.wine', 'wss://relay.snort.social'];
 
@@ -30,5 +32,5 @@ export function postTitle(content) {
     .filter((line) => line && !/^(#[\p{L}\p{N}_]+\s*)+$/u.test(line));
   const marker = /^\[(filmes?|animes?|anima[cç][aã]o|s[eé]ries?)\]\s*[:\-–—]?\s*/i;
   const title = (lines[0] || '').replace(marker, '') || (lines[1] || '');
-  return { title: title.slice(0, 100) || 'Sem título', summary: lines.slice(1).join('\n') };
+  return { title: title.slice(0, 100) || t('Untitled'), summary: lines.slice(1).join('\n') };
 }

@@ -8,6 +8,8 @@
 - Somente `https://` e `wss://`.
 - nsec cifrada com AES-GCM e chave no Android Keystore; backup do app desativado; captura de tela bloqueada na tela de login.
 - Respostas do signer são verificadas antes de publicar.
+- Links `lightning:` só são abertos para um endereço Lightning ou LNURL bem formado, no JavaScript e no Java, e por toque do usuário.
+- A assinatura de perfil (kind 0) não é pré-autorizada no pedido de login ao signer.
 - Única permissão pedida: internet.
 
 ## Limites
@@ -18,6 +20,8 @@
 - A leitura também conecta aos relays do Stremstr e aos de busca (ver `src/core/selection.js`), mesmo que não estejam na sua lista.
 - Relays, sites de vídeo e servidores de imagens veem o seu IP. O app não tem Tor nem proxy próprio.
 - A moderação é limitada: conteúdo adulto sem marcação pode aparecer.
+- O endereço de doação de um autor vem do perfil dele e não é verificado. Confira o destinatário na carteira.
+- A edição do perfil parte do que os relays responderam; uma versão mais nova guardada só em outro relay pode ser substituída.
 - Minha lista, silenciados e progresso são preferências do aparelho e não são apagados no logout.
 
 ## Relatar uma falha

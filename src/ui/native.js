@@ -1,4 +1,6 @@
 // Ponte com o código Android. No navegador (desenvolvimento) nada é persistido em disco.
+import { t } from '../core/i18n.js';
+
 const native = window.EquinoxNative;
 const token = document.querySelector('meta[name="equinox-token"]')?.content;
 
@@ -7,7 +9,7 @@ window.__equinoxSignerResult = (response) => {
   const job = pending.get(response.id);
   if (!job) return;
   pending.delete(response.id);
-  if (response.error) job.reject(new Error(response.error));
+  if (response.error) job.reject(new Error(t(response.error)));
   else job.resolve(response);
 };
 
@@ -18,7 +20,7 @@ function signerCall(start) {
     const id = `eq-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
     const timer = setTimeout(() => {
       pending.delete(id);
-      reject(new Error('O signer não respondeu.'));
+      reject(new Error(t('The signer did not respond.')));
     }, 120000);
     pending.set(id, {
       resolve: (v) => { clearTimeout(timer); resolve(v); },
@@ -55,6 +57,14 @@ export const bridge = {
   async copyText(text) {
     if (native) return native.copyText(token, text);
     try { await navigator.clipboard.writeText(text); return true; } catch { return false; }
+  },
+  /** Abre o app do signer (Amber) na tela inicial dele. false = não encontrado. */
+  openSigner: () => Boolean(native?.openSigner(token)),
+  /** Entrega um endereço Lightning à carteira instalada. false = nenhuma carteira abriu. */
+  openLightning(target) {
+    if (native) return Boolean(native.openLightning(token, target));
+    window.open(`lightning:${target}`, '_blank', 'noopener');
+    return true;
   },
   openExternal(url) {
     if (native) native.openExternal(token, url);

@@ -3,9 +3,12 @@
 import { parseSource, safeHttpsUrl } from './sources.js';
 import { STREMSTR_TAG, markerCategory, stremstrMedia, postTitle } from './selection.js';
 import { languageTags, readLanguage, LANGUAGE_NAMESPACES } from './languages.js';
+import { t } from './i18n.js';
 
 export const VIDEO_KINDS = [21, 22, 34235, 34236];
-export const CATEGORIES = { filme: 'Filmes', serie: 'Séries', anime: 'Anime', animacao: 'Animação' };
+// Rótulos em inglês; a interface traduz com t().
+export const CATEGORIES = { filme: 'Movies', serie: 'Series', anime: 'Anime', animacao: 'Animation' };
+export const CATEGORY_SINGULAR = { filme: 'Movie', serie: 'TV series', anime: 'Anime', animacao: 'Animation' };
 
 // A ordem importa: um anime costuma ter também a tag "serie".
 export const CATEGORY_TAGS = {
@@ -129,7 +132,7 @@ export function parseVideoEvent(ev) {
   const hashtags = hashtagsOf(ev);
   const image = [first(ev, 'image'), first(ev, 'thumb'), ...images, ...sources.map((s) => s.thumb)]
     .find((u) => safeHttpsUrl(u)) || '';
-  const title = clip(first(ev, 'title') || first(ev, 'alt') || String(ev.content || '').split('\n')[0] || 'Sem título', 200);
+  const title = clip(first(ev, 'title') || first(ev, 'alt') || String(ev.content || '').split('\n')[0] || t('Untitled'), 200);
 
   return {
     id: ev.id,
@@ -198,10 +201,10 @@ export function formFromEvent(ev) {
  */
 export function buildVideoEvent(form, now = Math.floor(Date.now() / 1000), dTag = randomId(), previous = null) {
   const title = (form.title || '').trim();
-  if (!title) throw new Error('Informe o título.');
-  if (!CATEGORIES[form.category]) throw new Error('Escolha a categoria.');
+  if (!title) throw new Error(t('Enter a title.'));
+  if (!CATEGORIES[form.category]) throw new Error(t('Choose a category.'));
   const links = (form.links || '').split(/\s+/).filter(Boolean);
-  if (!links.length) throw new Error('Informe pelo menos um link de vídeo.');
+  if (!links.length) throw new Error(t('Enter at least one video link.'));
 
   // Metadados que já existiam para cada link (mime, dimensão, espelhos...).
   const oldImeta = (previous ? all(previous, 'imeta') : []).map((tag) => {
@@ -212,24 +215,24 @@ export function buildVideoEvent(form, now = Math.floor(Date.now() / 1000), dTag 
   for (const link of links) {
     const known = oldImeta.find((o) => o.source && (o.meta.url === link || o.source.url === link));
     const source = known ? known.source : parseSource(link);
-    if (!source) throw new Error(`Link não aceito: ${clip(link, 80)}`);
+    if (!source) throw new Error(t('Unsupported link: {link}', { link: clip(link, 80) }));
     if (!sources.some((s) => s.url === source.url)) sources.push(source);
   }
   const image = (form.image || '').trim();
-  if (image && !safeHttpsUrl(image)) throw new Error('A capa precisa ser um link https.');
+  if (image && !safeHttpsUrl(image)) throw new Error(t('The cover must be an https link.'));
   const originRaw = (form.originUrl || '').trim();
   const origin = originRaw ? safeHttpsUrl(originRaw) : null;
-  if (originRaw && !origin) throw new Error('O link da fonte original precisa ser https.');
+  if (originRaw && !origin) throw new Error(t('The original source link must be https.'));
 
   if (previous && !(previous.kind === 34235 || previous.kind === 34236)) {
-    throw new Error('Este tipo de publicação não pode ser editado.');
+    throw new Error(t('This type of post cannot be edited.'));
   }
   const d = previous ? first(previous, 'd') || '' : dTag;
   const publishedAt = (previous && first(previous, 'published_at')) || String(previous ? previous.created_at : now);
   const oldCover = previous ? formFromEvent(previous).image : '';
 
   // 34235 é endereçável: permite editar sem duplicar o título.
-  const tags = [['d', d], ['title', title], ['published_at', publishedAt], ['alt', `Vídeo: ${title}`]];
+  const tags = [['d', d], ['title', title], ['published_at', publishedAt], ['alt', t('Video: {title}', { title })]];
   for (const source of sources) {
     const old = oldImeta.find((o) => o.source?.url === source.url);
     let imeta;
@@ -267,7 +270,7 @@ export function buildVideoEvent(form, now = Math.floor(Date.now() / 1000), dTag 
     for (const key of ['season', 'episode']) {
       const value = String(form[key] ?? '').trim();
       if (!value) continue;
-      if (toInt(value) === null) throw new Error('Temporada e episódio devem ser números.');
+      if (toInt(value) === null) throw new Error(t('Season and episode must be numbers.'));
       tags.push([key, value]);
     }
   }
@@ -277,7 +280,7 @@ export function buildVideoEvent(form, now = Math.floor(Date.now() / 1000), dTag 
     (form.language !== 'other' || before.languageName === (form.languageName || '').trim());
   tags.push(...(unchanged ? previous.tags.filter(isLanguageTag) : languageTags(form.language, form.languageName)));
   if (form.free) tags.push(['free-content', 'self-declared']);
-  if (form.nsfw) tags.push((previous && all(previous, 'content-warning')[0]) || ['content-warning', 'Conteúdo adulto']);
+  if (form.nsfw) tags.push((previous && all(previous, 'content-warning')[0]) || ['content-warning', t('Adult content')]);
 
   if (previous) {
     for (const tag of previous.tags) {

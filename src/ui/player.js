@@ -3,6 +3,7 @@ import { h } from './dom.js';
 import { bridge } from './native.js';
 import { load, save } from './store.js';
 import { SOURCE_LABELS, pickArchiveFiles } from '../core/sources.js';
+import { t } from '../core/i18n.js';
 
 /**
  * Cria o reprodutor de um item. Devolve { element, destroy }.
@@ -13,8 +14,8 @@ export function createPlayer(item, itemKey) {
   const message = h('p', { class: 'player-msg', role: 'status' });
   const picker = h('div', { class: 'chips' });
   const files = h('div', { class: 'files' });
-  const external = h('button', { class: 'btn ghost' }, 'Abrir na fonte original');
-  const pickerLabel = item.sources.length > 1 ? h('p', { class: 'muted picker-label' }, 'Escolha a fonte do vídeo:') : null;
+  const external = h('button', { class: 'btn ghost' }, t('Open at the original source'));
+  const pickerLabel = item.sources.length > 1 ? h('p', { class: 'muted picker-label' }, t('Choose the video source:')) : null;
   const element = h('div', { class: 'player' }, stage, message, pickerLabel, picker, files, external);
   let hls = null;
   let video = null;
@@ -70,8 +71,8 @@ export function createPlayer(item, itemKey) {
     };
     const failed = () => {
       if (mine !== generation) return;
-      if (++index < urls.length) { message.textContent = 'Tentando um espelho…'; attach(); return; }
-      message.textContent = 'Não foi possível tocar este arquivo. O link pode ter saído do ar ou o formato não é suportado pelo aparelho. Tente outra fonte.';
+      if (++index < urls.length) { message.textContent = t('Trying a mirror…'); attach(); return; }
+      message.textContent = t('Could not play this file. The link may be offline or the device does not support the format. Try another source.');
     };
     current.addEventListener('error', failed);
     current.addEventListener('playing', () => { message.textContent = ''; });
@@ -90,7 +91,7 @@ export function createPlayer(item, itemKey) {
 
   async function archive(source) {
     const mine = generation;
-    message.textContent = 'Consultando o Internet Archive…';
+    message.textContent = t('Checking the Internet Archive…');
     try {
       const response = await fetch(`https://archive.org/metadata/${source.id}`);
       if (!response.ok) throw new Error();
@@ -102,12 +103,12 @@ export function createPlayer(item, itemKey) {
         files.querySelectorAll('button').forEach((b, n) => b.setAttribute('aria-pressed', String(n === i)));
       };
       files.replaceChildren(...(list.length > 1
-        ? [h('h3', null, `Arquivos (${list.length})`), ...list.map((f, i) => h('button', { class: 'file', onclick: () => play(i) }, f.label))]
+        ? [h('h3', null, t('Files ({count})', { count: list.length })), ...list.map((f, i) => h('button', { class: 'file', onclick: () => play(i) }, f.label))]
         : []));
       play(0);
     } catch {
       if (mine !== generation) return;
-      message.textContent = 'API indisponível. Usando o player do Internet Archive.';
+      message.textContent = t('API unavailable. Using the Internet Archive player.');
       iframe(source.embed);
     }
   }

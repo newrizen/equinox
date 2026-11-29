@@ -9,7 +9,7 @@ export const SOURCE_LABELS = {
   odysee: 'Odysee',
   archive: 'Internet Archive',
   pomf: 'pomf',
-  nostr: 'Mídia Nostr',
+  nostr: 'Nostr',
 };
 
 export function safeHttpsUrl(raw) {

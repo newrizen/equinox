@@ -5,6 +5,8 @@ import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
 import android.database.Cursor;
 import android.net.Uri;
 import android.view.WindowManager;
@@ -26,6 +28,10 @@ import java.util.regex.Pattern;
 final class NativeBridge {
     static final int SIGNER_REQUEST = 5501;
     private static final Pattern PACKAGE = Pattern.compile("[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z0-9_]+)+");
+    private static final String AMBER = "com.greenart7c3.nostrsigner";
+    // Endereço Lightning (LUD-16) ou LNURL (LUD-06). Nada além disso vira um link "lightning:".
+    private static final Pattern LIGHTNING = Pattern.compile(
+            "(?i)(lnurl1[0-9a-z]{20,2000}|[a-z0-9._+-]{1,64}@([a-z0-9-]+\\.)+[a-z]{2,63})");
 
     private final MainActivity activity;
     private final byte[] token;
@@ -94,6 +100,50 @@ final class NativeBridge {
         });
     }
 
+    /** Abre uma carteira Lightning. Quem paga e confirma é sempre a carteira. */
+    @JavascriptInterface
+    public boolean openLightning(String auth, String target) {
+        if (!allowed(auth) || target == null || !LIGHTNING.matcher(target).matches()) {
+            return false;
+        }
+        try {
+            activity.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("lightning:" + target))
+                    .addCategory(Intent.CATEGORY_BROWSABLE));
+            return true;
+        } catch (RuntimeException error) {
+            // ActivityNotFoundException: nenhuma carteira instalada.
+            return false;
+        }
+    }
+
+    /** Abre a tela inicial do signer (de preferência o Amber), onde se cria a conta. */
+    @JavascriptInterface
+    public boolean openSigner(String auth) {
+        if (!allowed(auth)) {
+            return false;
+        }
+        PackageManager packages = activity.getPackageManager();
+        Intent launch = packages.getLaunchIntentForPackage(AMBER);
+        if (launch == null) {
+            Intent probe = new Intent(Intent.ACTION_VIEW, Uri.parse("nostrsigner:"));
+            for (ResolveInfo info : packages.queryIntentActivities(probe, 0)) {
+                launch = packages.getLaunchIntentForPackage(info.activityInfo.packageName);
+                if (launch != null) {
+                    break;
+                }
+            }
+        }
+        if (launch == null) {
+            return false;
+        }
+        try {
+            activity.startActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            return true;
+        } catch (RuntimeException error) {
+            return false;
+        }
+    }
+
     /** Copia texto para a área de transferência. Não há método para ler dela. */
     @JavascriptInterface
     public boolean copyText(String auth, String text) {
@@ -147,7 +197,7 @@ final class NativeBridge {
             return;
         }
         if (signerPackage == null || !PACKAGE.matcher(signerPackage).matches()) {
-            fail(id, "Pacote do signer inválido. Entre novamente.");
+            fail(id, "Invalid signer package. Sign in again.");
             return;
         }
         if (signInBackground(id, eventJson, pubkey, signerPackage)) {
@@ -172,7 +222,7 @@ final class NativeBridge {
                 return false;
             }
             if (cursor.getColumnIndex("rejected") > -1) {
-                fail(id, "O signer está configurado para recusar este pedido.");
+                fail(id, "The signer is set to reject this request.");
                 return true;
             }
             int column = cursor.getColumnIndex("event");
@@ -203,7 +253,7 @@ final class NativeBridge {
                     activity.startActivityForResult(intent, SIGNER_REQUEST);
                 } catch (ActivityNotFoundException error) {
                     pendingId = null;
-                    fail(id, "Signer não encontrado. Instale o Amber.");
+                    fail(id, "Signer not found. Install Amber.");
                 }
             }
         });
@@ -216,11 +266,11 @@ final class NativeBridge {
             return;
         }
         if (resultCode != MainActivity.RESULT_OK || data == null) {
-            fail(id, "Pedido cancelado no signer.");
+            fail(id, "Request cancelled in the signer.");
             return;
         }
         if (data.getBooleanExtra("rejected", false)) {
-            fail(id, "Pedido recusado no signer.");
+            fail(id, "Request rejected in the signer.");
             return;
         }
         try {
@@ -233,7 +283,7 @@ final class NativeBridge {
             }
             deliver(response);
         } catch (JSONException error) {
-            fail(id, "Resposta ilegível do signer.");
+            fail(id, "Unreadable reply from the signer.");
         }
     }
 

@@ -54,6 +54,11 @@ label input, label textarea, label select { display:block; margin-top:5px; color
 .summary { white-space:pre-wrap; overflow-wrap:anywhere; }
 .description { margin-top:12px; }
 .description .summary { margin-top:6px; }
+.donate { margin:8px 0; }
+.donate-panel { margin-top:8px; padding:2px 12px; background:var(--panel); border:1px solid var(--line); border-radius:12px; }
+.notice { color:var(--sun); font-size:13px; }
+.repo-url { text-align:center; overflow-wrap:anywhere; }
+.guide .actions { margin-top:6px; }
 .seal { display:inline-grid; place-items:center; width:32px; height:32px; padding:0; background:none; border:2px dashed var(--sun); border-radius:50%; color:var(--sun); }
 .seal span { display:grid; place-items:center; width:22px; height:22px; border-radius:50%; background:var(--sun); color:#1b1204; font-size:14px; font-weight:800; line-height:1; }
 .pair { display:flex; gap:10px; align-items:center; }

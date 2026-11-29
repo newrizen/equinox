@@ -5,7 +5,7 @@ import { bridge } from './native.js';
 import { load, save } from './store.js';
 import { createPlayer } from './player.js';
 import { Catalog, groupSeries, keyOf, seriesKey, compareEpisodes } from '../core/catalog.js';
-import { VIDEO_KINDS, CATEGORIES, buildVideoEvent, parseVideoEvent, formFromEvent, isEditable } from '../core/video-event.js';
+import { VIDEO_KINDS, CATEGORIES, CATEGORY_SINGULAR, buildVideoEvent, parseVideoEvent, formFromEvent, isEditable } from '../core/video-event.js';
 import { LANGUAGES, languageText } from '../core/languages.js';
 import { FILTER_LANGUAGES, matchesLanguage } from '../core/language-filter.js';
 import { naddrFor, shareLink } from '../core/share.js';
@@ -14,6 +14,9 @@ import { DEFAULT_RELAYS, normalizeRelay } from '../core/relays.js';
 import { SOURCE_LABELS, parseSource } from '../core/sources.js';
 import { STREMSTR_TAG, STREMSTR_RELAYS, SEARCH_RELAYS, SEARCH_TERMS } from '../core/selection.js';
 import { ARCHIVE_SHELVES, archiveSearchUrl, archiveDocToItem } from '../core/archive-search.js';
+import { t, setUiLanguage, uiLanguage, UI_LANGUAGES } from '../core/i18n.js';
+import { buildProfileEvent, profileForm, parseProfile, latestEvent, lightningTarget } from '../core/profile.js';
+import { REPO_URL, EQUINOX_DONATION, AMBER_RELEASES_URL, AMBER_FDROID_URL } from '../core/links.js';
 
 const root = document.getElementById('app');
 const nav = document.getElementById('nav');
@@ -25,11 +28,17 @@ const profiles = new Map();
 const settings = {
   relays: load('relays', DEFAULT_RELAYS),
   showNsfw: load('showNsfw', false),
-  language: load('contentLanguage', ''), // '' = Geral
+  language: load('contentLanguage', ''), // '' = todos os idiomas
   muted: new Set(load('muted', [])),
 };
 
 if (!Object.hasOwn(FILTER_LANGUAGES, settings.language)) settings.language = '';
+
+// O inglês é o idioma principal; o português é escolhido em Ajustes.
+function applyUiLanguage(code) {
+  document.documentElement.lang = setUiLanguage(code) === 'pt' ? 'pt-BR' : 'en';
+}
+applyUiLanguage(load('uiLanguage', 'en'));
 
 let signer = null;
 let stack = [{ name: 'login' }];
@@ -78,14 +87,14 @@ async function loadDeletions() {
 }
 
 async function publish(template) {
-  if (!signer) throw new Error('Entre com nsec ou Amber para publicar.');
+  if (!signer) throw new Error(t('Sign in with nsec or Amber to publish.'));
   const event = await signer.signEvent(template);
   const results = await Promise.allSettled(pool.publish(settings.relays, event, { maxWait: 8000 }));
   // O pool resolve com texto de erro quando não consegue conectar.
   const accepted = settings.relays.filter((_, i) => results[i]?.status === 'fulfilled' && !/^(connection failure|connection skipped|duplicate url)/.test(results[i].value));
   const ok = accepted.length;
   acceptedBy.set(event.id, accepted);
-  if (!ok) throw new Error('Nenhum relay aceitou o evento. Confira os relays e a conexão.');
+  if (!ok) throw new Error(t('No relay accepted the event. Check your relays and connection.'));
   return { event, ok };
 }
 
@@ -96,19 +105,44 @@ function relayHints(item) {
 }
 
 async function copy(text, message) {
-  toast((await bridge.copyText(text)) ? message : 'Não consegui copiar.');
+  toast((await bridge.copyText(text)) ? message : t('Could not copy.'));
 }
 
-async function profileName(pubkey) {
+const fetchProfileEvent = async (pubkey, maxWait) => latestEvent(
+  (await pool.querySync(readRelays(), { kinds: [0], authors: [pubkey] }, { maxWait }))
+    .filter((ev) => ev.pubkey === pubkey && ev.kind === 0));
+
+function getProfile(pubkey) {
   if (!profiles.has(pubkey)) {
-    profiles.set(pubkey, pool.get(readRelays(), { kinds: [0], authors: [pubkey] }, { maxWait: 4000 })
+    profiles.set(pubkey, fetchProfileEvent(pubkey, 4000)
       .then((ev) => {
-        const meta = JSON.parse(ev?.content || '{}');
-        return String(meta.display_name || meta.name || '').slice(0, 60);
+        if (!ev) profiles.delete(pubkey); // sem resposta: tenta de novo na próxima vez
+        return parseProfile(ev);
       })
-      .catch(() => ''));
+      .catch(() => { profiles.delete(pubkey); return {}; }));
   }
-  return (await profiles.get(pubkey)) || `${nip19.npubEncode(pubkey).slice(0, 12)}…`;
+  return profiles.get(pubkey);
+}
+
+const displayName = (profile, pubkey) => String(profile.display_name || profile.name || '').slice(0, 60)
+  || `${nip19.npubEncode(pubkey).slice(0, 12)}…`;
+
+/** Botão que abre as opções de doação: carteira instalada ou copiar o endereço. */
+function donation(target, label) {
+  const panel = h('div', { class: 'donate-panel', hidden: true },
+    h('p', { class: 'key' }, target),
+    h('div', { class: 'actions' },
+      h('button', { class: 'btn primary', onclick: async () => {
+        if (bridge.openLightning(target)) return;
+        await copy(target, t('No Lightning wallet found. Address copied.'));
+      } }, t('Open Lightning wallet')),
+      h('button', { class: 'btn ghost', onclick: () => copy(target, t('Address copied.')) }, t('Copy address'))),
+    h('p', { class: 'muted' }, t('Check the recipient in your wallet before paying. The payment happens in your wallet; Equinox takes no fee.')));
+  const button = h('button', { class: 'btn', 'aria-expanded': 'false', onclick: () => {
+    panel.hidden = !panel.hidden;
+    button.setAttribute('aria-expanded', String(!panel.hidden));
+  } }, `⚡ ${label}`);
+  return h('div', { class: 'donate' }, button, panel);
 }
 
 // ---------- Navegação ----------
@@ -125,9 +159,13 @@ function back() {
 }
 window.__equinoxBack = back;
 window.__equinoxPause = () => player?.pause();
-document.addEventListener('visibilitychange', () => { if (document.hidden) player?.pause(); });
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) player?.pause();
+  // Ao voltar de uma instalação ou do Amber, atualiza o passo a passo.
+  else if (view().name === 'create') render();
+});
 
-const NAV = [['home', '◐', 'Início'], ['search', '⌕', 'Buscar'], ['publish', '＋', 'Publicar'], ['mylist', '★', 'Minha lista'], ['settings', '☰', 'Ajustes']];
+const NAV = [['home', '◐', 'Home'], ['search', '⌕', 'Search'], ['publish', '＋', 'Publish'], ['mylist', '★', 'My list'], ['settings', '☰', 'Settings']];
 
 // Só as telas de listagem são redesenhadas quando chegam eventos, para
 // não reiniciar o vídeo nem apagar o que está sendo digitado.
@@ -144,10 +182,10 @@ function render() {
   player = null;
   const current = view();
   bridge.setSecureScreen(current.name === 'login');
-  nav.hidden = current.name === 'login';
+  nav.hidden = current.name === 'login' || current.name === 'create';
   nav.replaceChildren(...NAV.map(([name, icon, label]) => h('button', {
     'aria-current': current.name === name ? 'page' : null, onclick: () => tab(name),
-  }, h('span', { 'aria-hidden': 'true' }, icon), label)));
+  }, h('span', { 'aria-hidden': 'true' }, icon), t(label))));
   root.replaceChildren(screens[current.name](current));
 }
 
@@ -162,29 +200,30 @@ function poster(item) {
 }
 
 function card(item) {
-  const meta = item.episodes ? `${item.episodes.length} episódio${item.episodes.length > 1 ? 's' : ''}`
+  const meta = item.episodes ? t(item.episodes.length > 1 ? '{count} episodes' : '{count} episode', { count: item.episodes.length })
     : [item.year, item.sources[0] && SOURCE_LABELS[item.sources[0].type]].filter(Boolean).join(' · ');
   return h('button', { class: 'card', onclick: () => go('detail', { item }) },
     poster(item), h('strong', null, item.title), h('small', null, meta));
 }
 
-const FREE_LABEL = 'Conteúdo autoral, de domínio público ou licença livre.';
+const freeLabel = () => t('Original, public domain or freely licensed content.');
 
 // O selo é uma declaração de quem publicou; o app não tem como verificá-la.
 const freeSeal = () => h('button', {
-  type: 'button', class: 'seal', title: FREE_LABEL, 'aria-label': `Selo: ${FREE_LABEL}`,
-  onclick: () => toast(`${FREE_LABEL} Declaração de quem publicou.`),
+  type: 'button', class: 'seal', title: freeLabel(), 'aria-label': t('Seal: {label}', { label: freeLabel() }),
+  onclick: () => toast(`${freeLabel()} ${t('Declared by the publisher.')}`),
 }, h('span', { 'aria-hidden': 'true' }, '✓'));
 
 const grid = (items) => h('div', { class: 'grid' }, items.map(card));
 const row = (title, items) => items.length ? h('section', null, h('h2', null, title), h('div', { class: 'row' }, items.slice(0, 20).map(card))) : null;
-const header = (title) => h('header', { class: 'top' }, h('button', { class: 'icon', 'aria-label': 'Voltar', onclick: back }, '‹'), h('h1', null, title));
+const header = (title) => h('header', { class: 'top' }, h('button', { class: 'icon', 'aria-label': t('Back'), onclick: back }, '‹'), h('h1', null, title));
 
 const visible = (opts = {}) => catalog.list({ showNsfw: settings.showNsfw, muted: settings.muted, language: settings.language, ...opts });
-const languageNotice = () => (settings.language ? `Filtro de idioma ativo: ${FILTER_LANGUAGES[settings.language]} (mude em Ajustes).` : null);
+const languageNotice = () => (settings.language
+  ? t('Language filter on: {language} (change it in Settings).', { language: t(FILTER_LANGUAGES[settings.language]) }) : null);
 
 function archiveShelf(shelf, text = '') {
-  const box = h('div', { class: 'shelf' }, h('p', { class: 'muted' }, 'Carregando do Internet Archive…'));
+  const box = h('div', { class: 'shelf' }, h('p', { class: 'muted' }, t('Loading from the Internet Archive…')));
   const { language } = settings;
   let page = 1;
   const items = [];
@@ -194,11 +233,11 @@ function archiveShelf(shelf, text = '') {
       if (!response.ok) throw new Error();
       const docs = (await response.json()).response?.docs || [];
       items.push(...docs.map((d) => archiveDocToItem(d, shelf)).filter((i) => i && (settings.showNsfw || !i.nsfw) && matchesLanguage(i, language)));
-      box.replaceChildren(items.length ? grid(items) : h('p', { class: 'muted' }, language ? 'Nada encontrado no Internet Archive neste idioma.' : 'Nada encontrado no Internet Archive.'),
-        docs.length === 30 ? h('button', { class: 'btn ghost wide', onclick: () => { page++; fetchPage(); } }, 'Carregar mais') : '');
+      box.replaceChildren(items.length ? grid(items) : h('p', { class: 'muted' }, t(language ? 'Nothing found on the Internet Archive in this language.' : 'Nothing found on the Internet Archive.')),
+        docs.length === 30 ? h('button', { class: 'btn ghost wide', onclick: () => { page++; fetchPage(); } }, t('Load more')) : '');
     } catch {
-      box.replaceChildren(h('p', { class: 'muted' }, 'Não consegui falar com o Internet Archive.'),
-        h('button', { class: 'btn ghost', onclick: fetchPage }, 'Tentar de novo'));
+      box.replaceChildren(h('p', { class: 'muted' }, t('Could not reach the Internet Archive.')),
+        h('button', { class: 'btn ghost', onclick: fetchPage }, t('Try again')));
     }
   };
   fetchPage();
@@ -207,50 +246,130 @@ function archiveShelf(shelf, text = '') {
 
 // As prateleiras ficam em cache para não serem baixadas de novo a cada redesenho.
 const shelves = {};
-const cachedShelf = (name) => (shelves[`${name}:${settings.showNsfw}:${settings.language}`] ||= archiveShelf(name));
-const ARCHIVE_TABS = { documentario: 'Documentário', internet: 'Internet', classicos: 'Clássicos' };
+const cachedShelf = (name) => (shelves[`${name}:${settings.showNsfw}:${settings.language}:${uiLanguage()}`] ||= archiveShelf(name));
+const ARCHIVE_TABS = { documentario: 'Documentary', internet: 'Internet', classicos: 'Classics' };
 
 // ---------- Telas ----------
 
 const screens = {
   login() {
-    const input = h('input', { type: 'password', placeholder: 'nsec1…', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', 'aria-label': 'Chave privada nsec' });
+    const input = h('input', { type: 'password', placeholder: 'nsec1…', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', 'aria-label': t('nsec private key') });
     const withNsec = (e) => {
       e.preventDefault();
       try {
         const next = new LocalSigner(input.value);
-        if (!bridge.saveSession({ method: 'nsec', nsec: input.value.trim() })) toast('Não consegui salvar a chave. Ela valerá só até fechar o app.');
+        if (!bridge.saveSession({ method: 'nsec', nsec: input.value.trim() })) toast(t('Could not save the key. It will only last until you close the app.'));
         input.value = '';
         enter(next);
       } catch (error) { toast(error.message); }
     };
-    const amberButton = h('button', { class: 'btn primary wide', onclick: async () => {
-      if (!bridge.signerAvailable()) { toast(bridge.isAndroid ? 'Nenhum signer NIP-55 encontrado. Instale o Amber.' : 'O Amber só funciona no app Android.'); return; }
-      amberButton.disabled = true;
-      try {
-        const response = await bridge.getPublicKey();
-        const next = new AmberSigner(bridge, normalizePubkey(response.result), response.package);
-        bridge.saveSession({ method: 'amber', pubkey: next.pubkey, packageName: next.packageName });
-        enter(next);
-      } catch (error) { toast(error.message); } finally { amberButton.disabled = false; }
-    } }, 'Entrar com Amber');
+    const amberButton = h('button', { class: 'btn primary wide', onclick: () => loginWithAmber(amberButton) }, t('Sign in with Amber'));
     return h('div', { class: 'login' },
       h('img', { src: 'logo.svg', alt: '', class: 'logo' }),
       h('h1', null, 'Equinox'),
-      h('p', null, 'Filmes, séries e anime no Nostr.'),
+      h('p', null, t('Movies, series and anime on Nostr.')),
       amberButton,
-      h('p', { class: 'hint' }, 'Recomendado: sua chave privada nunca entra no Equinox.'),
-      h('form', { onsubmit: withNsec }, input, h('button', { class: 'btn wide', type: 'submit' }, 'Entrar com nsec')),
-      h('p', { class: 'hint' }, 'A nsec é cifrada com o Android Keystore e fica só neste aparelho.'),
-      h('button', { class: 'btn ghost wide', onclick: () => enter(null) }, 'Explorar sem entrar'));
+      h('p', { class: 'hint' }, t('Recommended: your private key never enters Equinox.')),
+      h('button', { class: 'btn wide', onclick: () => go('create') }, t('Create account with Amber')),
+      h('form', { onsubmit: withNsec }, input, h('button', { class: 'btn wide', type: 'submit' }, t('Sign in with nsec'))),
+      h('p', { class: 'hint' }, t('The nsec is encrypted with the Android Keystore and stays only on this device.')),
+      h('button', { class: 'btn ghost wide', onclick: () => enter(null) }, t('Browse without signing in')));
+  },
+
+  // O NIP-55 não permite pedir a criação de uma conta: ela é criada dentro do Amber.
+  create() {
+    const installed = bridge.signerAvailable();
+    const signIn = h('button', { class: 'btn primary wide', onclick: () => loginWithAmber(signIn, true) }, t('Sign in with the new account'));
+    return h('div', { class: 'guide' }, header(t('Create account with Amber')),
+      h('p', null, t('Your account is a key pair. Amber creates and keeps the private key, which never enters Equinox.')),
+      h('h2', null, t('1. Install Amber')),
+      installed ? h('p', { class: 'muted' }, t('✓ A Nostr signer is installed.')) : h('div', null,
+        h('p', { class: 'muted' }, t('Amber was not found on this device. Install it and come back here.')),
+        h('div', { class: 'actions' },
+          h('button', { class: 'btn', onclick: () => bridge.openExternal(AMBER_RELEASES_URL) }, t('Get it on GitHub')),
+          h('button', { class: 'btn ghost', onclick: () => bridge.openExternal(AMBER_FDROID_URL) }, t('Get it on F-Droid')))),
+      h('h2', null, t('2. Create the account in Amber')),
+      h('p', { class: 'muted' }, t('Tap “Create a new Nostr account” (if Amber already has an account, use “Add New Account”). Back up your key in Amber and keep it somewhere safe: nobody can recover it for you.')),
+      h('button', { class: 'btn wide', onclick: () => {
+        if (!bridge.openSigner()) toast(bridge.isAndroid ? t('Could not open Amber. Install it first.') : t('Amber only works in the Android app.'));
+      } }, t('Open Amber')),
+      h('h2', null, t('3. Come back and sign in')),
+      h('p', { class: 'muted' }, t('When Amber asks, choose the account you just created. Then you can set up your profile.')),
+      signIn);
+  },
+
+  profile(state) {
+    if (!signer) return h('div', null, header(t('Account details')), h('p', null, t('Sign in to edit your profile.')));
+    const page = h('div', null, header(t('Account details')));
+    const body = h('div');
+    page.append(h('p', { class: 'key' }, nip19.npubEncode(signer.pubkey)), body);
+    // A versão carregada fica na tela, para um redesenho não apagar o que foi digitado.
+    const owner = signer;
+    const showForm = () => {
+      const field = (label, name, el) => {
+        el.value = state.form[name];
+        el.addEventListener('input', () => { state.form[name] = el.value; });
+        return h('label', null, label, el);
+      };
+      const text = (extra = {}) => h('input', { autocapitalize: 'off', ...extra });
+      let confirmedNew = false;
+      const submit = h('button', { class: 'btn primary wide', type: 'submit' }, t('Save profile'));
+      body.replaceChildren(
+        state.previous ? '' : h('p', { class: 'notice' }, t('No profile was found on the relays. That is expected for a new account.')),
+        h('form', { onsubmit: async (e) => {
+          e.preventDefault();
+          submit.disabled = true;
+          try {
+            // Evita apagar uma versão mais nova (ou um perfil que não tinha carregado).
+            const latest = await fetchProfileEvent(owner.pubkey, 5000);
+            if (latest && (!state.previous || latest.created_at > state.previous.created_at)) {
+              state.loaded = false;
+              throw new Error(t('A newer version of your profile was found. Go back and open this screen again.'));
+            }
+            if (!state.previous && !confirmedNew) {
+              confirmedNew = true;
+              submit.textContent = t('Tap again to create the profile');
+              toast(t('If this account already has a profile on other relays, saving will replace it.'));
+              submit.disabled = false;
+              return;
+            }
+            if (signer !== owner) return;
+            const { event, ok } = await publish(buildProfileEvent(state.form, now(), state.previous));
+            state.previous = event;
+            state.form = profileForm(event);
+            profiles.set(owner.pubkey, Promise.resolve(parseProfile(event)));
+            toast(t('Profile saved on {count} relay(s).', { count: ok }));
+            if (view() === state) back();
+          } catch (error) { toast(error.message); submit.disabled = false; }
+        } },
+        field(t('Username'), 'name', text({ maxlength: '100' })),
+        field(t('Display name'), 'display_name', h('input', { maxlength: '100' })),
+        field(t('About'), 'about', h('textarea', { rows: '4' })),
+        field(t('Picture (https link)'), 'picture', text({ type: 'url', placeholder: 'https://…' })),
+        field(t('Banner (https link)'), 'banner', text({ type: 'url', placeholder: 'https://…' })),
+        field(t('Website'), 'website', text({ type: 'url', placeholder: 'https://…' })),
+        field(t('NIP-05 identifier'), 'nip05', text({ placeholder: 'name@domain.com' })),
+        field(t('Lightning address (to receive donations)'), 'lud16', text({ placeholder: 'name@domain.com' })),
+        h('p', { class: 'muted' }, t('Your profile is public and is used by every Nostr app. Fields that Equinox does not show are kept.')),
+        submit));
+    };
+    if (state.loaded) showForm();
+    else {
+      body.replaceChildren(h('p', { class: 'muted' }, t('Loading your profile…')));
+      fetchProfileEvent(owner.pubkey, 6000).then((event) => {
+        Object.assign(state, { loaded: true, previous: event, form: profileForm(event) });
+        showForm();
+      }).catch(() => body.replaceChildren(h('p', { class: 'muted' }, t('Could not load your profile. Check your connection and try again.'))));
+    }
+    return page;
   },
 
   home(state) {
     const selected = state.category || '';
-    const chips = h('div', { class: 'chips' }, [['', 'Tudo'], ...Object.entries(CATEGORIES), ...Object.entries(ARCHIVE_TABS)].map(([key, label]) =>
-      h('button', { class: 'chip', 'aria-pressed': String(selected === key), onclick: () => { state.category = key; render(); } }, label)));
+    const chips = h('div', { class: 'chips' }, [['', 'All'], ...Object.entries(CATEGORIES), ...Object.entries(ARCHIVE_TABS)].map(([key, label]) =>
+      h('button', { class: 'chip', 'aria-pressed': String(selected === key), onclick: () => { state.category = key; render(); } }, t(label))));
     const page = h('div', null, h('header', { class: 'top brand' }, h('img', { src: 'logo.svg', alt: '' }), h('h1', null, 'Equinox'),
-      h('button', { class: 'icon', 'aria-label': 'Atualizar', onclick: () => { startFeed(); toast('Atualizando…'); } }, '↻')), chips);
+      h('button', { class: 'icon', 'aria-label': t('Refresh'), onclick: () => { startFeed(); toast(t('Refreshing…')); } }, '↻')), chips);
     if (settings.language) page.append(h('p', { class: 'muted' }, languageNotice()));
     // Com muitas abas, a barra volta ao começo a cada redesenho: mantém a aba escolhida visível.
     requestAnimationFrame(() => {
@@ -262,10 +381,10 @@ const screens = {
     if (Object.hasOwn(ARCHIVE_TABS, selected)) {
       const classics = selected === 'classicos';
       const shelf = classics ? state.shelf || 'filme' : selected;
-      page.append(h('p', { class: 'muted' }, 'Direto do Internet Archive. Os direitos de cada obra variam: confira a página do item.'));
+      page.append(h('p', { class: 'muted' }, t('Straight from the Internet Archive. Rights vary for each work: check the item page.')));
       if (classics) {
         page.append(h('div', { class: 'chips' }, Object.entries(ARCHIVE_SHELVES).filter(([, s]) => s.classic).map(([key, s]) =>
-          h('button', { class: 'chip', 'aria-pressed': String(shelf === key), onclick: () => { state.shelf = key; render(); } }, s.label))));
+          h('button', { class: 'chip', 'aria-pressed': String(shelf === key), onclick: () => { state.shelf = key; render(); } }, t(s.label)))));
       }
       page.append(cachedShelf(shelf));
       return page;
@@ -275,15 +394,15 @@ const screens = {
     const categorized = groupSeries(items);
     if (!categorized.length) {
       page.append(h('div', { class: 'empty' },
-        h('p', null, loading ? 'Buscando vídeos nos relays…' : 'Ainda não há títulos desta categoria nos seus relays.'),
-        loading ? null : h('button', { class: 'btn primary', onclick: () => { state.category = 'classicos'; render(); } }, 'Ver os Clássicos'),
-        loading ? null : h('button', { class: 'btn ghost', onclick: () => tab('publish') }, 'Publicar o primeiro')));
+        h('p', null, t(loading ? 'Looking for videos on the relays…' : 'There are no titles in this category on your relays yet.')),
+        loading ? null : h('button', { class: 'btn primary', onclick: () => { state.category = 'classicos'; render(); } }, t('See the Classics')),
+        loading ? null : h('button', { class: 'btn ghost', onclick: () => tab('publish') }, t('Publish the first one'))));
     } else {
       const hero = categorized.find((i) => i.image) || categorized[0];
       page.append(h('button', { class: 'hero', onclick: () => go('detail', { item: hero }) },
-        poster(hero), h('span', { class: 'hero-text' }, h('small', null, CATEGORIES[hero.category]), h('strong', null, hero.title))));
+        poster(hero), h('span', { class: 'hero-text' }, h('small', null, t(CATEGORIES[hero.category])), h('strong', null, hero.title))));
       if (selected) page.append(grid(categorized));
-      else page.append(...Object.entries(CATEGORIES).map(([key, label]) => row(label, categorized.filter((i) => i.category === key))).filter(Boolean));
+      else page.append(...Object.entries(CATEGORIES).map(([key, label]) => row(t(label), categorized.filter((i) => i.category === key))).filter(Boolean));
     }
     return page;
   },
@@ -293,20 +412,20 @@ const screens = {
     const refresh = () => {
       const q = (state.query || '').trim();
       const found = q ? groupSeries(visible({ query: q })) : [];
-      results.replaceChildren(!q ? h('p', { class: 'muted' }, 'Busque por título, série ou hashtag.')
-        : found.length ? grid(found) : h('p', { class: 'muted' }, 'Nenhum resultado nos vídeos carregados dos relays.'));
+      results.replaceChildren(!q ? h('p', { class: 'muted' }, t('Search by title, series or hashtag.'))
+        : found.length ? grid(found) : h('p', { class: 'muted' }, t('No results in the videos loaded from the relays.')));
       if (settings.language) results.append(h('p', { class: 'muted' }, languageNotice()));
     };
     state.refresh = refresh;
-    const input = h('input', { type: 'search', placeholder: 'Buscar…', 'aria-label': 'Buscar', value: state.query || '', oninput: (e) => { state.query = e.target.value; archive.replaceChildren(archiveButton); refresh(); } });
+    const input = h('input', { type: 'search', placeholder: t('Search…'), 'aria-label': t('Search'), value: state.query || '', oninput: (e) => { state.query = e.target.value; archive.replaceChildren(archiveButton); refresh(); } });
     const archive = h('div');
     const archiveButton = h('button', { class: 'btn ghost wide', onclick: () => {
-      if (!input.value.trim()) { toast('Digite o que procurar.'); return; }
-      archive.replaceChildren(...Object.entries(ARCHIVE_SHELVES).flatMap(([key, s]) => [h('h2', null, `Internet Archive: ${s.label}`), archiveShelf(key, input.value)]));
-    } }, 'Buscar também no Internet Archive');
+      if (!input.value.trim()) { toast(t('Type what to search for.')); return; }
+      archive.replaceChildren(...Object.entries(ARCHIVE_SHELVES).flatMap(([key, s]) => [h('h2', null, `Internet Archive: ${t(s.label)}`), archiveShelf(key, input.value)]));
+    } }, t('Also search the Internet Archive'));
     archive.append(archiveButton);
     refresh();
-    return h('div', null, h('header', { class: 'top' }, h('h1', null, 'Buscar')), input, results, archive);
+    return h('div', null, h('header', { class: 'top' }, h('h1', null, t('Search'))), input, results, archive);
   },
 
   detail(state) {
@@ -327,52 +446,58 @@ const screens = {
       inList = !inList;
       if (inList) list.unshift({ key: savedKey, item: { ...active, episodes: null } });
       save('mylist', list);
-      listButton.textContent = inList ? '★ Na minha lista' : '☆ Minha lista';
-    } }, inList ? '★ Na minha lista' : '☆ Minha lista');
+      listButton.textContent = t(inList ? '★ In my list' : '☆ My list');
+    } }, t(inList ? '★ In my list' : '☆ My list'));
 
     const author = h('p', { class: 'muted' });
+    const support = h('div');
     if (active.pubkey) {
-      author.textContent = 'Publicado por …';
-      profileName(active.pubkey).then((name) => { author.textContent = `Publicado por ${name}`; });
-    } else author.textContent = 'Fonte: Internet Archive';
+      author.textContent = t('Published by {name}', { name: '…' });
+      getProfile(active.pubkey).then((profile) => {
+        author.textContent = t('Published by {name}', { name: displayName(profile, active.pubkey) });
+        const target = lightningTarget(profile);
+        support.replaceChildren(target ? donation(target, t('Donate bitcoin to the publisher'))
+          : h('p', { class: 'muted' }, t('No Lightning address was found in the publisher’s profile, so bitcoin donations are unavailable.')));
+      });
+    } else author.textContent = t('Source: Internet Archive');
 
     const actions = [listButton];
     if (active.event && active.address) {
       actions.push(
-        h('button', { class: 'btn ghost', onclick: () => copy(naddrFor(active, relayHints(active)), 'naddr copiado.') }, 'Copiar naddr'),
-        h('button', { class: 'btn ghost', onclick: () => copy(shareLink(naddrFor(active, relayHints(active))), 'Link copiado.') }, 'Copiar link'));
+        h('button', { class: 'btn ghost', onclick: () => copy(naddrFor(active, relayHints(active)), t('naddr copied.')) }, t('Copy naddr')),
+        h('button', { class: 'btn ghost', onclick: () => copy(shareLink(naddrFor(active, relayHints(active))), t('Link copied.')) }, t('Copy link')));
     }
     if (active.pubkey && signer?.pubkey === active.pubkey) {
       if (isEditable(active)) {
-        actions.push(h('button', { class: 'btn ghost', onclick: () => go('publish', { editing: active.event }) }, 'Editar'));
+        actions.push(h('button', { class: 'btn ghost', onclick: () => go('publish', { editing: active.event }) }, t('Edit')));
       }
       actions.push(h('button', { class: 'btn ghost', onclick: async (e) => {
         const button = e.currentTarget;
-        if (button.dataset.armed !== '1') { button.dataset.armed = '1'; button.textContent = 'Toque de novo para excluir'; return; }
+        if (button.dataset.armed !== '1') { button.dataset.armed = '1'; button.textContent = t('Tap again to delete'); return; }
         const tags = [['e', active.id], ['k', String(active.kind)]];
         if (active.address) tags.push(['a', active.address]);
         try {
           const { event } = await publish({ kind: 5, created_at: now(), tags, content: '' });
           catalog.addEvent(event);
-          toast('Pedido de exclusão enviado. Nem todo relay é obrigado a apagar.');
+          toast(t('Deletion request sent. Not every relay is required to delete.'));
           back();
         } catch (error) { toast(error.message); }
-      } }, 'Excluir publicação'));
+      } }, t('Delete post')));
     } else if (active.pubkey) {
       actions.push(h('button', { class: 'btn ghost', onclick: () => {
         settings.muted.add(active.pubkey);
         save('muted', [...settings.muted]);
-        toast('Autor silenciado neste aparelho.');
+        toast(t('Author muted on this device.'));
         back();
-      } }, 'Silenciar autor'));
+      } }, t('Mute author')));
       if (signer) {
-        const reason = h('select', { 'aria-label': 'Motivo da denúncia' }, [['', 'Denunciar…'], ['illegal', 'Conteúdo ilegal'], ['nudity', 'Nudez sem aviso'], ['spam', 'Spam'], ['malware', 'Link malicioso'], ['other', 'Outro motivo']]
-          .map(([value, label]) => h('option', { value }, label)));
+        const reason = h('select', { 'aria-label': t('Report reason') }, [['', 'Report…'], ['illegal', 'Illegal content'], ['nudity', 'Nudity without warning'], ['spam', 'Spam'], ['malware', 'Malicious link'], ['other', 'Other reason']]
+          .map(([value, label]) => h('option', { value }, t(label))));
         reason.addEventListener('change', async () => {
           if (!reason.value) return;
           try {
             await publish({ kind: 1984, created_at: now(), tags: [['e', active.id, reason.value], ['p', active.pubkey]], content: '' });
-            toast('Denúncia enviada.');
+            toast(t('Report sent.'));
           } catch (error) { toast(error.message); }
           reason.value = '';
         });
@@ -382,20 +507,21 @@ const screens = {
 
     return h('div', null, header(item.series || item.title), player.element,
       h('h2', { class: 'title' }, active.title), author,
-      active.language ? h('p', { class: 'muted' }, `Idioma: ${languageText(active)}`) : null,
+      active.language ? h('p', { class: 'muted' }, t('Language: {language}', { language: languageText(active) })) : null,
       h('div', { class: 'actions' }, actions),
+      support,
       active.summary || active.free ? h('div', { class: 'description' },
         active.free ? freeSeal() : null,
         active.summary ? h('p', { class: 'summary' }, active.summary) : null) : null,
-      episodes.length > 1 ? h('section', null, h('h2', null, 'Episódios'), episodes.map((ep) => h('button', {
+      episodes.length > 1 ? h('section', null, h('h2', null, t('Episodes')), episodes.map((ep) => h('button', {
         class: 'file', 'aria-pressed': String(ep.id === active.id), onclick: () => { state.active = ep; render(); window.scrollTo(0, 0); },
       }, `T${ep.season ?? 1}${ep.episode === null ? '' : ` E${ep.episode}`} · ${ep.title}`))) : null);
   },
 
   publish(state) {
     if (!signer) {
-      return h('div', { class: 'empty' }, h('h1', null, 'Publicar'), h('p', null, 'Entre com Amber ou nsec para publicar.'),
-        h('button', { class: 'btn primary', onclick: logout }, 'Fazer login'));
+      return h('div', { class: 'empty' }, h('h1', null, t('Publish')), h('p', null, t('Sign in with Amber or nsec to publish.')),
+        h('button', { class: 'btn primary', onclick: logout }, t('Sign in')));
     }
     const editing = state.editing || null;
     const form = (state.form ||= editing ? formFromEvent(editing) : { category: 'filme', language: '' });
@@ -405,7 +531,7 @@ const screens = {
       return h('label', null, label, el);
     };
     const detected = h('ul', { class: 'detected' });
-    const links = field('Links do vídeo (um por linha; o primeiro é o preferido)', 'links', h('textarea', { rows: '3', placeholder: 'https://…' }));
+    const links = field(t('Video links (one per line; the first is preferred)'), 'links', h('textarea', { rows: '3', placeholder: 'https://…' }));
     const linkInput = links.querySelector('textarea');
     // Na edição, links que já estavam no evento continuam válidos mesmo sem extensão.
     const knownSources = editing ? parseVideoEvent(editing).sources : [];
@@ -413,35 +539,35 @@ const screens = {
       const lines = (form.links || '').split(/\s+/).filter(Boolean);
       detected.replaceChildren(...lines.map((link, index) => {
         const source = knownSources.find((s) => s.url === link) || parseSource(link);
-        const name = source ? SOURCE_LABELS[source.type] : 'Link não aceito';
+        const name = source ? SOURCE_LABELS[source.type] : t('Unsupported link');
         return h('li', { class: source ? 'ok' : 'bad' },
-          h('span', null, `${source ? '✓' : '✗'} ${index + 1}. ${name}${source && index === 0 ? ' (preferido)' : ''}`),
-          source && index > 0 ? h('button', { type: 'button', class: 'chip', 'aria-label': `Tornar o link ${index + 1} preferido`, onclick: () => {
+          h('span', null, `${source ? '✓' : '✗'} ${index + 1}. ${name}${source && index === 0 ? ` (${t('preferred')})` : ''}`),
+          source && index > 0 ? h('button', { type: 'button', class: 'chip', 'aria-label': t('Make link {number} preferred', { number: index + 1 }), onclick: () => {
             form.links = [link, ...lines.filter((_, n) => n !== index)].join('\n');
             linkInput.value = form.links;
             preview();
-          } }, 'Tornar preferido') : null);
+          } }, t('Make preferred')) : null);
       }));
     };
     links.addEventListener('input', preview);
-    const originField = field('Link da fonte original (opcional)', 'originUrl', h('input', { type: 'url', placeholder: 'https://…' }));
-    const languageNameField = field('Qual idioma? (opcional)', 'languageName', h('input', { maxlength: '60' }));
-    const language = field('Idioma', 'language', h('select', { 'aria-label': 'Idioma' }, h('option', { value: '' }, 'Não informado'),
-      Object.entries(LANGUAGES).map(([value, label]) => h('option', { value }, label))));
+    const originField = field(t('Original source link (optional)'), 'originUrl', h('input', { type: 'url', placeholder: 'https://…' }));
+    const languageNameField = field(t('Which language? (optional)'), 'languageName', h('input', { maxlength: '60' }));
+    const language = field(t('Language'), 'language', h('select', { 'aria-label': t('Language') }, h('option', { value: '' }, t('Not specified')),
+      Object.entries(LANGUAGES).map(([value, label]) => h('option', { value }, t(label)))));
     language.addEventListener('input', () => { languageNameField.hidden = form.language !== 'other'; });
     languageNameField.hidden = form.language !== 'other';
     const episodeBox = h('div', null,
-      field('Nome da série (repita igual em todos os episódios)', 'series', h('input', {})),
-      h('div', { class: 'pair' }, field('Temporada', 'season', h('input', { inputmode: 'numeric' })), field('Episódio', 'episode', h('input', { inputmode: 'numeric' }))));
-    const category = field('Categoria', 'category', h('select', {}, Object.entries(CATEGORIES).map(([k, v]) => h('option', { value: k }, v === 'Anime' ? v : v.replace(/s$/, '')))));
+      field(t('Series name (use the same on every episode)'), 'series', h('input', {})),
+      h('div', { class: 'pair' }, field(t('Season'), 'season', h('input', { inputmode: 'numeric' })), field(t('Episode'), 'episode', h('input', { inputmode: 'numeric' }))));
+    const category = field(t('Category'), 'category', h('select', {}, Object.entries(CATEGORY_SINGULAR).map(([k, v]) => h('option', { value: k }, t(v)))));
     category.addEventListener('input', () => { episodeBox.hidden = form.category === 'filme'; });
     episodeBox.hidden = form.category === 'filme';
     const nsfw = h('input', { type: 'checkbox', checked: Boolean(form.nsfw), onchange: (e) => { form.nsfw = e.target.checked; } });
     const free = h('input', { type: 'checkbox', checked: Boolean(form.free), onchange: (e) => { form.free = e.target.checked; } });
-    const submit = h('button', { class: 'btn primary wide', type: 'submit' }, editing ? 'Salvar alterações' : 'Publicar');
+    const submit = h('button', { class: 'btn primary wide', type: 'submit' }, t(editing ? 'Save changes' : 'Publish'));
     preview();
-    return h('div', null, editing ? header('Editar publicação') : h('header', { class: 'top' }, h('h1', null, 'Publicar')),
-      h('p', { class: 'muted' }, 'Aceita YouTube, Odysee, Internet Archive, pomf e arquivos de vídeo https de servidores de mídia do Nostr. O Equinox publica o link, não envia o arquivo.'),
+    return h('div', null, editing ? header(t('Edit post')) : h('header', { class: 'top' }, h('h1', null, t('Publish'))),
+      h('p', { class: 'muted' }, t('Accepts YouTube, Odysee, Internet Archive, pomf and https video files from Nostr media servers. Equinox publishes the link; it does not upload the file.')),
       h('form', { onsubmit: async (e) => {
         e.preventDefault();
         submit.disabled = true;
@@ -451,7 +577,7 @@ const screens = {
           catalog.addEvent(event);
           const saved = parseVideoEvent(event);
           if (editing) updateSavedEntry(saved);
-          toast(`${editing ? 'Alterações salvas' : 'Publicado'} em ${ok} relay${ok > 1 ? 's' : ''}.`);
+          toast(t(editing ? 'Changes saved on {count} relay(s).' : 'Published on {count} relay(s).', { count: ok }));
           state.form = null;
           // Se a pessoa saiu da tela enquanto o signer respondia, não a puxa de volta.
           if (view() !== state) return;
@@ -459,34 +585,43 @@ const screens = {
           go('detail', { item: saved, active: saved });
         } catch (error) { toast(error.message); submit.disabled = false; }
       } },
-      field('Título', 'title', h('input', { maxlength: '200' })), category, episodeBox, language, languageNameField, links, detected, originField,
-      field('Capa (link https, opcional)', 'image', h('input', { type: 'url' })),
-      field('Sinopse', 'summary', h('textarea', { rows: '4' })),
-      field('Hashtags', 'hashtags', h('input', { placeholder: 'acao ficcao' })),
-      h('label', { class: 'check' }, nsfw, 'Conteúdo adulto ou sensível'),
-      h('label', { class: 'check' }, free, FREE_LABEL),
+      field(t('Title'), 'title', h('input', { maxlength: '200' })), category, episodeBox, language, languageNameField, links, detected, originField,
+      field(t('Cover (https link, optional)'), 'image', h('input', { type: 'url' })),
+      field(t('Synopsis'), 'summary', h('textarea', { rows: '4' })),
+      field('Hashtags', 'hashtags', h('input', { placeholder: t('action scifi') })),
+      h('label', { class: 'check' }, nsfw, t('Adult or sensitive content')),
+      h('label', { class: 'check' }, free, freeLabel()),
       submit));
   },
 
   mylist() {
     const entries = load('mylist', []);
     const sync = signer ? h('div', { class: 'actions' },
-      h('button', { class: 'btn ghost', onclick: backupList }, 'Salvar no Nostr'),
-      h('button', { class: 'btn ghost', onclick: restoreList }, 'Restaurar do Nostr')) : null;
-    return h('div', null, h('header', { class: 'top' }, h('h1', null, 'Minha lista')),
-      entries.length ? grid(entries.map((e) => e.item)) : h('p', { class: 'muted' }, 'Toque em “☆ Minha lista” num título para guardá-lo aqui.'),
-      sync, signer ? h('p', { class: 'muted' }, 'A cópia no Nostr é pública: qualquer pessoa pode ver o que você salvou.') : null);
+      h('button', { class: 'btn ghost', onclick: backupList }, t('Save to Nostr')),
+      h('button', { class: 'btn ghost', onclick: restoreList }, t('Restore from Nostr'))) : null;
+    return h('div', null, h('header', { class: 'top' }, h('h1', null, t('My list'))),
+      entries.length ? grid(entries.map((e) => e.item)) : h('p', { class: 'muted' }, t('Tap “☆ My list” on a title to keep it here.')),
+      sync, signer ? h('p', { class: 'muted' }, t('The copy on Nostr is public: anyone can see what you saved.')) : null);
   },
 
   settings() {
     const toggle = (key, label) => h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: settings[key], onchange: (e) => { settings[key] = e.target.checked; save(key, settings[key]); } }), label);
     const languageSelect = () => {
-      const select = h('select', { 'aria-label': 'Idioma do conteúdo', onchange: () => { settings.language = select.value; save('contentLanguage', select.value); } },
-        h('option', { value: '' }, 'Geral'), Object.entries(FILTER_LANGUAGES).map(([value, label]) => h('option', { value }, label)));
+      const select = h('select', { 'aria-label': t('Content language'), onchange: () => { settings.language = select.value; save('contentLanguage', select.value); } },
+        h('option', { value: '' }, t('All languages')), Object.entries(FILTER_LANGUAGES).map(([value, label]) => h('option', { value }, t(label))));
       select.value = settings.language;
-      return h('label', null, 'Idioma do conteúdo', select);
+      return h('label', null, t('Content language'), select);
     };
-    const input = h('input', { placeholder: 'wss://relay.exemplo.com', 'aria-label': 'Novo relay', autocapitalize: 'off' });
+    const uiLanguageSelect = () => {
+      const select = h('select', { 'aria-label': t('App language'), onchange: () => {
+        applyUiLanguage(select.value);
+        save('uiLanguage', uiLanguage());
+        render();
+      } }, Object.entries(UI_LANGUAGES).map(([value, label]) => h('option', { value }, label)));
+      select.value = uiLanguage();
+      return h('label', null, t('App language'), select);
+    };
+    const input = h('input', { placeholder: 'wss://relay.example.com', 'aria-label': t('New relay'), autocapitalize: 'off' });
     const setRelays = (relays) => {
       pool.close(settings.relays);
       settings.relays = relays;
@@ -495,32 +630,38 @@ const screens = {
       startFeed();
       render();
     };
-    return h('div', null, h('header', { class: 'top' }, h('h1', null, 'Ajustes')),
-      h('h2', null, 'Conta'),
+    return h('div', null, h('header', { class: 'top' }, h('h1', null, t('Settings'))),
+      h('h2', null, t('Account')),
       signer ? h('p', { class: 'key' }, nip19.npubEncode(signer.pubkey)) : null,
-      h('p', { class: 'muted' }, signer ? `Login: ${signer.method === 'amber' ? 'Amber (NIP-55)' : 'nsec'}` : 'Navegando sem login.'),
-      h('button', { class: 'btn', onclick: logout }, signer ? 'Sair e apagar o login deste aparelho' : 'Fazer login'),
-      h('h2', null, 'Conteúdo'),
+      h('p', { class: 'muted' }, signer ? t('Signed in with: {method}', { method: signer.method === 'amber' ? 'Amber (NIP-55)' : 'nsec' }) : t('Browsing without signing in.')),
+      h('div', { class: 'actions' },
+        signer ? h('button', { class: 'btn', onclick: () => go('profile') }, t('Edit account details')) : null,
+        h('button', { class: 'btn ghost', onclick: logout }, t(signer ? 'Sign out and erase the login from this device' : 'Sign in'))),
+      h('h2', null, t('Content')),
+      uiLanguageSelect(),
       languageSelect(),
-      h('p', { class: 'muted' }, '“Geral” mostra tudo. Ao escolher um idioma, aparecem os títulos marcados nesse idioma ou como Universal e os que o citam no texto. Os demais ficam ocultos, menos na Minha lista.'),
-      toggle('showNsfw', 'Mostrar conteúdo marcado como adulto (18+)'),
-      settings.muted.size ? h('button', { class: 'btn ghost', onclick: () => { settings.muted.clear(); save('muted', []); render(); } }, `Reativar ${settings.muted.size} autor(es) silenciado(s)`) : null,
+      h('p', { class: 'muted' }, t('“All languages” shows everything. With a language selected, you see titles marked with it or as Universal, and titles that mention it in their text. The others are hidden, except in My list.')),
+      toggle('showNsfw', t('Show content marked as adult (18+)')),
+      settings.muted.size ? h('button', { class: 'btn ghost', onclick: () => { settings.muted.clear(); save('muted', []); render(); } }, t('Unmute {count} author(s)', { count: settings.muted.size })) : null,
       h('h2', null, 'Relays'),
-      h('p', { class: 'muted' }, `Além destes, a leitura usa os relays do Stremstr (${STREMSTR_RELAYS.join(', ')}) e de busca (${SEARCH_RELAYS.join(', ')}).`),
+      h('p', { class: 'muted' }, t('Besides these, reading uses the Stremstr relays ({stremstr}) and search relays ({search}).', { stremstr: STREMSTR_RELAYS.join(', '), search: SEARCH_RELAYS.join(', ') })),
       h('ul', { class: 'relays' }, settings.relays.map((url) => h('li', null, h('span', null, url),
-        h('button', { class: 'icon', 'aria-label': `Remover ${url}`, onclick: () => {
-          if (settings.relays.length < 2) { toast('Mantenha pelo menos um relay.'); return; }
+        h('button', { class: 'icon', 'aria-label': t('Remove {url}', { url }), onclick: () => {
+          if (settings.relays.length < 2) { toast(t('Keep at least one relay.')); return; }
           setRelays(settings.relays.filter((r) => r !== url));
         } }, '×')))),
       h('form', { class: 'pair', onsubmit: (e) => {
         e.preventDefault();
         const url = normalizeRelay(input.value);
-        if (!url) { toast('Use um endereço wss:// válido.'); return; }
+        if (!url) { toast(t('Use a valid wss:// address.')); return; }
         if (!settings.relays.includes(url)) setRelays([...settings.relays, url]);
-      } }, input, h('button', { class: 'btn', type: 'submit' }, 'Adicionar')),
-      h('button', { class: 'btn ghost', onclick: () => setRelays([...DEFAULT_RELAYS]) }, 'Restaurar relays padrão'),
-      h('h2', null, 'Sobre'),
-      h('p', { class: 'muted' }, `Equinox ${__APP_VERSION__}, software livre sob GPL-3.0-or-later. O app não hospeda vídeos nem tem servidor próprio: o conteúdo vem dos relays e das fontes que você acessa.`));
+      } }, input, h('button', { class: 'btn', type: 'submit' }, t('Add'))),
+      h('button', { class: 'btn ghost', onclick: () => setRelays([...DEFAULT_RELAYS]) }, t('Restore default relays')),
+      h('h2', null, t('About')),
+      h('p', { class: 'muted' }, t('Equinox {version}, free software under GPL-3.0-or-later. The app does not host videos and has no server of its own: content comes from the relays and sources you access.', { version: __APP_VERSION__ })),
+      donation(EQUINOX_DONATION, t('Donate to Equinox')),
+      h('button', { class: 'btn ghost wide repo', onclick: () => bridge.openExternal(REPO_URL) }, t('Source code on GitHub')),
+      h('p', { class: 'muted repo-url' }, REPO_URL));
   },
 };
 
@@ -535,7 +676,7 @@ async function assertLatest(previous) {
   found.forEach((ev) => catalog.addEvent(ev));
   const current = catalog.get(`${previous.kind}:${previous.pubkey}:${d}`);
   if (current && current.createdAt > previous.created_at) {
-    throw new Error('Há uma versão mais nova desta publicação. Volte, abra-a de novo e edite.');
+    throw new Error(t('There is a newer version of this post. Go back, open it again and edit.'));
   }
 }
 
@@ -548,8 +689,8 @@ const LIST_ID = 'equinox-lista';
 
 async function backupList() {
   const entries = load('mylist', []);
-  if (!entries.length) { toast('A lista está vazia. Nada foi enviado.'); return; }
-  const tags = [['d', LIST_ID], ['title', 'Minha lista no Equinox']];
+  if (!entries.length) { toast(t('The list is empty. Nothing was sent.')); return; }
+  const tags = [['d', LIST_ID], ['title', t('My Equinox list')]];
   for (const { item } of entries) {
     if (item.address) tags.push(['a', item.address]);
     else if (item.pubkey) tags.push(['e', item.id]);
@@ -557,15 +698,15 @@ async function backupList() {
   }
   try {
     await publish({ kind: 30003, created_at: now(), tags, content: '' });
-    toast('Lista salva no Nostr.');
+    toast(t('List saved to Nostr.'));
   } catch (error) { toast(error.message); }
 }
 
 async function restoreList() {
-  toast('Procurando sua lista…');
+  toast(t('Looking for your list…'));
   const lists = await pool.querySync(settings.relays, { kinds: [30003], authors: [signer.pubkey], '#d': [LIST_ID] }, { maxWait: 6000 });
   const latest = lists.sort((a, b) => b.created_at - a.created_at)[0];
-  if (!latest) { toast('Nenhuma lista encontrada.'); return; }
+  if (!latest) { toast(t('No list found.')); return; }
   const found = [];
   for (const [type, value] of latest.tags) {
     let filter = null;
@@ -589,8 +730,28 @@ async function restoreList() {
   }
   const merged = new Map([...load('mylist', []), ...found].map((e) => [e.key, e]));
   save('mylist', [...merged.values()]);
-  toast(`${found.length} título(s) restaurado(s).`);
+  toast(t('{count} title(s) restored.', { count: found.length }));
   if (view().name === 'mylist') render();
+}
+
+async function loginWithAmber(button, isNewAccount = false) {
+  if (!bridge.signerAvailable()) {
+    toast(t(bridge.isAndroid ? 'No NIP-55 signer found. Install Amber.' : 'Amber only works in the Android app.'));
+    return;
+  }
+  button.disabled = true;
+  try {
+    const response = await bridge.getPublicKey();
+    const next = new AmberSigner(bridge, normalizePubkey(response.result), response.package);
+    bridge.saveSession({ method: 'amber', pubkey: next.pubkey, packageName: next.packageName });
+    enter(next);
+    // Conta nova ainda sem perfil: leva direto para preenchê-lo.
+    if (isNewAccount) {
+      const home = view();
+      const existing = await fetchProfileEvent(next.pubkey, 4000);
+      if (!existing && signer === next && view() === home) go('profile');
+    }
+  } catch (error) { toast(error.message); } finally { button.disabled = false; }
 }
 
 function enter(next) {
@@ -616,7 +777,7 @@ function boot() {
     if (session?.method === 'amber') { enter(new AmberSigner(bridge, session.pubkey, session.packageName)); return; }
   } catch {
     bridge.clearSession();
-    toast('Não consegui recuperar o login. Entre novamente.');
+    toast(t('Could not restore your login. Sign in again.'));
   }
   render();
 }

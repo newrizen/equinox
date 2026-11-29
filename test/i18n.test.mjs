@@ -1,0 +1,43 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync, readdirSync } from 'node:fs';
+import { PT } from '../src/core/i18n-pt.js';
+import { t, setUiLanguage, uiLanguage } from '../src/core/i18n.js';
+import { CATEGORIES, CATEGORY_SINGULAR } from '../src/core/video-event.js';
+import { LANGUAGES } from '../src/core/languages.js';
+import { ARCHIVE_SHELVES } from '../src/core/archive-search.js';
+
+const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
+const files = ['src/ui', 'src/core'].flatMap((dir) => readdirSync(new URL(`../${dir}`, import.meta.url))
+  .filter((f) => f.endsWith('.js') && f !== 'i18n-pt.js').map((f) => `${dir}/${f}`));
+const code = files.map(read).join('\n');
+
+function usedKeys() {
+  const keys = new Set();
+  // Literais passados direto a t(), inclusive os dois ramos de um ternário.
+  for (const [, key] of code.matchAll(/\bt\(\s*'((?:[^'\\]|\\.)+)'/g)) keys.add(key);
+  for (const [, a, b] of code.matchAll(/\bt\([^()'?]+\?\s*'([^']+)'\s*:\s*'([^']+)'/g)) { keys.add(a); keys.add(b); }
+  for (const [, key] of read('android/java/io/github/equinoxnostr/NativeBridge.java').matchAll(/fail\(id, "([^"]+)"\)/g)) keys.add(key);
+  const constants = [CATEGORIES, CATEGORY_SINGULAR, LANGUAGES].flatMap(Object.values);
+  return [...keys, ...constants, ...Object.values(ARCHIVE_SHELVES).map((s) => s.label)];
+}
+
+test('i18n: todo texto usado tem tradução para o português', () => {
+  const keys = usedKeys();
+  assert.ok(keys.length > 150, `poucas chaves encontradas: ${keys.length}`);
+  assert.deepEqual([...new Set(keys.filter((k) => !Object.hasOwn(PT, k)))], []);
+});
+
+test('i18n: as traduções mantêm os mesmos marcadores', () => {
+  const marks = (s) => (s.match(/\{\w+\}/g) || []).sort().join();
+  for (const [en, pt] of Object.entries(PT)) assert.equal(marks(pt), marks(en), en);
+});
+
+test('i18n: inglês é o padrão, português é opcional e idioma desconhecido volta ao inglês', () => {
+  assert.equal(uiLanguage(), 'en');
+  assert.equal(t('Settings'), 'Settings');
+  setUiLanguage('pt');
+  assert.equal(t('Settings'), 'Ajustes');
+  assert.equal(t('Published by {name}', { name: '$& {x}' }), 'Publicado por $& {x}');
+  assert.equal(setUiLanguage('xx'), 'en');
+});

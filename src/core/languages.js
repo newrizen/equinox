@@ -1,19 +1,21 @@
 // Idioma do conteúdo, gravado como rótulo NIP-32. Ver docs/PROTOCOL.md.
+import { t } from './i18n.js';
+
 export const LANGUAGES = {
   universal: 'Universal',
-  pt: 'Português',
-  en: 'Inglês',
-  es: 'Espanhol',
-  fr: 'Francês',
-  de: 'Alemão',
-  it: 'Italiano',
-  ja: 'Japonês',
-  ko: 'Coreano',
-  zh: 'Chinês',
-  ru: 'Russo',
-  ar: 'Árabe',
+  pt: 'Portuguese',
+  en: 'English',
+  es: 'Spanish',
+  fr: 'French',
+  de: 'German',
+  it: 'Italian',
+  ja: 'Japanese',
+  ko: 'Korean',
+  zh: 'Chinese',
+  ru: 'Russian',
+  ar: 'Arabic',
   hi: 'Hindi',
-  other: 'Outro',
+  other: 'Other',
 };
 
 const ISO = 'ISO-639-1';
@@ -41,5 +43,5 @@ export function readLanguage(tags) {
 
 export function languageText(item) {
   if (!item.language) return '';
-  return item.language === 'other' && item.languageName ? item.languageName : LANGUAGES[item.language];
+  return item.language === 'other' && item.languageName ? item.languageName : t(LANGUAGES[item.language]);
 }

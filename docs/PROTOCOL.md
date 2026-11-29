@@ -69,6 +69,12 @@ Para português, os termos são `portugues`, `português`, `pt` e `br`, sempre c
 
 No Internet Archive, a consulta usa o campo `language` (incluindo `zxx`, sem conteúdo linguístico, tratado como Universal) e os termos no título e no assunto. "Minha lista" não é filtrada.
 
+## Perfil e doações
+
+O perfil é o evento kind 0 (NIP-01 e NIP-24). Ao editar, o Equinox parte da versão mais nova encontrada, altera só os campos que a pessoa mudou e mantém os demais campos e as tags. Antes de salvar, busca de novo; se não achar perfil algum, pede uma segunda confirmação.
+
+A doação usa o `lud16` (ou `lud06`) do perfil, validado e entregue à carteira instalada como `lightning:<endereço>`. O Equinox não gera fatura, não envia zap (NIP-57) e não acompanha o pagamento.
+
 ## Link da fonte original
 
 Usa a tag `origin` do NIP-71, `["origin", "<plataforma>", "<id>", "<url>"]`. Ela só define o botão "Abrir na fonte original" e não entra na lista de reprodução.

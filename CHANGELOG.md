@@ -1,5 +1,14 @@
 # Mudanças
 
+## 1.4.0
+
+- Interface em inglês, agora o idioma principal, com opção de português em Ajustes.
+- Passo a passo para criar conta com o Amber.
+- Edição dos dados da conta (perfil kind 0).
+- Doação em bitcoin a quem publicou e ao Equinox.
+- Link do repositório no fim dos Ajustes.
+- A fonte "Mídia Nostr" passa a se chamar "Nostr".
+
 ## 1.3.0
 
 - Filtro "Idioma do conteúdo" em Ajustes, aplicado ao Nostr, à busca e ao Internet Archive.

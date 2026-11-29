@@ -62,7 +62,7 @@ def route(r):
         return r.fulfill(body="<body style='background:#222;color:#999;font:14px sans-serif;text-align:center;padding-top:80px'>player externo (simulado)", content_type="text/html")
     return r.abort()
 
-def start(browser, init=None):
+def start(browser, init=None, ui="pt"):
     context = browser.new_context(viewport={"width": 390, "height": 844}, device_scale_factor=2, is_mobile=True, has_touch=True)
     context.grant_permissions(["clipboard-read", "clipboard-write"], origin=ORIGIN)
     context.route("**/*", route)
@@ -71,6 +71,9 @@ def start(browser, init=None):
     page.on("pageerror", lambda e: errors.append(str(e)))
     page.on("console", lambda m: m.type == "error" and "Content Security Policy" in m.text and errors.append(m.text))
     if init: init(page)
+    # ui=None testa o padrão do app (inglês); "pt" simula quem já escolheu português.
+    if ui: page.add_init_script("""try { if (localStorage.getItem('equinox:uiLanguage') === null)
+        localStorage.setItem('equinox:uiLanguage', '"%s"'); } catch {}""" % ui)
     page.goto(f"{ORIGIN}/index.html")
     return context, page
 
@@ -107,6 +110,18 @@ with sync_playwright() as p:
     ok("YouTube, Odysee, troca de episódio e iframe em sandbox")
     page.evaluate("window.__equinoxBack()")
     expect(page.locator(".card", has_text="Série Teste")).to_be_visible(); ok("botão voltar")
+
+    card(page, "Espelho Nostr")
+    expect(page.get_by_text("Publicado por Autor Teste")).to_be_visible()
+    donate = page.get_by_role("button", name="Doar bitcoin para quem publicou")
+    expect(page.get_by_text("autor@carteira.example")).to_be_hidden()
+    donate.click(); expect(page.get_by_text("autor@carteira.example")).to_be_visible()
+    page.screenshot(path=SHOTS / "12-doar-autor.png", full_page=True)
+    page.get_by_role("button", name="Copiar endereço").click()
+    expect(page.locator("#toast")).to_have_text("Endereço copiado.")
+    assert page.evaluate("navigator.clipboard.readText()") == "autor@carteira.example"
+    page.evaluate("window.__equinoxBack()")
+    ok("doação ao autor com o endereço do perfil")
 
     card(page, "Anime Direto"); playing(page)
     page.screenshot(path=SHOTS / "3-player.png")
@@ -174,7 +189,7 @@ with sync_playwright() as p:
     page.get_by_label("Links do vídeo").fill("https://example.com/pagina")
     expect(page.locator(".detected .bad")).to_have_count(1)
     page.get_by_label("Links do vídeo").fill("https://video.nostr.build/curta.webm")
-    expect(page.locator(".detected .ok")).to_contain_text("Mídia Nostr")
+    expect(page.locator(".detected .ok")).to_have_text("✓ 1. Nostr (preferido)")
     expect(page.get_by_label("Conteúdo autoral")).not_to_be_checked()
     page.get_by_label("Conteúdo autoral").check()
     page.get_by_label("Sinopse").fill("Um curta de teste.")
@@ -218,7 +233,7 @@ with sync_playwright() as p:
     d = lambda ev: [t[1] for t in ev["tags"] if t[0] == "d"]
     assert d(edited) == d(first_event) and edited["created_at"] > first_event["created_at"] and node("verify", json.dumps(edited))
     chips = page.locator(".player .chips button")
-    expect(chips).to_have_text(["pomf", "Mídia Nostr", "YouTube"])
+    expect(chips).to_have_text(["pomf", "Nostr", "YouTube"])
     playing(page); assert "pomf2.lain.la" in page.locator("video").get_attribute("src")
     chips.nth(2).click(); expect(page.locator("iframe")).to_have_count(1)
     chips.nth(1).click(); playing(page); assert "nostr.build" in page.locator("video").get_attribute("src")
@@ -241,6 +256,30 @@ with sync_playwright() as p:
     assert published[-1]["kind"] == 5; ok("exclusão NIP-09")
 
     nav(page, "Ajustes"); page.screenshot(path=SHOTS / "5-ajustes.png")
+    page.get_by_role("button", name="Editar dados da conta").click()
+    expect(page.get_by_text("Nenhum perfil foi encontrado")).to_be_visible()
+    page.get_by_label("Nome de exibição").fill("Pessoa Teste")
+    page.get_by_label("Endereço Lightning").fill("sem-arroba")
+    before = len(published)
+    page.get_by_role("button", name="Salvar perfil").click()
+    page.get_by_role("button", name="Toque de novo para criar o perfil").click()
+    expect(page.locator("#toast")).to_contain_text("Endereço Lightning inválido"); assert len(published) == before
+    page.get_by_label("Endereço Lightning").fill("pessoa@carteira.example")
+    page.screenshot(path=SHOTS / "13-perfil.png", full_page=True)
+    page.locator("form [type=submit]").click()
+    expect(page.locator("#toast")).to_contain_text("Perfil salvo")
+    profile = published[-1]
+    assert profile["kind"] == 0 and node("verify", json.dumps(profile))
+    assert json.loads(profile["content"]) == {"display_name": "Pessoa Teste", "lud16": "pessoa@carteira.example"}
+    page.get_by_role("button", name="Editar dados da conta").click()
+    expect(page.get_by_label("Nome de exibição")).to_have_value("Pessoa Teste")
+    expect(page.get_by_text("Nenhum perfil foi encontrado")).to_have_count(0)
+    page.get_by_label("Sobre").fill("Bio de teste.")
+    page.get_by_role("button", name="Salvar perfil").click()
+    expect(page.locator("#toast")).to_contain_text("Perfil salvo")
+    assert json.loads(published[-1]["content"])["about"] == "Bio de teste." and published[-1]["created_at"] > profile["created_at"]
+    ok("dados da conta: aviso de perfil não encontrado, validação, criação e edição do kind 0")
+    nav(page, "Ajustes")
     page.get_by_label("Novo relay").fill("http://inseguro.com"); page.get_by_role("button", name="Adicionar").click()
     expect(page.locator("#toast")).to_contain_text("wss://")
     page.get_by_role("button", name="Sair e apagar").click()
@@ -248,7 +287,7 @@ with sync_playwright() as p:
     context.close()
 
     # ---------- Sessão com Amber (ponte simulada) ----------
-    mode = {"reject": False}
+    mode = {"reject": False, "pubkey": fx["pubkey"]}
     def amber_init(page):
         page.expose_function("fakeSign", lambda raw: json.dumps(node("sign", raw, fx["secret"])))
         page.expose_function("rejecting", lambda: mode["reject"])
@@ -262,8 +301,12 @@ with sync_playwright() as p:
             loadSession: (t) => (check(t), sessionStorage.getItem('s')),
             saveSession: (t, v) => (check(t), sessionStorage.setItem('s', v), true),
             clearSession: (t) => (check(t), sessionStorage.removeItem('s')),
-            setSecureScreen: (t) => check(t), openExternal: (t) => check(t),
-          };""" % fx["pubkey"])
+            setSecureScreen: (t) => check(t), openExternal: (t, url) => (check(t), window.calls.push(['external', url])),
+            openSigner: (t) => (check(t), window.calls.push(['signer']), true),
+            copyText: (t, text) => (check(t), window.calls.push(['copy', text]), true),
+            openLightning: (t, target) => (check(t), window.calls.push(['lightning', target]), window.hasWallet),
+          };
+          window.calls = []; window.hasWallet = true;""" % mode["pubkey"])
     context, page = start(browser, amber_init)
     page.get_by_role("button", name="Entrar com Amber").click()
     expect(page.locator(".card", has_text="Anime Direto")).to_be_visible()
@@ -281,6 +324,68 @@ with sync_playwright() as p:
     expect(page.locator(".seal")).to_have_count(0)
     assert not any(t[0] == "free-content" for t in published[-1]["tags"]); ok("publicação sem marcar a caixa sai sem selo")
     assert node("verify", json.dumps(published[-1])); ok("assinatura via ponte Amber: recusa e aprovação")
+    nav(page, "Ajustes")
+    expect(page.get_by_text("equinox@libernet.app")).to_be_hidden()
+    page.get_by_role("button", name="Doar para o Equinox").click()
+    page.get_by_role("button", name="Abrir carteira Lightning").click()
+    assert page.evaluate("window.calls.at(-1)") == ["lightning", "equinox@libernet.app"]
+    page.evaluate("window.hasWallet = false")
+    page.get_by_role("button", name="Abrir carteira Lightning").click()
+    expect(page.locator("#toast")).to_contain_text("Nenhuma carteira Lightning")
+    page.get_by_role("button", name="Código-fonte no GitHub").click()
+    assert page.evaluate("window.calls.at(-1)") == ["external", "https://github.com/newrizen/equinox"]
+    assert page.locator("#app > div > :last-child").inner_text() == "https://github.com/newrizen/equinox"
+    page.screenshot(path=SHOTS / "14-ajustes-final.png", full_page=True)
+    ok("doação ao Equinox, carteira ausente e link do repositório no fim dos Ajustes")
+    context.close()
+
+    # ---------- Conta nova criada no Amber ----------
+    mode["pubkey"] = fx["newcomer"]
+    context, page = start(browser, amber_init)
+    page.get_by_role("button", name="Criar conta com Amber").click()
+    expect(page.get_by_text("Há um signer Nostr instalado")).to_be_visible()
+    page.get_by_role("button", name="Abrir o Amber").click()
+    assert page.evaluate("window.calls.at(-1)") == ["signer"]
+    page.screenshot(path=SHOTS / "15-criar-conta.png", full_page=True)
+    page.get_by_role("button", name="Entrar com a conta nova").click()
+    expect(page.get_by_text("Nenhum perfil foi encontrado")).to_be_visible(timeout=10000)
+    ok("conta nova: passo a passo, abrir o Amber, entrar e cair no perfil")
+    context.close()
+
+    # ---------- Inglês é o padrão ----------
+    context, page = start(browser, ui=None)
+    expect(page.get_by_role("button", name="Sign in with Amber")).to_be_visible()
+    assert page.evaluate("document.documentElement.lang") == "en"
+    page.screenshot(path=SHOTS / "16-login-en.png")
+    page.get_by_role("button", name="Create account with Amber").click()
+    expect(page.get_by_text("Amber was not found")).to_be_visible()
+    page.get_by_role("button", name="Open Amber").click()
+    expect(page.locator("#toast")).to_have_text("Amber only works in the Android app.")
+    page.get_by_role("button", name="Back").click()
+    page.get_by_role("button", name="Browse without signing in").click()
+    expect(page.locator("#nav button")).to_contain_text(["Home", "Search", "Publish", "My list", "Settings"])
+    expect(page.locator("#app > div > .chips").first.locator("button")).to_have_text(
+        ["All", "Movies", "Series", "Anime", "Animation", "Documentary", "Internet", "Classics"])
+    card(page, "Espelho Nostr")
+    expect(page.get_by_text("Published by Autor Teste")).to_be_visible()
+    expect(page.get_by_role("button", name="Donate bitcoin to the publisher")).to_be_visible()
+    expect(page.get_by_role("button", name="Open at the original source")).to_be_visible()
+    page.screenshot(path=SHOTS / "17-video-en.png", full_page=True)
+    nav(page, "My list"); expect(page.locator("h1")).to_have_text("My list")
+    nav(page, "Publish"); expect(page.get_by_role("button", name="Sign in")).to_be_visible()
+    nav(page, "Search"); expect(page.get_by_role("button", name="Also search the Internet Archive")).to_be_visible()
+    nav(page, "Settings")
+    labels = page.locator("#app label:has(select)")
+    expect(labels).to_have_count(2)
+    assert [labels.nth(i).locator("select").get_attribute("aria-label") for i in range(2)] == ["App language", "Content language"]
+    expect(page.get_by_label("App language").locator("option")).to_have_text(["English", "Português"])
+    expect(page.get_by_label("Content language").locator("option").first).to_have_text("All languages")
+    page.screenshot(path=SHOTS / "18-ajustes-en.png", full_page=True)
+    page.get_by_label("App language").select_option("pt")
+    expect(page.locator("h1")).to_have_text("Ajustes")
+    expect(page.locator("#nav button").first).to_contain_text("Início")
+    page.reload(); expect(page.get_by_role("button", name="Entrar com Amber")).to_be_visible()
+    ok("inglês por padrão, seletor antes do filtro de conteúdo e português persistente")
     context.close()
 
     # ---------- Visitante ----------

@@ -7,13 +7,13 @@ const NEWS = 'tvnews OR tvarchive'; // noticiários gravados não são filmes
 const DOC_WORDS = 'documentary OR documentaries OR documentario OR "documentário" OR documental';
 
 export const ARCHIVE_SHELVES = {
-  documentario: { label: 'Documentários', category: 'documentario',
+  documentario: { label: 'Documentaries', category: 'documentario',
     query: `mediatype:(movies) AND (subject:(${DOC_WORDS}) OR title:(${DOC_WORDS})) AND -collection:(${NEWS})` },
   internet: { label: 'Internet', category: 'internet',
     query: `mediatype:(movies) AND -collection:(${CLASSICS} OR ${NEWS})` },
-  filme: { label: 'Filmes clássicos', category: 'filme', classic: true, query: 'collection:(feature_films) AND mediatype:(movies)' },
-  animacao: { label: 'Animação clássica', category: 'animacao', classic: true, query: 'collection:(classic_cartoons) AND mediatype:(movies)' },
-  serie: { label: 'TV clássica', category: 'serie', classic: true, query: 'collection:(classic_tv) AND mediatype:(movies)' },
+  filme: { label: 'Classic movies', category: 'filme', classic: true, query: 'collection:(feature_films) AND mediatype:(movies)' },
+  animacao: { label: 'Classic animation', category: 'animacao', classic: true, query: 'collection:(classic_cartoons) AND mediatype:(movies)' },
+  serie: { label: 'Classic TV', category: 'serie', classic: true, query: 'collection:(classic_tv) AND mediatype:(movies)' },
 };
 
 // O Archive não tem um marcador confiável de conteúdo adulto: o filtro é por palavras.
