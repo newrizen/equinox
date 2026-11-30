@@ -11,7 +11,7 @@ import { createUploadPanel } from './uploader.js';
 import { userServers, SERVER_LIST_KIND } from '../core/media.js';
 import { classifyQuery, resolveNip05, profileMatches } from '../core/lookup.js';
 import { normalizeStore, upsertAccount, removeAccount, findAccount } from '../core/accounts.js';
-import { VIDEO_KINDS, CATEGORIES, CATEGORY_SINGULAR, buildVideoEvent, parseVideoEvent, formFromEvent, isEditable, isSelected } from '../core/video-event.js';
+import { VIDEO_KINDS, CATEGORIES, FORMAT_SINGULAR, STYLE_SINGULAR, buildVideoEvent, parseVideoEvent, formFromEvent, isEditable, isSelected } from '../core/video-event.js';
 import { LANGUAGES, languageText } from '../core/languages.js';
 import { FILTER_LANGUAGES, matchesLanguage } from '../core/language-filter.js';
 import { naddrFor, shareLink } from '../core/share.js';
@@ -206,9 +206,15 @@ function poster(item) {
 function card(item) {
   const meta = item.episodes ? t(item.episodes.length > 1 ? '{count} episodes' : '{count} episode', { count: item.episodes.length })
     : [item.year, item.sources[0] && SOURCE_LABELS[item.sources[0].type]].filter(Boolean).join(' · ');
-  return h('button', { class: 'card', onclick: () => go('detail', { item }) },
-    poster(item), h('strong', null, item.title),
-    h('small', { class: item.pubkey ? 'by' : null }, item.pubkey ? [authorAvatar(item.pubkey), authorName(item.pubkey)] : null, h('span', null, meta)));
+  const open = () => go('detail', { item });
+  // O título e a conta são botões separados: um não pode ficar dentro do outro.
+  return h('div', { class: 'card' },
+    h('button', { type: 'button', class: 'card-open', onclick: open }, poster(item), h('strong', null, item.title)),
+    h('small', { class: item.pubkey ? 'by' : null },
+      item.pubkey ? h('button', { type: 'button', class: 'card-author', onclick: () => openUser(item.pubkey) },
+        authorAvatar(item.pubkey), authorName(item.pubkey)) : null,
+      item.pubkey && meta ? h('span', { class: 'dot', 'aria-hidden': 'true' }, '·') : null,
+      h('span', { class: 'card-meta', onclick: open }, meta)));
 }
 
 const authorAvatar = (pubkey, size = 'tiny') => avatar(profiles, pubkey, size);
@@ -557,6 +563,7 @@ const screens = {
       page.append(h('button', { class: 'hero', onclick: () => go('detail', { item: hero }) },
         poster(hero), h('span', { class: 'hero-text' }, h('small', null, t(CATEGORIES[hero.category])), h('strong', null, hero.title))));
       if (selected) page.append(grid(categorized));
+      // Em "Tudo", cada título aparece uma vez: no tipo, se tiver, senão no formato.
       else page.append(...Object.entries(CATEGORIES).map(([key, label]) => row(t(label), categorized.filter((i) => i.category === key))).filter(Boolean));
     }
     return page;
@@ -828,9 +835,13 @@ const screens = {
     const episodeBox = h('div', null,
       field(t('Series name (use the same on every episode)'), 'series', h('input', {})),
       h('div', { class: 'pair' }, field(t('Season'), 'season', h('input', { inputmode: 'numeric' })), field(t('Episode'), 'episode', h('input', { inputmode: 'numeric' }))));
-    const category = field(t('Category'), 'category', h('select', {}, Object.entries(CATEGORY_SINGULAR).map(([k, v]) => h('option', { value: k }, t(v)))));
-    category.addEventListener('input', () => { episodeBox.hidden = form.category === 'filme'; });
-    episodeBox.hidden = form.category === 'filme';
+    const options = (list) => Object.entries(list).map(([k, v]) => h('option', { value: k }, t(v)));
+    form.style ||= '';
+    const category = field(t('Category'), 'category', h('select', {}, options(FORMAT_SINGULAR)));
+    const style = field(t('Type (optional)'), 'style', h('select', {}, h('option', { value: '' }, t('None')), options(STYLE_SINGULAR)));
+    // Nome da série e episódio só fazem sentido no formato série.
+    category.addEventListener('input', () => { episodeBox.hidden = form.category !== 'serie'; });
+    episodeBox.hidden = form.category !== 'serie';
     const nsfw = h('input', { type: 'checkbox', checked: Boolean(form.nsfw), onchange: (e) => { form.nsfw = e.target.checked; } });
     const free = h('input', { type: 'checkbox', checked: Boolean(form.free), onchange: (e) => { form.free = e.target.checked; } });
     const submit = h('button', { class: 'btn primary wide', type: 'submit' }, t(editing ? 'Save changes' : 'Publish'));
@@ -854,7 +865,7 @@ const screens = {
       ] });
     }
     return h('div', null, editing ? header(t('Edit post')) : h('header', { class: 'top' }, h('h1', null, t('Publish'))),
-      h('p', { class: 'muted' }, t('Paste links from YouTube, Vimeo, Dailymotion, OK.ru, Odysee, Internet Archive, pomf or https video files, or upload your own to a Nostr media server.')),
+      h('p', { class: 'muted' }, t('Paste links from YouTube, Vimeo, Dailymotion, OK.ru, Odysee, Internet Archive, pomf or https video files, or upload your own to a media server.')),
       state.uploader,
       h('form', { onsubmit: async (e) => {
         e.preventDefault();
@@ -873,7 +884,7 @@ const screens = {
           go('detail', { item: saved, active: saved });
         } catch (error) { toast(error.message); submit.disabled = false; }
       } },
-      field(t('Title'), 'title', h('input', { maxlength: '200' })), category, episodeBox, language, languageNameField, links, detected, originField,
+      field(t('Title'), 'title', h('input', { maxlength: '200' })), category, style, episodeBox, language, languageNameField, links, detected, originField,
       field(t('Cover (https link, optional)'), 'image', h('input', { type: 'url' })),
       field(t('Synopsis'), 'summary', h('textarea', { rows: '4' })),
       field('Hashtags', 'hashtags', h('input', { placeholder: t('action scifi') })),

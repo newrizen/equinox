@@ -19,7 +19,7 @@
 Entram:
 
 1. **Regra do Stremstr 0.3.7:** kind 1 com a tag `kinostr`, contendo uma URL de imagem (`jpg`, `jpeg`, `png`, `gif`) **e** um vídeo (`mp4`, `webm`, `youtube.com/watch?v=` ou `youtu.be`). O Equinox só carrega links `https`.
-2. **Marcadores:** kind 1 cujo texto contenha `[filme`, `[anime`, `[animacao`, `[serie`, `[documentario` ou `[documentary` (sem diferenciar acentos e maiúsculas), com um vídeo de fonte aceita. A descoberta usa busca NIP-50, então a cobertura depende dos relays de busca. A busca por autor logado cobre também os próprios posts recentes.
+2. **Marcadores:** kind 1 cujo texto contenha `[filme`, `[anime`, `[animacao`, `[serie`, `[documentario`, `[documentary`, `[curta]`, `[curta-metragem]` ou `[short film]` (os três últimos exigem o colchete fechado; sem diferenciar acentos e maiúsculas), com um vídeo de fonte aceita. A descoberta usa busca NIP-50, então a cobertura depende dos relays de busca. A busca por autor logado cobre também os próprios posts recentes.
 3. **Publicações do Equinox:** NIP-71 com a tag `equinox`. Outros vídeos NIP-71 não entram.
 
 Em posts, a categoria vem do marcador; sem ele, das hashtags; sem nenhuma, é Filme. O filtro adulto (`content-warning` ou hashtag adulta) vale para tudo.
@@ -30,7 +30,13 @@ As consultas estão em `src/core/archive-search.js`, ordenadas por downloads. **
 
 ## Categoria
 
-Definida pelas tags `t`, nesta ordem de prioridade: `documentario`/`documentary`, `anime`, `animacao`, `serie`/`series`, `filme`/`movie`. A lista completa de sinônimos está em `src/core/video-event.js`. Nos posts de texto, o marcador entre colchetes vem antes das tags.
+Cada título tem um **formato** (Filme, Série ou Curta-metragem) e, opcionalmente, um **tipo** (Anime, Animação ou Documentário). Os dois são tags `t`: `["t","serie"]`, `["t","anime"]`.
+
+- Formato, nesta ordem: `serie`/`series`, `curta`/`shortfilm`, `filme`/`movie`. Tipo: `documentario`/`documentary`, `anime`, `animacao`. A lista de sinônimos está em `src/core/video-event.js`.
+- Nas abas, o título aparece no formato e no tipo. Em "Tudo", aparece uma vez: no tipo, se tiver, senão no formato.
+- Nos posts de texto, o marcador entre colchetes tem prioridade no grupo dele. Sem formato nem tipo, é Filme.
+- Publicações antigas só com o tipo (por exemplo, apenas `anime`) continuam na aba do tipo. Ao editar, o formulário sugere Série se houver série ou episódio, senão Filme.
+- Nome da série, temporada e episódio só são gravados no formato Série.
 
 ## Extensões do Equinox
 
@@ -108,15 +114,18 @@ A página de usuário mostra os títulos dele que fazem parte da seleção e que
 
 | Servidor | Protocolo |
 |---|---|
-| LiberMedia (padrão) | automático |
-| blossom.band, Primal, nostrcheck.me, Nostrmedia | Blossom |
+| pomf2.lain.la (primeiro da lista) | Pomf |
 | Servidores da sua lista (kind 10063) | Blossom |
+| blossom.band, Primal, nostrcheck.me, Nostrmedia | Blossom |
+| LiberMedia | automático |
 | Outro (endereço `https` digitado) | automático |
+
+**pomf2.lain.la não é um servidor do Nostr.** O envio é `POST /upload.php`, multipart, campo `files[]`, sem assinatura nem autorização; a resposta é `{success, files:[{url}]}`. O app recusa arquivos acima de 1 GiB e avisa para não exagerar nos envios. O arquivo vai com um nome genérico (`equinox.mp4`, por exemplo). O vídeo publicado não leva a tag `x`, porque o servidor não confirma o SHA-256. O formato foi tirado da documentação do software Pomf e de ferramentas de terceiros.
 
 No Android, o arquivo é lido, resumido (SHA-256) e enviado pelo código nativo (`MediaTransport.java`). Assim o envio não depende de CORS, e o app recebe o código HTTP e o motivo da recusa. Em caso de erro, "Detalhes técnicos" mostra cada pedido e resposta, sem o cabeçalho de autorização.
 
 - **Modo automático:** primeiro Blossom (`HEAD /upload`); o NIP-96 só é procurado se o servidor não responder como Blossom. Se nenhum responder, nada é assinado nem enviado. O envio do site do LiberMedia (`/api/upload`, com sessão própria) **não** é usado; o suporte do LiberMedia aos protocolos abertos não foi confirmado.
-- **Lista do usuário (BUD-03, NIP-B7):** os servidores do `kind:10063` aparecem como opções. Sem uma escolha anterior, o primeiro da lista vem selecionado. O Equinox não cria nem altera essa lista.
+- **Lista do usuário (BUD-03, NIP-B7):** os servidores do `kind:10063` aparecem logo depois do pomf2. Sem uma escolha anterior, o primeiro da lista do usuário vem selecionado; sem lista, o pomf2. O Equinox não cria nem altera essa lista.
 - **Pré-checagem (BUD-06):** `HEAD /upload` com hash, tipo e tamanho. Respostas 402, 403, 413 e 415 encerram o envio antes de o arquivo sair do aparelho.
 - **Autorização (BUD-11):** kind 24242 limitada ao hash, ao servidor e a uma hora. **Desvio consciente:** a especificação exige base64url, mas há servidores em uso que só leem o base64 comum (no código do servidor do Primal, por exemplo). O app testa o base64 comum e, se recusado, o base64url.
 - **Envio (BUD-02):** `PUT /upload` com `Content-Type`, `Content-Length` e `X-SHA-256`.

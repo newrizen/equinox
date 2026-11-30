@@ -1,5 +1,13 @@
 # Mudanças
 
+## 1.5.7
+
+- pomf2.lain.la é o primeiro servidor de envio, com aviso: não exagerar, limite de 1 GB por arquivo, e não é um servidor do Nostr.
+- LiberMedia passa para o penúltimo lugar, antes de "Outro servidor".
+- Na publicação, a Categoria tem Filme, Série e Curta-metragem. Anime, Animação e Documentário passam para a seleção "Tipo (opcional)".
+- Nova aba Curtas e marcadores `[curta]`, `[curta-metragem]` e `[short film]`.
+- Nos cartões, um ponto separa a conta e o serviço do link; tocar na foto ou no nome abre o perfil.
+
 ## 1.5.6
 
 Correção do envio de arquivos.

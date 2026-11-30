@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { PT } from '../src/core/i18n-pt.js';
 import { t, setUiLanguage, uiLanguage } from '../src/core/i18n.js';
-import { CATEGORIES, CATEGORY_SINGULAR } from '../src/core/video-event.js';
+import { CATEGORIES, FORMAT_SINGULAR, STYLE_SINGULAR } from '../src/core/video-event.js';
 import { LANGUAGES } from '../src/core/languages.js';
 import { ARCHIVE_SHELVES } from '../src/core/archive-search.js';
 import { MEDIA_SERVERS, UPLOAD_STAGES, REFUSALS, MEDIA_FAILURES } from '../src/core/media.js';
@@ -19,7 +19,7 @@ function usedKeys() {
   for (const [, key] of code.matchAll(/\bt\(\s*'((?:[^'\\]|\\.)+)'/g)) keys.add(key);
   for (const [, a, b] of code.matchAll(/\bt\([^()'?]+\?\s*'([^']+)'\s*:\s*'([^']+)'/g)) { keys.add(a); keys.add(b); }
   for (const [, key] of read('android/java/io/github/equinoxnostr/NativeBridge.java').matchAll(/fail\(id, "([^"]+)"\)/g)) keys.add(key);
-  const constants = [CATEGORIES, CATEGORY_SINGULAR, LANGUAGES, UPLOAD_STAGES, REFUSALS, MEDIA_FAILURES].flatMap(Object.values);
+  const constants = [CATEGORIES, FORMAT_SINGULAR, STYLE_SINGULAR, LANGUAGES, UPLOAD_STAGES, REFUSALS, MEDIA_FAILURES].flatMap(Object.values);
   constants.push(...MEDIA_SERVERS.map((s) => s.note), 'Other server', 'From your Nostr media server list.');
   return [...keys, ...constants, ...Object.values(ARCHIVE_SHELVES).map((s) => s.label)];
 }

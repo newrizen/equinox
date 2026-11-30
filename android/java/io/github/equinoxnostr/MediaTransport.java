@@ -120,8 +120,10 @@ final class MediaTransport {
         /** Nulo em GET e HEAD. */
         Source file;
         long size;
-        /** Não nulo: envio multipart (NIP-96); o arquivo vai no campo "file". */
+        /** Não nulo: envio multipart (NIP-96 ou Pomf). */
         Map<String, String> fields;
+        /** Campo do arquivo no multipart: "file" (NIP-96) ou "files[]" (Pomf). */
+        String fileField = "file";
         String fileName;
         String mime;
     }
@@ -228,6 +230,9 @@ final class MediaTransport {
                 byte[] before = new byte[0];
                 byte[] after = new byte[0];
                 if (request.fields != null) {
+                    if (!"file".equals(request.fileField) && !"files[]".equals(request.fileField)) {
+                        throw new Failure("blocked", "field not allowed", 0);
+                    }
                     if (!MIME.matcher(request.mime).matches()) {
                         throw new Failure("blocked", "invalid type", 0);
                     }
@@ -239,7 +244,8 @@ final class MediaTransport {
                                 .append("\"\r\n\r\n").append(entry.getValue()).append("\r\n");
                     }
                     head.append("--").append(boundary).append("\r\n")
-                            .append("Content-Disposition: form-data; name=\"file\"; filename=\"")
+                            .append("Content-Disposition: form-data; name=\"").append(request.fileField)
+                            .append("\"; filename=\"")
                             .append(quoted(request.fileName)).append("\"\r\n")
                             .append("Content-Type: ").append(request.mime).append("\r\n\r\n");
                     before = head.toString().getBytes("UTF-8");

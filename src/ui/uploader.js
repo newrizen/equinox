@@ -3,7 +3,7 @@ import { h, toast } from './dom.js';
 import { load, save } from './store.js';
 import { bridge } from './native.js';
 import { t } from '../core/i18n.js';
-import { MEDIA_SERVERS, findServer, normalizeServer, fileMime, formatSize, uploadMedia, discoverNip96, xhrSend, UPLOAD_STAGES } from '../core/media.js';
+import { MEDIA_SERVERS, findServer, normalizeServer, fileMime, formatSize, tooLarge, uploadMedia, discoverNip96, xhrSend, UPLOAD_STAGES } from '../core/media.js';
 
 const KEEP = 10;
 /**
@@ -58,7 +58,7 @@ export function createUploadPanel({ targets, signer, copy, ownServers = async ()
   custom.addEventListener('input', () => save('mediaCustom', custom.value.trim()));
   const select = h('select', { 'aria-label': t('Media server') }, MEDIA_SERVERS.map((s) => h('option', { value: s.id }, s.id === 'custom' ? t(s.name) : s.name)));
   const saved = load('mediaServer', '');
-  select.value = findServer(saved || 'libermedia').id;
+  select.value = findServer(saved).id; // sem escolha anterior, o primeiro da lista
   // Servidores da lista da própria pessoa (kind 10063) entram como opções.
   const listed = new Map();
   let touched = false;
@@ -69,6 +69,7 @@ export function createUploadPanel({ targets, signer, copy, ownServers = async ()
   const describe = () => {
     const server = serverFor(select.value);
     note.textContent = t(server.note);
+    note.className = server.warn ? 'notice' : 'muted';
     custom.hidden = server.id !== 'custom';
   };
   select.addEventListener('change', () => {
@@ -145,9 +146,14 @@ export function createUploadPanel({ targets, signer, copy, ownServers = async ()
       status.replaceChildren(h('p', { class: 'notice' }, t(target.kind === 'image' ? 'Choose a JPG, PNG, GIF or WebP image.' : 'Choose a video file.')));
       return;
     }
+    if (tooLarge(server, file.size)) {
+      status.replaceChildren(h('p', { class: 'notice' }, tooLarge(server, file.size)));
+      return;
+    }
     status.replaceChildren(
       h('p', { class: 'upload-file' }, `${file.name}${file.size ? ` · ${formatSize(file.size)}` : ''} → ${new URL(url).hostname}`),
       h('p', { class: 'muted' }, t('The file becomes public: anyone with the link can see it. Only upload what you have the right to share.')),
+      server.warn ? h('p', { class: 'notice' }, t(server.note)) : '',
       target.kind === 'video' ? h('p', { class: 'muted' }, t('Videos are sent unchanged and may contain metadata, such as the place where they were recorded.')) : '',
       target.kind === 'video' && !['video/mp4', 'video/webm'].includes(mime) ? h('p', { class: 'notice' }, t('This format may not play on every device. MP4 (H.264) and WebM are the safest choices.')) : '',
       h('div', { class: 'actions' },
@@ -192,7 +198,7 @@ export function createUploadPanel({ targets, signer, copy, ownServers = async ()
       listed.set(id, { id, name: new URL(url).hostname, url, protocol: 'blossom', note: 'From your Nostr media server list.' });
       return h('option', { value: id }, new URL(url).hostname);
     });
-    select.prepend(...added);
+    select.options[0].after(...added); // o primeiro da lista do app continua no topo
     // Sem escolha anterior, vale o primeiro servidor da lista da pessoa (BUD-03).
     const first = urls.length ? (MEDIA_SERVERS.find((s) => s.url === urls[0])?.id || `list:${urls[0]}`) : '';
     const wanted = listed.has(saved) ? saved : (!saved ? first : '');

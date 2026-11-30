@@ -13,10 +13,10 @@ Cliente **Nostr** para Android no formato de plataforma de **filmes, séries e a
 - Reações com emoji e comentários em cada título do Nostr, com respostas e reações aos comentários ([formato](docs/PROTOCOL.md#reações-e-comentários))
 - Fotos de perfil e página de cada usuário, com capa e os títulos dele no Equinox
 - Busca de usuários por npub, `@nome` ou `nome@domínio`, e de títulos pelo ID da nota, `nevent` ou `naddr`
-- Início com destaque e fileiras de Filmes, Séries, Anime, Animação e Documentários
+- Início com destaque e fileiras de Filmes, Séries, Curtas, Anime, Animação e Documentários; foto e nome no cartão abrem o perfil de quem publicou
 - Séries com temporadas e episódios agrupados por autor
 - Seção **Documentários** (Nostr e Internet Archive) e seções **Internet** e **Clássicos**, com busca ao vivo no Internet Archive
-- Envio dos seus vídeos e imagens a um servidor de mídia do Nostr, com LiberMedia como primeira opção ([detalhes](docs/PROTOCOL.md#envio-de-arquivos))
+- Envio dos seus vídeos e imagens ao pomf2.lain.la (fora do Nostr) ou a um servidor de mídia do Nostr ([detalhes](docs/PROTOCOL.md#envio-de-arquivos))
 - Seleção do Nostr: regra do [Stremstr](https://github.com/silencesoft/stremstr), marcadores entre colchetes e publicações do Equinox ([detalhes](docs/PROTOCOL.md#seleção-do-catálogo))
 - Várias fontes por título, com escolha da preferida, troca durante a reprodução e espelhos (`fallback`)
 - Link separado para "Abrir na fonte original"

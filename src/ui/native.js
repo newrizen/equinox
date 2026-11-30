@@ -58,8 +58,8 @@ const nativeMedia = {
     const done = await mediaCall((id) => native.mediaPrepare(token, id, file.handle, cleanImage), { onProgress, signal });
     return { sha256: done.sha256, size: done.size };
   },
-  send({ method, url, headers, file, fields, mime, onProgress, signal }) {
-    const spec = JSON.stringify({ method, url, headers, file: file?.handle, fields, mime });
+  send({ method, url, headers, file, fields, fileField, fileName, mime, onProgress, signal }) {
+    const spec = JSON.stringify({ method, url, headers, file: file?.handle, fields, fileField, fileName, mime });
     return mediaCall((id) => native.mediaRequest(token, id, spec), { onProgress, signal });
   },
   release: (file) => native.mediaRelease(token, file.handle),

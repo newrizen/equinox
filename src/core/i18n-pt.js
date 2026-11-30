@@ -206,8 +206,8 @@ export const PT = {
   'Server address': 'Endereço do servidor', 'Enter the https address of the media server.': 'Informe o endereço https do servidor de mídia.',
   'Upload video': 'Enviar vídeo', 'Upload cover image': 'Enviar capa', 'Upload picture': 'Enviar foto', 'Upload banner': 'Enviar imagem de capa',
   'Image uploaded. Tap "Save profile" to apply it.': 'Imagem enviada. Toque em "Salvar perfil" para aplicar.',
-  'Paste links from YouTube, Vimeo, Dailymotion, OK.ru, Odysee, Internet Archive, pomf or https video files, or upload your own to a Nostr media server.':
-    'Cole links do YouTube, Vimeo, Dailymotion, OK.ru, Odysee, Internet Archive, pomf ou de arquivos de vídeo https, ou envie o seu a um servidor de mídia do Nostr.',
+  'Paste links from YouTube, Vimeo, Dailymotion, OK.ru, Odysee, Internet Archive, pomf or https video files, or upload your own to a media server.':
+    'Cole links do YouTube, Vimeo, Dailymotion, OK.ru, Odysee, Internet Archive, pomf ou de arquivos de vídeo https, ou envie o seu a um servidor de mídia.',
   'Send file': 'Enviar arquivo', 'Cancel': 'Cancelar', 'Cancel upload': 'Cancelar envio', 'Copy': 'Copiar', 'Open {name}': 'Abrir {name}',
   'Recent uploads ({count})': 'Envios recentes ({count})', 'Upload finished.': 'Envio concluído.',
   'Upload finished. The link is in "Recent uploads".': 'Envio concluído. O link está em "Envios recentes".',
@@ -237,8 +237,12 @@ export const PT = {
   'Unreadable reply from the media server.': 'Resposta ilegível do servidor de mídia.',
   'The media server did not return a usable https link.': 'O servidor de mídia não devolveu um link https utilizável.',
   'The server returned a different file from the one sent.': 'O servidor devolveu um arquivo diferente do enviado.',
-  'Preferred. LiberMedia\'s published app uploads through its own signed-in website, and Equinox has not confirmed that it accepts other apps. If it refuses, upload on its website and paste the link here.':
-    'Preferido. O app publicado do LiberMedia envia pelo próprio site, com login, e o Equinox não confirmou que ele aceita outros apps. Se recusar, envie pelo site e cole o link aqui.',
+  'LiberMedia\'s published app uploads through its own signed-in website, and Equinox has not confirmed that it accepts other apps. If it refuses, upload on its website and paste the link here.':
+    'O app publicado do LiberMedia envia pelo próprio site, com login, e o Equinox não confirmou que ele aceita outros apps. Se recusar, envie pelo site e cole o link aqui.',
+  'Please do not overdo uploads. The limit is 1 GB per file. This is not a Nostr server, so it is more likely to go offline.':
+    'Não exagere nos envios. O limite é de 1 GB por arquivo. Este não é um servidor do Nostr, por isso pode cair com mais facilidade.',
+  'This file is larger than the {limit} limit of {name}.': 'Este arquivo é maior que o limite de {limit} do {name}.',
+  'None': 'Nenhum', 'Short films': 'Curtas', 'Short film': 'Curta-metragem', 'Type (optional)': 'Tipo (opcional)',
   'From your Nostr media server list.': 'Da sua lista de servidores de mídia no Nostr.',
   'File sent. Waiting for the server to answer…': 'Arquivo enviado. Aguardando a resposta do servidor…',
   'Technical details': 'Detalhes técnicos', 'Copy details': 'Copiar detalhes', 'Details copied.': 'Detalhes copiados.',

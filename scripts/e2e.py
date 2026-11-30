@@ -66,6 +66,9 @@ def route(r):
         return r.fulfill(body=images["capa" if "capa" in url else "foto"], content_type="image/png", headers=cors)
     if url.startswith("https://autor.example/.well-known/nostr.json"):
         return r.fulfill(json={"names": {"autor": fx["author"]["pubkey"]}}, headers=cors)
+    if url == "https://pomf2.lain.la/upload.php":
+        uploads.append({"headers": r.request.headers, "body": r.request.post_data_buffer, "method": r.request.method})
+        return r.fulfill(json={"success": True, "files": [{"url": "https://pomf2.lain.la/f/enviado.webm"}]}, headers=cors)
     if url == "https://blossom.band/upload":
         if r.request.method == "OPTIONS": return r.fulfill(status=204, headers=cors)
         if r.request.method == "HEAD": return r.fulfill(status=200, headers=cors)
@@ -170,7 +173,7 @@ with sync_playwright() as p:
         expect(page.get_by_text(hidden)).to_have_count(0)
     ok("seleção: #kinostr com imagem e vídeo, marcadores, filtro adulto")
     tabs = page.locator("#app > div > .chips").first.locator("button")
-    expect(tabs).to_have_text(["Tudo", "Filmes", "Séries", "Anime", "Animação", "Documentários", "Internet", "Clássicos"])
+    expect(tabs).to_have_text(["Tudo", "Filmes", "Séries", "Curtas", "Anime", "Animação", "Documentários", "Internet", "Clássicos"])
     for name in ("Documentários", "Internet", "Clássicos"):
         page.get_by_role("button", name=name, exact=True).click()
         expect(page.locator(".card", has_text="Clássico do Acervo")).to_be_visible()
@@ -387,7 +390,7 @@ with sync_playwright() as p:
     page.get_by_role("button", name="Browse without signing in").click()
     expect(page.locator("#nav button")).to_contain_text(["Home", "Search", "Publish", "My list", "Settings"])
     expect(page.locator("#app > div > .chips").first.locator("button")).to_have_text(
-        ["All", "Movies", "Series", "Anime", "Animation", "Documentaries", "Internet", "Classics"])
+        ["All", "Movies", "Series", "Short films", "Anime", "Animation", "Documentaries", "Internet", "Classics"])
     card(page, "Espelho Nostr")
     expect(page.get_by_text("Published by Autor Teste")).to_be_visible()
     expect(page.get_by_role("button", name="Donate bitcoin to the publisher")).to_be_visible()
@@ -419,6 +422,18 @@ with sync_playwright() as p:
     page.get_by_label("Chave privada nsec").fill(fx["nsec"]); page.get_by_role("button", name="Entrar com nsec").click()
     expect(page.locator(".card", has_text="Espelho Nostr")).to_contain_text("Autor Teste")
     expect(page.locator(".card", has_text="Espelho Nostr").locator(".avatar img")).to_have_count(1)
+    mirrored = page.locator(".card", has_text="Espelho Nostr").first
+    expect(mirrored.locator("small .dot")).to_have_text("·")
+    # Foto e nome abrem o perfil; o resto do cartão abre o título.
+    for target in (".card-author .avatar", ".card-author .by-name"):
+        mirrored.locator(target).click()
+        expect(page.locator(".profile-card .profile-name")).to_have_text("Autor Teste")
+        page.evaluate("window.__equinoxBack()")
+    page.screenshot(path=SHOTS / "30-cartoes.png")
+    mirrored.locator(".card-meta").click()
+    expect(page.locator("h2.title")).to_have_text("Espelho Nostr")
+    page.evaluate("window.__equinoxBack()")
+    ok("cartões com ponto entre conta e fonte; foto e nome abrem o perfil")
     card(page, "Espelho Nostr")
     expect(page.locator(".publisher .avatar img")).to_have_count(1)
     comments = page.locator(".comment")
@@ -606,18 +621,43 @@ with sync_playwright() as p:
     page.get_by_label("Chave privada nsec").fill(fx["nsec"]); page.get_by_role("button", name="Entrar com nsec").click()
     nav(page, "Publicar")
     categories = page.get_by_label("Categoria").locator("option")
-    expect(categories).to_have_text(["Filme", "Série", "Anime", "Animação", "Documentário"])
+    expect(categories).to_have_text(["Filme", "Série", "Curta-metragem"])
+    kind = page.get_by_label("Tipo (opcional)")
+    expect(kind.locator("option")).to_have_text(["Nenhum", "Anime", "Animação", "Documentário"])
+    series_name = page.get_by_label("Nome da série (repita igual em todos os episódios)")
+    expect(series_name).to_be_hidden()
+    page.get_by_label("Categoria").select_option(label="Série")
+    expect(series_name).to_be_visible()
     page.get_by_label("Título").fill("Rios do Brasil")
-    page.get_by_label("Categoria").select_option(label="Documentário")
+    page.get_by_label("Categoria").select_option(label="Curta-metragem")
+    expect(series_name).to_be_hidden()
+    kind.select_option(label="Documentário")
     page.get_by_label("Links do vídeo").fill("https://vimeo.com/76979871/abc123def4\nhttps://dai.ly/x8abc12\nhttps://ok.ru/video/1234567890123")
     expect(page.locator(".detected .ok")).to_have_count(3)
     for label in ("Vimeo", "Dailymotion", "OK.ru"):
         expect(page.locator(".detected")).to_contain_text(label)
 
-    # LiberMedia é o padrão; sem protocolo aberto, o app explica e oferece o site, sem assinar nem enviar.
+    # pomf2 é o primeiro e o padrão, com o aviso; LiberMedia fica antes de "Outro servidor".
     server = page.get_by_label("Servidor de mídia")
-    expect(server).to_have_value("libermedia")
+    expect(server.locator("option")).to_have_text(["pomf2.lain.la", "blossom.band (nostr.build)", "Primal", "nostrcheck.me", "Nostrmedia", "LiberMedia", "Outro servidor"])
+    expect(server).to_have_value("pomf2")
+    expect(page.locator(".upload-panel p.notice").first).to_contain_text("Não exagere nos envios. O limite é de 1 GB por arquivo.")
     video_input = page.locator('input[data-upload="video"]')
+    video_input.set_input_files(str(clip))
+    expect(page.locator(".upload-status")).to_contain_text("não é um servidor do Nostr")
+    page.screenshot(path=SHOTS / "29-pomf-aviso.png", full_page=True)
+    page.get_by_role("button", name="Enviar arquivo").click()
+    expect(page.get_by_label("Links do vídeo")).to_have_value(re.compile("https://pomf2.lain.la/f/enviado.webm"), timeout=15000)
+    sent_pomf = uploads[-1]
+    assert sent_pomf["method"] == "POST" and "authorization" not in sent_pomf["headers"]
+    if sent_pomf["body"] is not None:
+        assert b'name="files[]"; filename="equinox.webm"' in sent_pomf["body"]
+    ok("pomf2 primeiro, com aviso de uso e envio sem assinatura")
+    uploads.clear()
+    page.get_by_label("Links do vídeo").fill("https://vimeo.com/76979871/abc123def4\nhttps://dai.ly/x8abc12\nhttps://ok.ru/video/1234567890123")
+    server.select_option("libermedia")
+
+    # LiberMedia: sem protocolo aberto, o app explica e oferece o site, sem assinar nem enviar.
     video_input.set_input_files(str(clip))
     expect(page.locator(".upload-status")).to_contain_text("media.libernet.app")
     assert not uploads
@@ -649,9 +689,9 @@ with sync_playwright() as p:
     if body is not None:
         assert body[:2] == b"\xff\xd8" and b"SEGREDO-GPS" not in body, "metadados da foto não foram removidos"
     assert uploads[-1]["headers"]["x-sha-256"] != hashlib.sha256(photo.read_bytes()).hexdigest()
-    expect(page.get_by_text("Envios recentes (2)")).to_be_visible()
+    expect(page.get_by_text("Envios recentes (3)")).to_be_visible()
     page.screenshot(path=SHOTS / "25-envio.png", full_page=True)
-    ok("LiberMedia padrão com saída pelo site; envio Blossom de vídeo e capa sem metadados" + (" (corpo conferido)" if body else " (hash conferido)"))
+    ok("LiberMedia com saída pelo site; envio Blossom de vídeo e capa sem metadados" + (" (corpo conferido)" if body else " (hash conferido)"))
 
     page.locator("form [type=submit]").last.click()
     expect(page.get_by_role("heading", name="Rios do Brasil").first).to_be_visible()
@@ -726,6 +766,9 @@ with sync_playwright() as p:
     server = page.get_by_label("Servidor de mídia")
     expect(server).to_have_value("list:https://midia.minha.example", timeout=15000)
     expect(page.locator(".upload-panel")).to_contain_text("Da sua lista de servidores")
+    expect(server.locator("option").first).to_have_text("pomf2.lain.la")
+    expect(server.locator("option").nth(1)).to_have_text("midia.minha.example")
+    expect(server.locator("option").nth(-2)).to_have_text("LiberMedia")
     page.locator('button[data-upload="video"]').click()
     expect(page.locator(".upload-status")).to_contain_text("ferias.mp4 · 70.0 MB")
     page.get_by_role("button", name="Enviar arquivo").click()

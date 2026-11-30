@@ -2,9 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { parseSource, SOURCE_LABELS } from '../src/core/sources.js';
-import { buildVideoEvent, parseVideoEvent, detectCategory, CATEGORIES } from '../src/core/video-event.js';
+import { buildVideoEvent, parseVideoEvent, formFromEvent, detectCategory, classify, CATEGORIES } from '../src/core/video-event.js';
 import { markerCategory, postTitle, SEARCH_TERMS } from '../src/core/selection.js';
-import { MEDIA_SERVERS, normalizeServer, fileMime, hashFile, blossomAuth, authHeader, uploadMedia, discoverNip96, readNip96, userServers } from '../src/core/media.js';
+import { MEDIA_SERVERS, normalizeServer, fileMime, hashFile, blossomAuth, authHeader, uploadMedia, discoverNip96, readNip96, userServers, findServer, neutralName } from '../src/core/media.js';
+import { inCategory } from '../src/core/catalog.js';
 
 test('fontes: Vimeo, incluindo vídeo não listado', () => {
   for (const link of ['https://vimeo.com/76979871', 'https://www.vimeo.com/76979871', 'https://player.vimeo.com/video/76979871',
@@ -37,17 +38,60 @@ test('fontes: Dailymotion e OK.ru', () => {
 });
 
 test('documentários: categoria depois de Animação, marcadores, hashtags e publicação', () => {
-  assert.deepEqual(Object.keys(CATEGORIES), ['filme', 'serie', 'anime', 'animacao', 'documentario']);
+  assert.deepEqual(Object.keys(CATEGORIES), ['filme', 'serie', 'curta', 'anime', 'animacao', 'documentario']);
   for (const text of ['[documentario] A', '[Documentário] A', '[DOCUMENTARIOS] A', '[documentary] A']) assert.equal(markerCategory(text), 'documentario', text);
   assert.equal(markerCategory('um documentario sem colchetes'), '');
   assert.equal(postTitle('[Documentário] O Rio https://youtu.be/dQw4w9WgXcQ').title, 'O Rio');
   assert.ok(SEARCH_TERMS.includes('documentario'));
   assert.equal(detectCategory(['serie', 'documentary']), 'documentario');
-  const built = buildVideoEvent({ title: 'Doc', category: 'documentario', links: 'https://vimeo.com/76979871', series: 'Planeta', season: '1', episode: '2', hashtags: 'film natureza' }, 100, 'd1');
+  const built = buildVideoEvent({ title: 'Doc', category: 'serie', style: 'documentario', links: 'https://vimeo.com/76979871', series: 'Planeta', season: '1', episode: '2', hashtags: 'film natureza' }, 100, 'd1');
   const item = parseVideoEvent({ ...built, id: '1'.repeat(64), pubkey: '2'.repeat(64) });
   assert.equal(item.category, 'documentario');
   assert.equal(item.episode, 2);
+  assert.equal(item.format, 'serie');
   assert.ok(!item.tags.includes('film'), 'sinônimo de outra categoria é descartado');
+});
+
+test('categorias: formato e tipo separados, curtas e publicações antigas', () => {
+  const link = 'https://youtu.be/dQw4w9WgXcQ';
+  const make = (form, d = 'k') => parseVideoEvent({ ...buildVideoEvent({ title: 'T', links: link, ...form }, 100, d), id: '1'.repeat(64), pubkey: '2'.repeat(64) });
+  const short = make({ category: 'curta', style: 'animacao', series: 'X', episode: '1' });
+  assert.deepEqual([short.format, short.style, short.category, short.series, short.episode], ['curta', 'animacao', 'animacao', '', null]);
+  assert.deepEqual([inCategory(short, 'curta'), inCategory(short, 'animacao'), inCategory(short, 'filme')], [true, true, false]);
+  for (const bad of [{ category: 'anime' }, { category: 'filme', style: 'serie' }, { category: '__proto__' }]) assert.throws(() => make(bad), JSON.stringify(bad));
+  assert.deepEqual(classify(['anime']), { format: '', style: 'anime', category: 'anime' });
+  assert.deepEqual(classify(['movie', 'shortfilm']), { format: 'curta', style: '', category: 'curta' });
+  // Uma publicação antiga só com "anime" ganha um formato ao ser editada.
+  const old = (extra) => ({ kind: 34235, created_at: 1, content: '', pubkey: '2'.repeat(64), id: '1'.repeat(64), tags: [['d', 'a'], ['title', 'A'], ['t', 'anime'], ['r', link], ...extra] });
+  assert.deepEqual([formFromEvent(old([])).category, formFromEvent(old([])).style], ['filme', 'anime']);
+  assert.equal(formFromEvent(old([['episode', '3']])).category, 'serie');
+  for (const text of ['[curta] A', '[Curtas] A', '[curta-metragem] A', '[curta metragem] A', '[short film] A']) {
+    assert.equal(markerCategory(text), 'curta', text);
+    assert.equal(postTitle(`${text} ${link}`).title, 'A', text);
+  }
+  assert.equal(markerCategory('[curta o canal]'), '');
+});
+
+test('envio: pomf2 primeiro, LiberMedia antes de "outro servidor"', () => {
+  assert.deepEqual(MEDIA_SERVERS.map((s) => s.id), ['pomf2', 'blossom.band', 'primal', 'nostrcheck', 'nostrmedia', 'libermedia', 'custom']);
+});
+
+test('envio: Pomf não assina nada e manda o arquivo com nome genérico', async () => {
+  const sent = [];
+  const server = findServer('pomf2');
+  const run = (reply, extra = {}) => uploadMedia({ file: Object.assign(new Blob([new Uint8Array([1, 2, 3, 4])]), { name: 'ferias da familia.MP4' }), mime: 'video/mp4', server,
+    sign: async () => assert.fail('não deveria assinar'), send: async (request) => { sent.push(request); return reply; }, ...extra });
+  const result = await run({ status: 200, text: JSON.stringify({ success: true, files: [{ url: 'https://pomf2.lain.la/f/abc.mp4' }] }) });
+  assert.deepEqual(result, { url: 'https://pomf2.lain.la/f/abc.mp4', mime: 'video/mp4', sha256: '', size: 4, protocol: 'pomf' });
+  assert.equal(sent.length, 1);
+  assert.deepEqual([sent[0].method, sent[0].url, sent[0].fileField, sent[0].fileName, sent[0].headers], ['POST', 'https://pomf2.lain.la/upload.php', 'files[]', 'equinox.mp4', {}]);
+  await assert.rejects(run({ status: 200, text: JSON.stringify({ success: false, description: 'cheio' }) }), /cheio/);
+  await assert.rejects(run({ status: 413, text: JSON.stringify({ success: false, description: 'too big' }) }), /too large.*too big/);
+  await assert.rejects(run({ status: 200, text: JSON.stringify({ success: true, files: [{ url: 'http://x.example/a.mp4' }] }) }), /https/);
+  const before = sent.length;
+  await assert.rejects(run({}, { hasher: async () => ({ sha256: 'a'.repeat(64), size: 1024 ** 3 + 1 }) }), /1\.00 GB limit of pomf2/);
+  assert.equal(sent.length, before);
+  assert.equal(neutralName('sem-extensao', 'video/x-estranho'), 'equinox');
 });
 
 test('upload: arquivo enviado sem extensão continua tocável e leva hash e tamanho', () => {
@@ -60,7 +104,7 @@ test('upload: arquivo enviado sem extensão continua tocável e leva hash e tama
 });
 
 test('upload: servidores, tipos de arquivo e hash em pedaços', async () => {
-  assert.equal(MEDIA_SERVERS[0].id, 'libermedia');
+  assert.equal(MEDIA_SERVERS[0].id, 'pomf2');
   assert.ok(MEDIA_SERVERS.every((s) => s.id === 'custom' || s.url.startsWith('https://')));
   assert.equal(normalizeServer('midia.example/caminho?x=1'), 'https://midia.example');
   for (const bad of ['', 'http://midia.example', 'javascript:alert(1)', 'localhost', 'https://usuario:senha@midia.example']) assert.equal(normalizeServer(bad), null, bad);

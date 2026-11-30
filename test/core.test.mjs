@@ -73,7 +73,7 @@ test('arquivos do Archive: um por episódio, em ordem natural, preferindo MP4', 
 });
 
 test('publicar e ler de volta (série com várias fontes)', () => {
-  const ev = sign(buildVideoEvent({ title: 'Ep 1', category: 'anime', series: 'Minha Série', season: '1', episode: '2',
+  const ev = sign(buildVideoEvent({ title: 'Ep 1', category: 'serie', style: 'anime', series: 'Minha Série', season: '1', episode: '2',
     links: `https://youtu.be/${YT}\nhttps://pomf2.lain.la/f/a.mp4`, hashtags: '#Ação, mecha' }));
   assert.ok(verifyEvent(ev));
   const item = parseVideoEvent(ev);
@@ -206,7 +206,7 @@ test('idioma: ISO, universal, outro e não informado', () => {
 
 test('edição mantém o endereço e a data original, e altera todos os campos', () => {
   const v1 = video({ language: 'pt', free: true, hashtags: 'curta cinema acao', summary: 'antes' });
-  const v2 = edit(v1, { title: 'Novo', category: 'anime', series: 'S', season: '2', episode: '3', language: 'ja',
+  const v2 = edit(v1, { title: 'Novo', category: 'serie', style: 'anime', series: 'S', season: '2', episode: '3', language: 'ja',
     links: 'https://pomf2.lain.la/f/a.mp4', originUrl: 'https://exemplo.org/', image: 'https://i.example/c.jpg',
     summary: 'depois', hashtags: 'mecha', nsfw: true, free: false }, 10);
   const a = parseVideoEvent(v1), b = parseVideoEvent(v2);
@@ -236,13 +236,15 @@ test('salvar sem mudar nada não perde informações', () => {
     assert.ok(saved.tags.some((s) => JSON.stringify(s) === JSON.stringify(tag)), `perdeu ${tag.join(' ')}`);
   }
   assert.ok(['curta', 'cinema'].every((h) => parseVideoEvent(saved).tags.includes(h)));
-  assert.equal(parseVideoEvent(saved).category, 'filme');
+  assert.equal(parseVideoEvent(saved).format, 'curta');
   assert.deepEqual(parseVideoEvent(saved).sources, parseVideoEvent(original).sources);
 });
 
 test('trocar a categoria remove sinônimos que mudariam a classificação', () => {
-  const prev = video({ category: 'anime', hashtags: 'animes acao' });
-  assert.equal(parseVideoEvent(edit(prev, { category: 'filme' })).category, 'filme');
+  const prev = video({ category: 'serie', style: 'anime', hashtags: 'animes series acao' });
+  const changed = parseVideoEvent(edit(prev, { category: 'filme', style: '' }));
+  assert.deepEqual([changed.format, changed.style, changed.category], ['filme', '', 'filme']);
+  assert.ok(changed.tags.includes('acao'));
 });
 
 test('trocar a ordem muda a fonte preferida; kinds não endereçáveis não são editáveis', () => {

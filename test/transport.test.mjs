@@ -30,9 +30,9 @@ const java = (...args) => new Promise((resolve, reject) => {
 });
 const decode = (word) => Buffer.from(word.slice(1), 'base64').toString('utf8');
 
-const send = (path) => async ({ method, url, headers, file, mime, fields }) => {
+const send = (path) => async ({ method, url, headers, file, mime, fields, fileField = 'file' }) => {
   const out = await java('send', method, url, file ? path : '-', mime || '-',
-    fields ? Object.entries(fields).map(([k, v]) => `${k}=${v}`).join('&') : '-', ...Object.entries(headers).flat());
+    fields ? Object.entries(fields).map(([k, v]) => `${k}=${v}`).join('&') : '-', fileField, ...Object.entries(headers).flat());
   if (out[0] === 'failure') throw mediaFailure({ failure: out[1], percent: Number(out[2]), detail: decode(out[3]) });
   return { status: Number(out[1]), reason: decode(out[2]), text: decode(out[3]) };
 };
@@ -161,6 +161,28 @@ test('transporte: multipart do NIP-96 entrega os campos e o arquivo', { skip: !h
   assert.equal(received.get('content_type'), 'video/mp4');
   assert.equal(received.get('file').name, 'video grande.mp4');
   assert.ok(Buffer.from(await received.get('file').arrayBuffer()).equals(bytes));
+});
+
+test('transporte: envio no formato Pomf, só com o campo do arquivo', { skip: !hasJava }, async () => {
+  let received;
+  const server = createServer((req, res) => {
+    const chunks = [];
+    req.on('data', (c) => chunks.push(c));
+    req.on('end', async () => {
+      received = await new Response(Buffer.concat(chunks), { headers: { 'content-type': req.headers['content-type'] } }).formData();
+      res.writeHead(200);
+      res.end(JSON.stringify({ success: true, files: [{ url: 'https://pomf2.lain.la/f/abc.mp4' }] }));
+    });
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  test.after(() => server.close());
+  const result = await uploadMedia({ file: { name: 'a.mp4', size: bytes.length }, mime: 'video/mp4',
+    server: { name: 'pomf', url: `http://127.0.0.1:${server.address().port}`, protocol: 'pomf', maxBytes: 1024 ** 3 },
+    sign: async () => assert.fail('não deveria assinar'), send: send(video), hasher: async () => ({ sha256: sha(bytes), size: bytes.length }) });
+  assert.equal(result.url, 'https://pomf2.lain.la/f/abc.mp4');
+  assert.deepEqual([...received.keys()], ['files[]']);
+  assert.ok(Buffer.from(await received.get('files[]').arrayBuffer()).equals(bytes));
+  await assert.rejects(send(video)({ method: 'POST', url: 'http://127.0.0.1:1/x', headers: {}, file: {}, mime: 'video/mp4', fields: {}, fileField: 'outro' }), (e) => e.code === 'blocked');
 });
 
 test('transporte: conexão recusada vira um erro legível', { skip: !hasJava }, async () => {

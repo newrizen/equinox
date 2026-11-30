@@ -298,7 +298,7 @@ final class MediaUploads {
 
     // ---------- Pedidos ao servidor ----------
 
-    /** `spec`: {method, url, headers, file?: identificador, fields?, mime?}. */
+    /** `spec`: {method, url, headers, file?: identificador, fields?, fileField?, fileName?, mime?}. */
     void request(final String id, final String spec) {
         final MediaTransport.Job job = start(id);
         new Thread(new Runnable() {
@@ -324,7 +324,8 @@ final class MediaUploads {
                     if (picked != null) {
                         request.file = source(picked);
                         request.size = picked.size;
-                        request.fileName = picked.name;
+                        request.fileName = json.optString("fileName", picked.name);
+                        request.fileField = json.optString("fileField", "file");
                         request.mime = json.optString("mime", picked.mime);
                         JSONObject fields = json.optJSONObject("fields");
                         if (fields != null) {

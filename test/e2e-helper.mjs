@@ -37,7 +37,7 @@ if (command === 'fixtures') {
       make(1, { title: 'Filme do Arquivo', category: 'filme', links: 'https://archive.org/details/item-teste', summary: 'Sinopse de teste.' }),
       make(2, { title: 'Piloto', category: 'serie', series: 'Série Teste', season: '1', episode: '1', links: yt }),
       make(3, { title: 'Segundo', category: 'serie', series: 'Série Teste', season: '1', episode: '2', links: 'https://odysee.com/@canal:a/video:b' }),
-      make(4, { title: 'Anime Direto', category: 'anime', links: `https://pomf2.lain.la/f/teste.webm\n${yt}` }),
+      make(4, { title: 'Anime Direto', category: 'filme', style: 'anime', links: `https://pomf2.lain.la/f/teste.webm\n${yt}` }),
       make(5, { title: '<img src=x onerror="window.pwned=1">', category: 'filme', links: yt }),
       make(6, { title: 'ADULTO ESCONDIDO', category: 'filme', links: yt, nsfw: true }),
       target.event,

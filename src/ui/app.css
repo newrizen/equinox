@@ -60,9 +60,12 @@ label input, label textarea, label select { display:block; margin-top:5px; color
 .avatar.small { width:28px; height:28px; font-size:12px; }
 .avatar.large { width:76px; height:76px; font-size:28px; border:3px solid var(--bg); margin:-38px 0 0 12px; }
 #nav .avatar span, .avatar span { font-size:inherit; }
-.card small.by { display:flex; align-items:center; gap:5px; min-width:0; margin-top:3px; }
-.card small.by .by-name { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:55%; }
-.card small.by > span:last-child { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.card-open { background:none; border:0; padding:0; text-align:left; display:flex; flex-direction:column; min-width:0; }
+.card small.by { display:flex; align-items:center; gap:5px; min-width:0; }
+.card-author { display:flex; align-items:center; gap:5px; min-width:0; max-width:60%; min-height:32px; background:none; border:0; padding:0; color:inherit; font:inherit; }
+.card-author .by-name { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.card-meta { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.card small.by .dot { flex:none; }
 .profile-card { display:flex; flex-direction:column; align-items:flex-start; margin-top:6px; }
 .banner { position:relative; width:100%; aspect-ratio:3/1; border-radius:14px; overflow:hidden; background:linear-gradient(135deg,#40306f 0%,#1d1f3b 55%,#8a5427 100%); }
 .banner img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; }

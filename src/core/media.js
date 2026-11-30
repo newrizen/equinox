@@ -19,14 +19,16 @@ export const HTTP_AUTH_KIND = 27235;
 // "auto": o app pergunta ao servidor qual protocolo ele aceita.
 // As notas repetem o que cada serviço anunciava quando a versão foi feita; podem mudar.
 export const MEDIA_SERVERS = [
-  { id: 'libermedia', name: 'LiberMedia', url: 'https://media.libernet.app', protocol: 'auto', site: 'https://media.libernet.app',
-    note: 'Preferred. LiberMedia\'s published app uploads through its own signed-in website, and Equinox has not confirmed that it accepts other apps. If it refuses, upload on its website and paste the link here.' },
+  { id: 'pomf2', name: 'pomf2.lain.la', url: 'https://pomf2.lain.la', protocol: 'pomf', maxBytes: 1024 ** 3, warn: true,
+    note: 'Please do not overdo uploads. The limit is 1 GB per file. This is not a Nostr server, so it is more likely to go offline.' },
   { id: 'blossom.band', name: 'blossom.band (nostr.build)', url: 'https://blossom.band', protocol: 'blossom',
     note: 'Its page announces free uploads of up to 20 MiB per file; larger files need a plan. Files with GPS data are rejected.' },
   { id: 'primal', name: 'Primal', url: 'https://blossom.primal.net', protocol: 'blossom', note: 'Limits are set by the provider.' },
   { id: 'nostrcheck', name: 'nostrcheck.me', url: 'https://cdn.nostrcheck.me', protocol: 'blossom', note: 'Limits are set by the provider.' },
   { id: 'nostrmedia', name: 'Nostrmedia', url: 'https://nostrmedia.com', protocol: 'blossom',
     note: 'Requires a paid plan. Direct uploads go up to 125 MB.' },
+  { id: 'libermedia', name: 'LiberMedia', url: 'https://media.libernet.app', protocol: 'auto', site: 'https://media.libernet.app',
+    note: 'LiberMedia\'s published app uploads through its own signed-in website, and Equinox has not confirmed that it accepts other apps. If it refuses, upload on its website and paste the link here.' },
   { id: 'custom', name: 'Other server', url: '', protocol: 'auto', note: 'Any Blossom or NIP-96 server.' },
 ];
 
@@ -140,7 +142,7 @@ function serverMessage(response) {
   const text = String(response.text || '').trim();
   try {
     const body = JSON.parse(text);
-    const message = body.message || body.error;
+    const message = body.message || body.error || body.description;
     return typeof message === 'string' ? message : '';
   } catch {
     // Alguns servidores (como o do Primal) respondem o motivo em texto puro.
@@ -177,6 +179,29 @@ export function readNip96(text) {
   const hash = value('x') || value('ox') || '';
   return { url: publicUrl(value('url')), sha256: /^[0-9a-f]{64}$/.test(hash) ? hash : '' };
 }
+
+/** Resposta do software Pomf: {success, files: [{url}]} ou {success: false, description}. */
+export function readPomf(text) {
+  const data = readJson(text);
+  if (data?.success === false) throw new Error(String(data.description || t('The media server did not return a usable https link.')).slice(0, 160));
+  return { url: publicUrl(data?.files?.[0]?.url), sha256: '' };
+}
+
+const EXTENSIONS = {
+  'image/jpeg': 'jpg', 'image/png': 'png', 'image/gif': 'gif', 'image/webp': 'webp',
+  'video/mp4': 'mp4', 'video/webm': 'webm', 'video/quicktime': 'mov', 'video/x-matroska': 'mkv', 'video/3gpp': '3gp',
+};
+
+/** Nome genérico: o nome original do arquivo pode revelar algo sobre a pessoa. */
+export function neutralName(name, mime) {
+  const own = /\.([a-z0-9]{1,5})$/i.exec(String(name || ''))?.[1]?.toLowerCase();
+  const extension = EXTENSIONS[mime] || own;
+  return extension ? `equinox.${extension}` : 'equinox';
+}
+
+export const tooLarge = (server, size) => (server.maxBytes && size > server.maxBytes
+  ? t('This file is larger than the {limit} limit of {name}.', { limit: formatSize(server.maxBytes), name: server.name })
+  : '');
 
 const related = (a, b) => a === b || a.endsWith(`.${b}`) || b.endsWith(`.${a}`);
 
@@ -247,7 +272,18 @@ export async function uploadMedia({ file, mime, server, sign, send, hasher = (on
     const hash = typeof prepared === 'string' ? prepared : prepared.sha256;
     const size = typeof prepared === 'string' ? file.size : prepared.size;
     if (!size) throw new Error(t('The file is empty.'));
+    if (tooLarge(server, size)) throw new Error(tooLarge(server, size));
     stop();
+
+    // Pomf não é um servidor do Nostr: não há assinatura nem autorização.
+    if (protocol === 'pomf') {
+      onStage('uploading', 0);
+      const reply = await call({ method: 'POST', url: `${server.url}/upload.php`, headers: {}, file, mime, fields: {},
+        fileField: 'files[]', fileName: neutralName(file.name, mime),
+        onProgress: (fraction) => (fraction >= 1 ? onStage('processing') : onStage('uploading', fraction)) });
+      if (!ok(reply)) throw refusal(reply);
+      return { url: readPomf(reply.text).url, mime, sha256: '', size, protocol };
+    }
     onStage('signing');
     const template = protocol === 'nip96' ? httpAuth(apiUrl, 'POST', hash, clock()) : blossomAuth(hash, server.url, clock());
     const event = await sign(template);
@@ -304,7 +340,7 @@ export async function uploadMedia({ file, mime, server, sign, send, hasher = (on
 }
 
 /** Envio pelo navegador (desenvolvimento). No Android o envio é nativo. */
-export function xhrSend({ method, url, headers, file, fields, onProgress, signal }) {
+export function xhrSend({ method, url, headers, file, fields, fileField = 'file', fileName, onProgress, signal }) {
   return new Promise((resolve, reject) => {
     if (signal?.aborted) { reject(cancelled()); return; }
     const xhr = new XMLHttpRequest();
@@ -314,7 +350,7 @@ export function xhrSend({ method, url, headers, file, fields, onProgress, signal
     if (fields) {
       body = new FormData();
       for (const [name, value] of Object.entries(fields)) body.append(name, value);
-      body.append('file', file, file.name || 'upload');
+      body.append(fileField, file, fileName || file.name || 'upload');
     }
     // Sem tempo limite para o arquivo: um vídeo grande pode demorar; há o botão Cancelar.
     if (!file) xhr.timeout = 15000;

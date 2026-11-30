@@ -33,7 +33,7 @@ public final class TransportHarness {
      * digest ARQUIVO
      * check MÉTODO ENDEREÇO temArquivo
      * header NOME VALOR
-     * send MÉTODO ENDEREÇO ARQUIVO|- TIPO|- campos(k=v&k=v)|- [nome valor]...
+     * send MÉTODO ENDEREÇO ARQUIVO|- TIPO|- campos(k=v&k=v, vazio ou -) campoDoArquivo [nome valor]...
      */
     public static void main(String[] args) throws Exception {
         try {
@@ -60,10 +60,14 @@ public final class TransportHarness {
                 if (!"-".equals(args[5])) {
                     request.fields = new LinkedHashMap<String, String>();
                     for (String pair : args[5].split("&")) {
+                        if (pair.isEmpty()) {
+                            continue;
+                        }
                         request.fields.put(pair.split("=")[0], pair.split("=", 2)[1]);
                     }
                 }
-                for (int i = 6; i + 1 < args.length; i += 2) {
+                request.fileField = args[6];
+                for (int i = 7; i + 1 < args.length; i += 2) {
                     MediaTransport.header(request, args[i], args[i + 1]);
                 }
                 MediaTransport.Reply reply = MediaTransport.send(request, QUIET, new MediaTransport.Job());

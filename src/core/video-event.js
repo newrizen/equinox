@@ -7,16 +7,21 @@ import { t } from './i18n.js';
 
 export const VIDEO_KINDS = [21, 22, 34235, 34236];
 // Rótulos em inglês; a interface traduz com t().
-export const CATEGORIES = { filme: 'Movies', serie: 'Series', anime: 'Anime', animacao: 'Animation', documentario: 'Documentaries' };
-export const CATEGORY_SINGULAR = { filme: 'Movie', serie: 'TV series', anime: 'Anime', animacao: 'Animation', documentario: 'Documentary' };
+// Um título tem um formato e, se for o caso, também um tipo (anime, animação ou documentário).
+export const FORMATS = { filme: 'Movies', serie: 'Series', curta: 'Short films' };
+export const STYLES = { anime: 'Anime', animacao: 'Animation', documentario: 'Documentaries' };
+export const CATEGORIES = { ...FORMATS, ...STYLES };
+export const FORMAT_SINGULAR = { filme: 'Movie', serie: 'TV series', curta: 'Short film' };
+export const STYLE_SINGULAR = { anime: 'Anime', animacao: 'Animation', documentario: 'Documentary' };
 
-// A ordem importa: um anime ou documentário costuma ter também a tag "serie" ou "filme".
+// Em cada grupo a ordem importa: um curta costuma ter também a tag "filme".
 export const CATEGORY_TAGS = {
   documentario: ['documentario', 'documentário', 'documentarios', 'documentários', 'documentary', 'documentaries'],
   anime: ['anime', 'animes'],
   animacao: ['animacao', 'animação', 'animation', 'cartoon', 'cartoons'],
   serie: ['serie', 'series', 'série', 'séries', 'seriado', 'tvshow', 'tvseries'],
-  filme: ['filme', 'filmes', 'movie', 'movies', 'film', 'films', 'cinema', 'curta', 'shortfilm'],
+  curta: ['curta', 'curtas', 'curtametragem', 'curta-metragem', 'curtasmetragens', 'shortfilm', 'shortfilms', 'short-film'],
+  filme: ['filme', 'filmes', 'movie', 'movies', 'film', 'films', 'cinema'],
 };
 
 const NSFW_TAGS = new Set(['nsfw', 'porn', 'porno', 'hentai', 'xxx', 'adult', 'sex', 'nude', 'nudes']);
@@ -43,7 +48,9 @@ function parsePost(ev) {
     if (source && !sources.some((s) => s.url === source.url)) sources.push(source);
   }
   if (!sources.length) return null;
-  const byTag = detectCategory(hashtags);
+  const kinds = classify(hashtags, marker);
+  // Sem nenhuma indicação, um post é tratado como filme.
+  if (!kinds.format && !kinds.style) Object.assign(kinds, { format: 'filme', category: 'filme' });
   const { title, summary } = postTitle(ev.content);
   return {
     id: ev.id, pubkey: ev.pubkey, kind: 1, address: null,
@@ -51,7 +58,7 @@ function parsePost(ev) {
     title, summary: clip(summary, 4000),
     image: [media.image, ...sources.map((s) => s.thumb)].find((u) => safeHttpsUrl(u)) || '',
     tags: hashtags.slice(0, 30),
-    category: marker || (byTag === 'outros' ? 'filme' : byTag),
+    ...kinds,
     series: '', season: null, episode: null, duration: null,
     free: false, nsfw: isAdult(ev, hashtags), sources, originUrl: '', ...readLanguage(ev.tags),
     event: ev,
@@ -74,13 +81,19 @@ export function parseImeta(tag) {
   return meta;
 }
 
-export function detectCategory(tags) {
-  const set = new Set(tags.map((t) => t.toLowerCase()));
-  for (const [category, names] of Object.entries(CATEGORY_TAGS)) {
-    if (names.some((n) => set.has(n))) return category;
-  }
-  return 'outros';
+function detectIn(group, set) {
+  return Object.keys(CATEGORY_TAGS).find((key) => Object.hasOwn(group, key) && CATEGORY_TAGS[key].some((n) => set.has(n))) || '';
 }
+
+/** Formato e tipo a partir das hashtags; `category` é o principal (o tipo, quando há). */
+export function classify(tags, marker = '') {
+  const set = new Set(tags.map((t) => t.toLowerCase()));
+  const format = (Object.hasOwn(FORMATS, marker) && marker) || detectIn(FORMATS, set);
+  const style = (Object.hasOwn(STYLES, marker) && marker) || detectIn(STYLES, set);
+  return { format, style, category: marker || style || format || 'outros' };
+}
+
+export const detectCategory = (tags) => classify(tags).category;
 
 export function addressOf(ev) {
   if (ev.kind < 30000 || ev.kind >= 40000) return null;
@@ -146,7 +159,7 @@ export function parseVideoEvent(ev) {
     summary: clip(ev.content || first(ev, 'summary'), 4000),
     image,
     tags: hashtags.slice(0, 30),
-    category: detectCategory(hashtags),
+    ...classify(hashtags),
     series: clip(first(ev, 'series'), 200).trim(),
     season: toInt(first(ev, 'season')),
     episode: toInt(first(ev, 'episode')),
@@ -167,8 +180,10 @@ const MANAGED = new Set(['d', 'title', 'published_at', 'alt', 'imeta', 'url', 'm
 
 export const isEditable = (item) => Boolean(item?.event && (item.kind === 34235 || item.kind === 34236));
 
-// Sinônimo de OUTRA categoria mudaria a classificação do título.
-const conflictsWith = (tag, category) => Object.entries(CATEGORY_TAGS).some(([key, names]) => key !== category && names.includes(tag));
+// Sinônimo de uma categoria NÃO escolhida mudaria a classificação do título.
+// Um curta também é um filme: "movie" ou "cinema" podem ficar nele.
+const conflictsWith = (tag, chosen) => Object.entries(CATEGORY_TAGS).some(([key, names]) => names.includes(tag)
+  && !chosen.includes(key) && !(key === 'filme' && chosen.includes('curta')));
 const isLanguageTag = (t) => t[0] === 'language-name' ||
   (t[0] === 'L' && LANGUAGE_NAMESPACES.includes(t[1])) || (t[0] === 'l' && LANGUAGE_NAMESPACES.includes(t[2]));
 
@@ -179,7 +194,9 @@ export function formFromEvent(ev) {
   const autoThumbs = new Set(item.sources.map((s) => s.thumb));
   return {
     title: item.title,
-    category: CATEGORIES[item.category] ? item.category : 'filme',
+    // Publicações antigas só com o tipo (ex.: anime) recebem um formato pelo que têm.
+    category: item.format || (item.series || item.episode !== null ? 'serie' : 'filme'),
+    style: item.style,
     series: item.series,
     season: item.season === null ? '' : String(item.season),
     episode: item.episode === null ? '' : String(item.episode),
@@ -189,7 +206,7 @@ export function formFromEvent(ev) {
     languageName: item.languageName,
     image: first(ev, 'image') || first(ev, 'thumb') || metaImages.find((u) => !autoThumbs.has(u)) || '',
     summary: ev.content || first(ev, 'summary') || '',
-    hashtags: all(ev, 't').map((t) => t[1]).filter((t) => t && !['equinox', item.category].includes(t.toLowerCase())).join(' '),
+    hashtags: all(ev, 't').map((t) => t[1]).filter((t) => t && !['equinox', item.format, item.style].includes(t.toLowerCase())).join(' '),
     nsfw: item.nsfw,
     free: item.free,
   };
@@ -203,7 +220,8 @@ export function formFromEvent(ev) {
 export function buildVideoEvent(form, now = Math.floor(Date.now() / 1000), dTag = randomId(), previous = null) {
   const title = (form.title || '').trim();
   if (!title) throw new Error(t('Enter a title.'));
-  if (!CATEGORIES[form.category]) throw new Error(t('Choose a category.'));
+  const style = form.style || '';
+  if (!Object.hasOwn(FORMATS, form.category) || (style && !Object.hasOwn(STYLES, style))) throw new Error(t('Choose a category.'));
   const links = (form.links || '').split(/\s+/).filter(Boolean);
   if (!links.length) throw new Error(t('Enter at least one video link.'));
 
@@ -267,9 +285,10 @@ export function buildVideoEvent(form, now = Math.floor(Date.now() / 1000), dTag 
   }
   if (previous) tags.push(...all(previous, 'origin').filter((t) => !safeHttpsUrl(t[3])));
   const extra = (form.hashtags || '').split(/[\s,#]+/).filter(Boolean).map((t) => t.toLowerCase());
-  const keptExtra = extra.filter((t) => !conflictsWith(t, form.category));
-  for (const t of new Set([form.category, 'equinox', ...keptExtra])) tags.push(['t', t]);
-  if (form.category !== 'filme') {
+  const chosen = [form.category, style].filter(Boolean);
+  const keptExtra = extra.filter((t) => !conflictsWith(t, chosen));
+  for (const t of new Set([...chosen, 'equinox', ...keptExtra])) tags.push(['t', t]);
+  if (form.category === 'serie') {
     const series = (form.series || '').trim();
     if (series) tags.push(['series', series]);
     for (const key of ['season', 'episode']) {

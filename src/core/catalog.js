@@ -32,7 +32,7 @@ export class Catalog {
     const q = fold(query || '').trim();
     return [...this.items.values()]
       .filter((i) => (showNsfw || !i.nsfw) && !muted.has(i.pubkey))
-      .filter((i) => !category || i.category === category)
+      .filter((i) => !category || inCategory(i, category))
       .filter((i) => matchesLanguage(i, language))
       .filter((i) => !q || fold(`${i.title} ${i.series} ${i.tags.join(' ')}`).includes(q))
       .sort((a, b) => b.publishedAt - a.publishedAt);
@@ -46,6 +46,9 @@ function isDeletedBy(item, del) {
     (t[0] === 'e' && t[1] === item.id) ||
     (t[0] === 'a' && item.address && t[1] === item.address && del.created_at >= item.createdAt));
 }
+
+/** Um título aparece no formato dele e também no tipo (ex.: série e anime). */
+export const inCategory = (item, category) => item.format === category || item.style === category;
 
 export const keyOf = (item) => item.address || item.id;
 
