@@ -103,6 +103,8 @@ Itens que os testes automatizados **não** cobrem:
 - [ ] Reprodução real de Vimeo, Dailymotion e OK.ru, inclusive tela cheia
 - [ ] Envio de foto e de vídeo (pequeno e grande) pelo seletor do Android, com Amber e com nsec; cancelar um envio
 - [ ] Envio ao LiberMedia (confirmar se ele aceita)
+- [ ] Em cada servidor que falhar, copiar os "Detalhes técnicos"
+- [ ] Foto JPEG tirada na vertical chega em pé e sem localização
 - [ ] HLS (`.m3u8`)
 - [ ] Tela cheia, rotação e botão voltar
 - [ ] Pausa ao sair do app

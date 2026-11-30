@@ -8,6 +8,7 @@ import { Catalog, groupSeries, keyOf, seriesKey, compareEpisodes } from '../core
 import { createProfileStore, avatar, picture } from './profiles.js';
 import { createSocial } from './social.js';
 import { createUploadPanel } from './uploader.js';
+import { userServers, SERVER_LIST_KIND } from '../core/media.js';
 import { classifyQuery, resolveNip05, profileMatches } from '../core/lookup.js';
 import { normalizeStore, upsertAccount, removeAccount, findAccount } from '../core/accounts.js';
 import { VIDEO_KINDS, CATEGORIES, CATEGORY_SINGULAR, buildVideoEvent, parseVideoEvent, formFromEvent, isEditable, isSelected } from '../core/video-event.js';
@@ -120,6 +121,10 @@ async function copy(text, message) {
 const fetchProfileEvent = async (pubkey, maxWait) => latestEvent(
   (await pool.querySync(readRelays(), { kinds: [0], authors: [pubkey] }, { maxWait }))
     .filter((ev) => ev.pubkey === pubkey && ev.kind === 0));
+
+/** Servidores de mídia que a conta publicou (kind 10063, BUD-03). */
+const mediaServerList = async (pubkey) => userServers(
+  await pool.querySync(settings.relays, { kinds: [SERVER_LIST_KIND], authors: [pubkey] }, { maxWait: 4000 }), pubkey);
 
 const displayName = (profile, pubkey) => String(profile.display_name || profile.name || '').slice(0, 60)
   || `${nip19.npubEncode(pubkey).slice(0, 12)}…`;
@@ -448,7 +453,7 @@ const screens = {
           if (view() === state) render();
           return true;
         } });
-        state.uploader = createUploadPanel({ signer: owner, copy, targets: [
+        state.uploader = createUploadPanel({ signer: owner, copy, ownServers: () => mediaServerList(owner.pubkey), targets: [
           image('picture', 'picture', t('Upload picture')), image('banner', 'banner', t('Upload banner')),
         ] });
       }
@@ -839,7 +844,7 @@ const screens = {
         if (view() === state) render();
         return true;
       };
-      state.uploader = createUploadPanel({ signer, copy, targets: [
+      state.uploader = createUploadPanel({ signer, copy, ownServers: () => mediaServerList(signer.pubkey), targets: [
         { id: 'video', kind: 'video', label: t('Upload video'), done: finished((draft, result) => {
           draft.uploads = { ...draft.uploads, [result.url]: { mime: result.mime, sha256: result.sha256, size: result.size } };
           const lines = (draft.links || '').split(/\s+/).filter(Boolean);

@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import { parseSource, SOURCE_LABELS } from '../src/core/sources.js';
 import { buildVideoEvent, parseVideoEvent, detectCategory, CATEGORIES } from '../src/core/video-event.js';
 import { markerCategory, postTitle, SEARCH_TERMS } from '../src/core/selection.js';
-import { MEDIA_SERVERS, normalizeServer, fileMime, hashFile, blossomAuth, authHeader, uploadMedia, discoverNip96, readNip96 } from '../src/core/media.js';
+import { MEDIA_SERVERS, normalizeServer, fileMime, hashFile, blossomAuth, authHeader, uploadMedia, discoverNip96, readNip96, userServers } from '../src/core/media.js';
 
 test('fontes: Vimeo, incluindo vídeo não listado', () => {
   for (const link of ['https://vimeo.com/76979871', 'https://www.vimeo.com/76979871', 'https://player.vimeo.com/video/76979871',
@@ -87,22 +87,53 @@ const hash = createHash('sha256').update(new Uint8Array([1, 2, 3, 4])).digest('h
 const sign = async (template) => ({ ...template, id: 'x', sig: 'y' });
 const json = (body, status = 200) => ({ ok: status < 300, status, json: async () => body });
 
-test('upload: Blossom envia PUT com o hash e tenta base64url se a autorização for recusada', async () => {
+const putOk = { status: 200, text: JSON.stringify({ url: `https://midia.example/${hash}.mp4`, sha256: hash }) };
+const encodingOf = (request) => (/[+/=]/.test(request.headers.Authorization.slice(6)) ? 'base64' : 'ambos');
+
+test('upload: Blossom faz a pré-checagem do BUD-06 e envia o PUT com o hash', async () => {
   const sent = [];
   const result = await uploadMedia({ file, mime: 'video/mp4', server: { url: 'https://midia.example', protocol: 'blossom' }, sign,
-    send: async (request) => {
-      sent.push(request);
-      return sent.length === 1 ? { status: 401, text: '' } : { status: 200, text: JSON.stringify({ url: `https://midia.example/${hash}.mp4`, sha256: hash }) };
-    } });
-  assert.equal(sent.length, 2);
-  assert.equal(sent[0].method, 'PUT');
+    send: async (request) => { sent.push(request); return request.method === 'HEAD' ? { status: 200, text: '' } : putOk; } });
+  assert.deepEqual(sent.map((r) => r.method), ['HEAD', 'PUT']);
   assert.equal(sent[0].url, 'https://midia.example/upload');
-  assert.equal(sent[0].headers['X-SHA-256'], hash);
+  assert.equal(sent[0].file, undefined);
+  assert.deepEqual([sent[0].headers['X-SHA-256'], sent[0].headers['X-Content-Type'], sent[0].headers['X-Content-Length']], [hash, 'video/mp4', '4']);
+  assert.equal(sent[1].headers['X-SHA-256'], hash);
+  assert.equal(sent[1].file, file);
   assert.deepEqual(result, { url: `https://midia.example/${hash}.mp4`, mime: 'video/mp4', sha256: hash, size: 4, protocol: 'blossom' });
 });
 
+test('upload: autorização recusada no PUT troca a codificação; 400 já pré-aprovado não reenvia', async () => {
+  const run = async (head, puts) => {
+    const sent = [];
+    const outcome = await uploadMedia({ file, mime: 'video/mp4', server: { url: 'https://midia.example', protocol: 'blossom' }, sign,
+      send: async (request) => { if (request.method === 'HEAD') return head; sent.push(request); return puts[sent.length - 1]; } })
+      .then(() => 'ok', (error) => error.message);
+    return [sent, outcome];
+  };
+  const [retried, first] = await run({ status: 404, text: '' }, [{ status: 401, text: '' }, putOk]);
+  assert.equal(first, 'ok');
+  assert.equal(retried.length, 2);
+  assert.doesNotMatch(retried[1].headers.Authorization.slice(6), /[+/=]/);
+  assert.equal(encodingOf(retried[1]), 'ambos');
+  const [once, message] = await run({ status: 200, text: '' }, [{ status: 400, text: 'unsupported file type' }]);
+  assert.equal(once.length, 1);
+  assert.match(message, /400.*unsupported file type/);
+  // Se as duas codificações falham, vale o motivo da primeira.
+  const [, kept] = await run({ status: 404, text: '' }, [{ status: 401, text: '', reason: 'conta necessária' }, { status: 401, text: '', reason: 'invalid base64' }]);
+  assert.match(kept, /conta necessária/);
+});
+
+test('upload: lista de servidores da pessoa (kind 10063)', () => {
+  const me = '1'.repeat(64);
+  const list = (created_at, ...urls) => ({ kind: 10063, pubkey: me, created_at, tags: urls.map((u) => ['server', u]) });
+  assert.deepEqual(userServers([list(1, 'https://velho.example'), list(2, 'https://a.example/', 'http://inseguro.example', 'sem-protocolo.example', 'https://b.example/caminho', 'https://a.example'),
+    { ...list(3, 'https://outro.example'), pubkey: '2'.repeat(64) }], me), ['https://a.example', 'https://b.example']);
+  assert.deepEqual(userServers([], me), []);
+});
+
 test('upload: recusa, resposta adulterada e link inseguro viram erro', async () => {
-  const run = (response) => uploadMedia({ file, mime: 'video/mp4', server: { url: 'https://midia.example', protocol: 'blossom' }, sign, send: async () => response });
+  const run = (response) => uploadMedia({ file, mime: 'video/mp4', server: { url: 'https://midia.example', protocol: 'blossom' }, sign, send: async (request) => (request.method === 'HEAD' ? { status: 200, text: '' } : response) });
   await assert.rejects(run({ status: 413, text: '', reason: 'max 20MB' }), /too large.*max 20MB/);
   await assert.rejects(run({ status: 200, text: JSON.stringify({ url: 'https://midia.example/a.mp4', sha256: 'c'.repeat(64) }) }), /different file/);
   await assert.rejects(run({ status: 200, text: JSON.stringify({ url: 'http://midia.example/a.mp4' }) }), /https/);
@@ -114,6 +145,7 @@ test('upload: modo automático usa NIP-96 quando o servidor anuncia', async () =
   const result = await uploadMedia({ file, mime: 'video/mp4', server: { url: 'https://midia.example', protocol: 'auto' }, sign,
     fetcher: async () => json({ api_url: '/api/nip96' }),
     send: async (request) => {
+      if (request.method === 'HEAD') return { status: 404, text: '' };
       sent.push(request);
       return { status: 201, text: JSON.stringify({ status: 'success', nip94_event: { tags: [['url', 'https://cdn.midia.example/a.mp4'], ['ox', hash]] } }) };
     } });
@@ -127,8 +159,8 @@ test('upload: modo automático usa NIP-96 quando o servidor anuncia', async () =
 test('upload: automático sem protocolo compatível não assina nem envia nada', async () => {
   let signed = 0;
   await assert.rejects(uploadMedia({ file, mime: 'video/mp4', server: { url: 'https://midia.example', protocol: 'auto' },
-    sign: async (x) => { signed++; return x; }, send: async () => assert.fail('não deveria enviar'),
-    fetcher: async () => { throw new TypeError('CORS'); } }), (error) => error.unsupported === true);
+    sign: async (x) => { signed++; return x; }, send: async (request) => { assert.equal(request.method, 'HEAD'); return { status: 404, text: '' }; },
+    fetcher: async () => { throw new TypeError('CORS'); } }), (error) => error.unsupported === true && /HEAD .* HTTP 404/.test(error.log.join()));
   assert.equal(signed, 0);
 });
 

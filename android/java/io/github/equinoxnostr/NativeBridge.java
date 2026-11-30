@@ -9,7 +9,6 @@ import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.database.Cursor;
 import android.net.Uri;
-import android.os.SystemClock;
 import android.view.WindowManager;
 import android.webkit.JavascriptInterface;
 
@@ -38,12 +37,13 @@ final class NativeBridge {
     private final byte[] token;
     private final SecureStore store;
     private volatile String pendingId;
-    private volatile long pickerAllowedAt;
+    final MediaUploads media;
 
     NativeBridge(MainActivity activity, String token) {
         this.activity = activity;
         this.token = token.getBytes();
         this.store = new SecureStore(activity);
+        this.media = new MediaUploads(activity);
     }
 
     private boolean allowed(String candidate) {
@@ -67,19 +67,42 @@ final class NativeBridge {
         }
     }
 
-    /** A interface avisa antes de abrir o seletor de arquivos; players incorporados não têm o token. */
+    // ---------- Envio de arquivos ----------
+
+    /** Abre o seletor do Android. Players incorporados não têm o token. */
     @JavascriptInterface
-    public void allowFilePicker(String auth) {
+    public void mediaPick(String auth, String id, String kind) {
         if (allowed(auth)) {
-            pickerAllowedAt = SystemClock.elapsedRealtime();
+            media.pick(id, kind);
         }
     }
 
-    /** Vale uma vez, e só logo depois do toque no botão de envio. */
-    boolean consumeFilePicker() {
-        long at = pickerAllowedAt;
-        pickerAllowedAt = 0;
-        return at != 0 && SystemClock.elapsedRealtime() - at < 5000;
+    @JavascriptInterface
+    public void mediaPrepare(String auth, String id, String file, boolean cleanImage) {
+        if (allowed(auth)) {
+            media.prepare(id, file, cleanImage);
+        }
+    }
+
+    @JavascriptInterface
+    public void mediaRequest(String auth, String id, String spec) {
+        if (allowed(auth)) {
+            media.request(id, spec);
+        }
+    }
+
+    @JavascriptInterface
+    public void mediaCancel(String auth, String id) {
+        if (allowed(auth)) {
+            media.cancel(id);
+        }
+    }
+
+    @JavascriptInterface
+    public void mediaRelease(String auth, String file) {
+        if (allowed(auth)) {
+            media.release(file);
+        }
     }
 
     @JavascriptInterface
@@ -313,10 +336,14 @@ final class NativeBridge {
     }
 
     private void deliver(JSONObject response) {
-        // JSON é uma expressão JavaScript válida; U+2028/2029 são escapados por garantia.
         activity.runScript("window.__equinoxSignerResult && window.__equinoxSignerResult("
-                + response.toString()
+                + asScript(response) + ")");
+    }
+
+    // JSON é uma expressão JavaScript válida; U+2028/2029 são escapados por garantia.
+    static String asScript(JSONObject value) {
+        return value.toString()
                 .replace(String.valueOf((char) 0x2028), "\\" + "u2028")
-                .replace(String.valueOf((char) 0x2029), "\\" + "u2029") + ")");
+                .replace(String.valueOf((char) 0x2029), "\\" + "u2029");
     }
 }

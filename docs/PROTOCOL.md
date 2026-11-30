@@ -110,15 +110,22 @@ A página de usuário mostra os títulos dele que fazem parte da seleção e que
 |---|---|
 | LiberMedia (padrão) | automático |
 | blossom.band, Primal, nostrcheck.me, Nostrmedia | Blossom |
+| Servidores da sua lista (kind 10063) | Blossom |
 | Outro (endereço `https` digitado) | automático |
 
-No modo automático, o app procura `/.well-known/nostr/nip96.json` (NIP-96). Sem ele, testa se `/upload` (Blossom) aceita pedidos de outros apps. Se nenhum responder, nada é assinado nem enviado. O envio próprio do site do LiberMedia usa uma sessão interna do site e **não** é usado pelo Equinox; o suporte do LiberMedia aos protocolos abertos não foi confirmado.
+No Android, o arquivo é lido, resumido (SHA-256) e enviado pelo código nativo (`MediaTransport.java`). Assim o envio não depende de CORS, e o app recebe o código HTTP e o motivo da recusa. Em caso de erro, "Detalhes técnicos" mostra cada pedido e resposta, sem o cabeçalho de autorização.
 
-- **Blossom (BUD-02, BUD-11):** `PUT /upload` com autorização kind 24242 limitada ao hash do arquivo, ao servidor e a uma hora. A codificação é base64 comum; se o servidor responder 400 ou 401, o app tenta uma vez em base64url, a forma pedida pela versão atual da especificação.
-- **NIP-96 (descontinuado, mantido para servidores antigos):** `POST` com autorização NIP-98 (kind 27235). O endereço anunciado precisa ser do mesmo domínio (ou subdomínio). Delegação e processamento posterior não são acompanhados.
-- O vídeo publicado leva `m`, `x` (hash devolvido pelo servidor) e `size` na tag `imeta`.
+- **Modo automático:** primeiro Blossom (`HEAD /upload`); o NIP-96 só é procurado se o servidor não responder como Blossom. Se nenhum responder, nada é assinado nem enviado. O envio do site do LiberMedia (`/api/upload`, com sessão própria) **não** é usado; o suporte do LiberMedia aos protocolos abertos não foi confirmado.
+- **Lista do usuário (BUD-03, NIP-B7):** os servidores do `kind:10063` aparecem como opções. Sem uma escolha anterior, o primeiro da lista vem selecionado. O Equinox não cria nem altera essa lista.
+- **Pré-checagem (BUD-06):** `HEAD /upload` com hash, tipo e tamanho. Respostas 402, 403, 413 e 415 encerram o envio antes de o arquivo sair do aparelho.
+- **Autorização (BUD-11):** kind 24242 limitada ao hash, ao servidor e a uma hora. **Desvio consciente:** a especificação exige base64url, mas há servidores em uso que só leem o base64 comum (no código do servidor do Primal, por exemplo). O app testa o base64 comum e, se recusado, o base64url.
+- **Envio (BUD-02):** `PUT /upload` com `Content-Type`, `Content-Length` e `X-SHA-256`.
+- **NIP-96 (`unrecommended`, mantido para servidores antigos):** `POST` com autorização NIP-98 (kind 27235). O endereço anunciado precisa ser do mesmo domínio (ou subdomínio). Delegação e processamento posterior não são acompanhados.
+- O vídeo publicado leva `m`, `x` (hash devolvido pelo servidor) e `size` na tag `imeta` (NIP-92).
 - Fotos JPEG são redesenhadas antes do envio, o que remove os metadados. Vídeos, PNG, GIF e WebP vão sem alteração.
 - Os limites e planos mostrados no app podem mudar. O Equinox não apaga arquivos já enviados.
+
+Não implementado: espelhar o arquivo em outros servidores da lista (BUD-04) e procurar em outros servidores um arquivo que saiu do ar (parte de leitura do NIP-B7).
 
 ## Link da fonte original
 

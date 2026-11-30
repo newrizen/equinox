@@ -9,16 +9,18 @@ export const UPLOAD_STAGES = {
   reading: 'Preparing the file… {percent}%',
   signing: 'Waiting for the signature…',
   uploading: 'Uploading… {percent}%',
+  processing: 'File sent. Waiting for the server to answer…',
 };
 
 export const BLOSSOM_AUTH_KIND = 24242;
+export const SERVER_LIST_KIND = 10063; // BUD-03: servidores de mídia escolhidos pela pessoa
 export const HTTP_AUTH_KIND = 27235;
 
 // "auto": o app pergunta ao servidor qual protocolo ele aceita.
 // As notas repetem o que cada serviço anunciava quando a versão foi feita; podem mudar.
 export const MEDIA_SERVERS = [
   { id: 'libermedia', name: 'LiberMedia', url: 'https://media.libernet.app', protocol: 'auto', site: 'https://media.libernet.app',
-    note: 'Preferred. Equinox could not confirm that LiberMedia accepts uploads from other apps. If it refuses, upload on its website and paste the link here.' },
+    note: 'Preferred. LiberMedia\'s published app uploads through its own signed-in website, and Equinox has not confirmed that it accepts other apps. If it refuses, upload on its website and paste the link here.' },
   { id: 'blossom.band', name: 'blossom.band (nostr.build)', url: 'https://blossom.band', protocol: 'blossom',
     note: 'Its page announces free uploads of up to 20 MiB per file; larger files need a plan. Files with GPS data are rejected.' },
   { id: 'primal', name: 'Primal', url: 'https://blossom.primal.net', protocol: 'blossom', note: 'Limits are set by the provider.' },
@@ -93,6 +95,34 @@ export function authHeader(event, urlSafe = false) {
   return `Nostr ${urlSafe ? encoded.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '') : encoded}`;
 }
 
+/** Servidores da lista kind 10063 mais recente, na ordem escolhida pela pessoa. */
+export function userServers(events, pubkey) {
+  const latest = (events || []).filter((ev) => ev.kind === SERVER_LIST_KIND && ev.pubkey === pubkey)
+    .sort((a, b) => b.created_at - a.created_at)[0];
+  const urls = (latest?.tags || []).filter((tag) => tag[0] === 'server')
+    .map((tag) => (/^https:/i.test(String(tag[1] || '')) ? normalizeServer(tag[1]) : null));
+  return [...new Set(urls.filter(Boolean))].slice(0, 5);
+}
+
+// Falhas do envio nativo (MediaTransport.java).
+export const MEDIA_FAILURES = {
+  dns: 'The server address was not found. Check your connection.',
+  connect: 'Could not connect to the server.',
+  tls: 'The secure connection to the server failed.',
+  timeout: 'The server took too long to answer.',
+  dropped: 'The connection dropped while sending ({percent}% sent). The server may have refused the file.',
+  network: 'The connection to the server failed.',
+  file: 'Could not read the chosen file. Choose it again, or download it to the phone first.',
+  image: 'Could not prepare the image.',
+  blocked: 'Equinox blocked this request for safety.',
+};
+
+export function mediaFailure({ failure, detail = '', percent = 0 }) {
+  if (failure === 'cancelled') return cancelled();
+  const message = t(MEDIA_FAILURES[failure] || MEDIA_FAILURES.network, { percent });
+  return Object.assign(new Error(message), { code: failure, technical: String(detail).slice(0, 200) });
+}
+
 const cancelled = () => Object.assign(new Error(t('Upload canceled.')), { cancelled: true });
 const unsupported = () => Object.assign(new Error(t('This server did not accept uploads from the app, or it is unreachable.')), { unsupported: true });
 
@@ -105,13 +135,23 @@ export const REFUSALS = {
   429: 'Too many uploads. Try again later.',
 };
 
-function refusal(response) {
-  let detail = response.reason || '';
-  if (!detail) {
-    try { const body = JSON.parse(response.text); detail = body.message || body.error || ''; } catch { /* sem detalhe */ }
+function serverMessage(response) {
+  if (response.reason) return String(response.reason);
+  const text = String(response.text || '').trim();
+  try {
+    const body = JSON.parse(text);
+    const message = body.message || body.error;
+    return typeof message === 'string' ? message : '';
+  } catch {
+    // Alguns servidores (como o do Primal) respondem o motivo em texto puro.
+    return text && !text.startsWith('<') ? text : '';
   }
+}
+
+function refusal(response) {
+  const detail = serverMessage(response).slice(0, 160);
   const base = REFUSALS[response.status] ? t(REFUSALS[response.status]) : t('The server answered with an error ({status}).', { status: response.status });
-  return new Error(detail && typeof detail === 'string' ? `${base} (${detail.slice(0, 160)})` : base);
+  return new Error(detail ? `${base} (${detail})` : base);
 }
 
 function readJson(text) {
@@ -153,77 +193,138 @@ export async function discoverNip96(server, fetcher) {
   } catch { return null; }
 }
 
-async function acceptsBlossom(server, fetcher) {
-  try {
-    const response = await fetcher(`${server}/upload`, { method: 'OPTIONS', signal: AbortSignal.timeout(8000) });
-    return response.status !== 404;
-  } catch { return false; } // sem CORS ou fora do ar
-}
+const ok = (response) => response?.status >= 200 && response.status < 300;
 
 /**
  * Envia um arquivo.
- * `server`: { url, protocol }; `sign(template)` assina; `send(request)` faz o POST/PUT com progresso
- * e resolve com { status, text, reason }; `onStage(nome, fração)` acompanha o andamento.
+ * `server`: { url, protocol }; `sign(template)` assina; `onStage(nome, fração)` acompanha o andamento.
+ * `send({ method, url, headers, file?, fields?, mime?, onProgress?, signal })` resolve com
+ * { status, text, reason }. `hasher(onProgress, signal)` devolve o SHA-256, ou { sha256, size }
+ * quando o preparo muda o arquivo. Os erros levam em `log` o que cada pedido respondeu.
  */
-export async function uploadMedia({ file, mime, server, sign, send, fetcher = (...args) => fetch(...args), onStage = () => {}, signal = null, clock = () => Math.floor(Date.now() / 1000) }) {
-  if (!file?.size) throw new Error(t('The file is empty.'));
+export async function uploadMedia({ file, mime, server, sign, send, hasher = (onProgress, abort) => hashFile(file, onProgress, abort), fetcher = (...args) => fetch(...args), onStage = () => {}, signal = null, clock = () => Math.floor(Date.now() / 1000) }) {
+  const log = [];
   const stop = () => { if (signal?.aborted) throw cancelled(); };
 
-  let protocol = server.protocol;
-  let apiUrl = null;
-  if (protocol === 'auto') {
-    onStage('checking');
-    apiUrl = await discoverNip96(server.url, fetcher);
-    if (apiUrl) protocol = 'nip96';
-    else if (await acceptsBlossom(server.url, fetcher)) protocol = 'blossom';
-    else { stop(); throw unsupported(); }
-  }
-  stop();
-
-  const hash = await hashFile(file, (fraction) => onStage('reading', fraction), signal);
-  onStage('signing');
-  const template = protocol === 'nip96' ? httpAuth(apiUrl, 'POST', hash, clock()) : blossomAuth(hash, server.url, clock());
-  const event = await sign(template);
-  stop();
-
-  const attempt = (urlSafe) => {
-    onStage('uploading', 0);
-    const headers = { Authorization: authHeader(event, urlSafe) };
-    const onProgress = (fraction) => onStage('uploading', fraction);
-    if (protocol === 'nip96') {
-      const body = new FormData();
-      body.append('size', String(file.size));
-      body.append('content_type', mime);
-      body.append('file', file, file.name || 'upload');
-      return send({ method: 'POST', url: apiUrl, headers, body, onProgress, signal });
+  // Cada pedido ao servidor fica anotado, sem o cabeçalho de autorização.
+  const call = async (request, label = '') => {
+    const line = `${request.method} ${request.url}${label}`;
+    try {
+      const response = await send({ signal, onProgress: () => {}, ...request });
+      const message = serverMessage(response).replace(/\s+/g, ' ').slice(0, 160);
+      log.push(`${line} → HTTP ${response.status}${message && !ok(response) ? ` · ${message}` : ''}`);
+      return response;
+    } catch (error) {
+      if (!error.cancelled) log.push(`${line} → ${error.code || 'error'}${error.technical ? ` · ${error.technical}` : ''}`);
+      throw error;
     }
-    return send({ method: 'PUT', url: `${server.url}/upload`, headers: { ...headers, 'Content-Type': mime, 'X-SHA-256': hash }, body: file, onProgress, signal });
+  };
+  const tryCall = async (request, label) => {
+    try { return await call(request, label); } catch (error) {
+      if (error.cancelled) throw error;
+      return null;
+    }
   };
 
-  let response = await attempt(false);
-  // A versão atual do Blossom pede base64url; muitos servidores ainda só leem o base64 comum.
-  // O padrão vai primeiro e, se a autorização for recusada, tenta o outro.
-  if (protocol === 'blossom' && (response.status === 400 || response.status === 401)) response = await attempt(true);
-  if (response.status < 200 || response.status >= 300) throw refusal(response);
+  try {
+    let protocol = server.protocol;
+    let apiUrl = null;
+    const uploadUrl = `${server.url}/upload`;
+    if (protocol === 'auto') {
+      // O Blossom vem primeiro: o NIP-96 está marcado como obsoleto nos NIPs.
+      onStage('checking');
+      const probe = await tryCall({ method: 'HEAD', url: uploadUrl, headers: {} });
+      const answers = [400, 401, 402, 403, 411, 413, 415].includes(probe?.status);
+      if (!answers) apiUrl = await discoverNip96(server.url, fetcher);
+      stop();
+      if (apiUrl) protocol = 'nip96';
+      else if (answers || ok(probe)) protocol = 'blossom';
+      else throw unsupported();
+    }
+    stop();
 
-  const result = protocol === 'nip96' ? readNip96(response.text) : readBlossom(response.text);
-  // Num envio Blossom o servidor não pode alterar o arquivo.
-  if (protocol === 'blossom' && result.sha256 && result.sha256 !== hash) throw new Error(t('The server returned a different file from the one sent.'));
-  return { url: result.url, mime, sha256: result.sha256, size: file.size, protocol };
+    const prepared = await hasher((fraction) => onStage('reading', fraction), signal);
+    const hash = typeof prepared === 'string' ? prepared : prepared.sha256;
+    const size = typeof prepared === 'string' ? file.size : prepared.size;
+    if (!size) throw new Error(t('The file is empty.'));
+    stop();
+    onStage('signing');
+    const template = protocol === 'nip96' ? httpAuth(apiUrl, 'POST', hash, clock()) : blossomAuth(hash, server.url, clock());
+    const event = await sign(template);
+    stop();
+
+    const label = (urlSafe) => (protocol === 'blossom' ? ` [${urlSafe ? 'base64url' : 'base64'}]` : '');
+    const attempt = (urlSafe) => {
+      onStage('uploading', 0);
+      const headers = { Authorization: authHeader(event, urlSafe) };
+      const onProgress = (fraction) => (fraction >= 1 ? onStage('processing') : onStage('uploading', fraction));
+      if (protocol === 'nip96') {
+        return call({ method: 'POST', url: apiUrl, headers, file, mime, fields: { size: String(size), content_type: mime }, onProgress }, label(urlSafe));
+      }
+      return call({ method: 'PUT', url: uploadUrl, headers: { ...headers, 'Content-Type': mime, 'X-SHA-256': hash }, file, mime, onProgress }, label(urlSafe));
+    };
+
+    // BUD-11 pede base64url, mas há servidores em uso (como o do Primal) que só leem o base64
+    // comum. A pré-checagem do BUD-06 mostra qual vale sem enviar o arquivo.
+    let urlSafe = false;
+    let confirmed = false;
+    if (protocol === 'blossom') {
+      onStage('checking');
+      const check = (safe) => tryCall({
+        method: 'HEAD',
+        url: uploadUrl,
+        headers: { Authorization: authHeader(event, safe), 'X-SHA-256': hash, 'X-Content-Type': mime, 'X-Content-Length': String(size) },
+      }, label(safe));
+      let answer = await check(false);
+      if (answer?.status === 400 || answer?.status === 401) {
+        const other = await check(true);
+        if (ok(other) || [402, 403, 413, 415].includes(other?.status)) { urlSafe = true; answer = other; }
+      }
+      confirmed = ok(answer);
+      // Recusas que não dependem do corpo: melhor saber antes de enviar um vídeo inteiro.
+      if ([402, 403, 413, 415].includes(answer?.status)) throw refusal(answer);
+      stop();
+    }
+
+    let response = await attempt(urlSafe);
+    if (protocol === 'blossom' && (response.status === 401 || (response.status === 400 && !confirmed))) {
+      const other = await attempt(!urlSafe);
+      if (ok(other)) response = other;
+    }
+    if (!ok(response)) throw refusal(response);
+
+    const result = protocol === 'nip96' ? readNip96(response.text) : readBlossom(response.text);
+    // Num envio Blossom o servidor não pode alterar o arquivo.
+    if (protocol === 'blossom' && result.sha256 && result.sha256 !== hash) throw new Error(t('The server returned a different file from the one sent.'));
+    return { url: result.url, mime, sha256: result.sha256, size, protocol };
+  } catch (error) {
+    if (!error.cancelled) error.log = [...log];
+    throw error;
+  }
 }
 
-/** Envio com progresso. Sem tempo limite: um vídeo grande pode demorar; há o botão Cancelar. */
-export function xhrSend({ method, url, headers, body, onProgress, signal }) {
+/** Envio pelo navegador (desenvolvimento). No Android o envio é nativo. */
+export function xhrSend({ method, url, headers, file, fields, onProgress, signal }) {
   return new Promise((resolve, reject) => {
     if (signal?.aborted) { reject(cancelled()); return; }
     const xhr = new XMLHttpRequest();
     xhr.open(method, url);
     for (const [name, value] of Object.entries(headers)) xhr.setRequestHeader(name, value);
-    xhr.upload.addEventListener('progress', (e) => { if (e.lengthComputable) onProgress(e.loaded / e.total); });
+    let body = file;
+    if (fields) {
+      body = new FormData();
+      for (const [name, value] of Object.entries(fields)) body.append(name, value);
+      body.append('file', file, file.name || 'upload');
+    }
+    // Sem tempo limite para o arquivo: um vídeo grande pode demorar; há o botão Cancelar.
+    if (!file) xhr.timeout = 15000;
+    else xhr.upload.addEventListener('progress', (e) => { if (e.lengthComputable) onProgress(e.loaded / e.total); });
+    const failed = () => reject(Object.assign(new Error(t('The upload failed: no connection, or the server blocked the app.')), { code: 'network' }));
     xhr.addEventListener('load', () => resolve({ status: xhr.status, text: xhr.responseText, reason: xhr.getResponseHeader('X-Reason') }));
-    xhr.addEventListener('error', () => reject(new Error(t('The upload failed: no connection, or the server blocked the app.'))));
+    xhr.addEventListener('error', failed);
+    xhr.addEventListener('timeout', failed);
     xhr.addEventListener('abort', () => reject(cancelled()));
     signal?.addEventListener('abort', () => xhr.abort(), { once: true });
-    xhr.send(body);
+    xhr.send(file ? body : null);
   });
 }

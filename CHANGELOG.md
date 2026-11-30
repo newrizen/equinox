@@ -1,5 +1,18 @@
 # Mudanças
 
+## 1.5.6
+
+Correção do envio de arquivos.
+
+- No Android, a leitura do arquivo e o envio passam a ser feitos pelo código nativo, sem as restrições de CORS da WebView.
+- Blossom vem antes do NIP-96, que está marcado como obsoleto.
+- Pré-checagem do BUD-06: recusas por tamanho, tipo, conta ou pagamento aparecem antes do envio, quando o servidor oferece a checagem.
+- A codificação da autorização é testada antes de o arquivo ser enviado.
+- Os servidores da lista do usuário (kind 10063) aparecem como opções.
+- Erros mostram o motivo dado pelo servidor, com "Detalhes técnicos" para copiar e botão "Tentar de novo".
+- A tela fica ligada durante o envio.
+- Testes novos executam o transporte em Java contra um servidor HTTP local.
+
 ## 1.5.5
 
 - Links do Vimeo, Dailymotion e OK.ru aceitos, com reprodução em player incorporado.

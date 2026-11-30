@@ -1,9 +1,9 @@
 """Teste de ponta a ponta da interface no Chromium, com relays, sites de vídeo e ponte Android simulados.
 
-Não substitui o teste em aparelho: não exercita o código Java nem os players reais.
+Não substitui o teste em aparelho: não exercita o código Java (o envio é testado em test/transport.test.mjs) nem os players reais.
 Uso: npm run web && npm run test:ui   (requer playwright e ffmpeg)
 """
-import json, re, subprocess, tempfile
+import json, re, subprocess, tempfile, time
 from pathlib import Path
 from playwright.sync_api import sync_playwright, expect
 
@@ -68,6 +68,7 @@ def route(r):
         return r.fulfill(json={"names": {"autor": fx["author"]["pubkey"]}}, headers=cors)
     if url == "https://blossom.band/upload":
         if r.request.method == "OPTIONS": return r.fulfill(status=204, headers=cors)
+        if r.request.method == "HEAD": return r.fulfill(status=200, headers=cors)
         uploads.append({"headers": r.request.headers, "body": r.request.post_data_buffer, "method": r.request.method})
         sha = r.request.headers["x-sha-256"]
         extension = "jpg" if r.request.headers["content-type"] == "image/jpeg" else "webm"
@@ -322,7 +323,6 @@ with sync_playwright() as p:
             loadSession: (t) => (check(t), sessionStorage.getItem('s')),
             saveSession: (t, v) => (check(t), sessionStorage.setItem('s', v), true),
             clearSession: (t) => (check(t), sessionStorage.removeItem('s')),
-            allowFilePicker: (t) => (check(t), window.calls.push(['picker'])),
             setSecureScreen: (t) => check(t), openExternal: (t, url) => (check(t), window.calls.push(['external', url])),
             openSigner: (t) => (check(t), window.calls.push(['signer']), true),
             copyText: (t, text) => (check(t), window.calls.push(['copy', text]), true),
@@ -691,6 +691,64 @@ with sync_playwright() as p:
     page.locator('input[data-upload="banner"]').set_input_files(str(photo))
     expect(page.locator(".upload-status")).to_contain_text("endereço https")
     ok("foto do perfil por envio; servidor próprio exige https")
+    context.close()
+
+    # ---------- Envio nativo (ponte Android simulada) ----------
+    published.clear()
+    published.append(node("sign", json.dumps({"kind": 10063, "created_at": int(time.time()) - 5, "content": "",
+        "tags": [["server", "https://midia.minha.example"]]}), fx["secret"]))
+    native_init = lambda page: page.add_init_script("""
+      const check = (t) => { if (t !== 'token-de-teste') throw new Error('token'); };
+      const media = (m, wait = 20) => setTimeout(() => window.__equinoxMedia(m), wait);
+      window.calls = []; window.headStatus = 413;
+      const SHA = 'a'.repeat(64);
+      window.EquinoxNative = {
+        signerAvailable: () => false,
+        loadSession: (t) => (check(t), sessionStorage.getItem('s')),
+        saveSession: (t, v) => (check(t), sessionStorage.setItem('s', v), true),
+        clearSession: (t) => (check(t), sessionStorage.removeItem('s')),
+        setSecureScreen: (t) => check(t), copyText: (t, text) => (check(t), window.calls.push(['copy', text]), true),
+        openExternal: (t) => check(t),
+        mediaPick: (t, id, kind) => { check(t); window.calls.push(['pick', kind]); media({ id, handle: 'arquivo-' + kind, name: 'ferias.mp4', type: 'video/mp4', size: 73400320 }); },
+        mediaPrepare: (t, id, file, clean) => { check(t); window.calls.push(['prepare', file, clean]); media({ id, progress: 0.5 }); media({ id, sha256: SHA, size: 73400320 }, 40); },
+        mediaRequest: (t, id, raw) => {
+          check(t); const spec = JSON.parse(raw); window.calls.push(['request', spec]);
+          if (spec.method === 'HEAD') media({ id, status: window.headStatus, text: '', reason: window.headStatus === 413 ? 'maximum is 20 MiB' : '' });
+          else if (window.drop) { window.drop = false; media({ id, failure: 'dropped', percent: 37, detail: 'IOException: Broken pipe' }); }
+          else { media({ id, progress: 0.6 }); media({ id, progress: 1 }, 40); media({ id, status: 201, reason: '', text: JSON.stringify({ url: 'https://midia.minha.example/' + SHA + '.mp4', sha256: SHA }) }, 80); }
+        },
+        mediaCancel: (t, id) => { check(t); media({ id, failure: 'cancelled' }); },
+        mediaRelease: (t, file) => (check(t), window.calls.push(['release', file])),
+      };""")
+    context, page = start(browser, native_init)
+    page.get_by_label("Chave privada nsec").fill(fx["nsec"]); page.get_by_role("button", name="Entrar com nsec").click()
+    nav(page, "Publicar")
+    server = page.get_by_label("Servidor de mídia")
+    expect(server).to_have_value("list:https://midia.minha.example", timeout=15000)
+    expect(page.locator(".upload-panel")).to_contain_text("Da sua lista de servidores")
+    page.locator('button[data-upload="video"]').click()
+    expect(page.locator(".upload-status")).to_contain_text("ferias.mp4 · 70.0 MB")
+    page.get_by_role("button", name="Enviar arquivo").click()
+    expect(page.locator(".upload-status")).to_contain_text("grande demais para este servidor. (maximum is 20 MiB)")
+    page.get_by_text("Detalhes técnicos").click()
+    expect(page.locator(".upload-report pre")).to_contain_text("HEAD https://midia.minha.example/upload [base64] → HTTP 413 · maximum is 20 MiB")
+    page.get_by_role("button", name="Copiar detalhes").click()
+    report = page.evaluate("window.calls.filter(c => c[0] === 'copy').at(-1)[1]")
+    assert "Equinox " in report and "Nostr ey" not in report and fx["nsec"] not in report
+    assert not page.evaluate("window.calls.some(c => c[0] === 'request' && c[1].method === 'PUT')")
+    page.screenshot(path=SHOTS / "28-envio-recusado.png", full_page=True)
+
+    page.evaluate("window.headStatus = 200; window.drop = true")
+    page.get_by_role("button", name="Tentar de novo").click()
+    page.get_by_role("button", name="Enviar arquivo").click()
+    expect(page.locator(".upload-status")).to_contain_text("caiu durante o envio (37% enviado)")
+    page.get_by_role("button", name="Tentar de novo").click()
+    page.get_by_role("button", name="Enviar arquivo").click()
+    expect(page.get_by_label("Links do vídeo")).to_have_value(f"https://midia.minha.example/{'a' * 64}.mp4", timeout=15000)
+    put = page.evaluate("window.calls.filter(c => c[0] === 'request' && c[1].method === 'PUT').at(-1)[1]")
+    assert put["file"] == "arquivo-video" and put["mime"] == "video/mp4" and put["headers"]["X-SHA-256"] == "a" * 64
+    assert page.evaluate("window.calls.at(-1)") == ["release", "arquivo-video"]
+    ok("envio nativo: servidor da lista pessoal, recusa antes de enviar, relatório, nova tentativa e link no formulário")
     context.close()
 
     # ---------- Visitante ----------

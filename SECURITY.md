@@ -10,7 +10,8 @@
 - Respostas do signer são verificadas antes de publicar.
 - Links `lightning:` só são abertos para um endereço Lightning ou LNURL bem formado, no JavaScript e no Java, e por toque do usuário.
 - A assinatura de perfil (kind 0) e a de posts de texto (kind 1) não são pré-autorizadas no pedido de login ao signer. Reações (7) e comentários (1111) são. As autorizações de envio de arquivo (24242 e 27235) também não são.
-- O seletor de arquivos só abre logo após um toque no botão de envio do app (um player incorporado não consegue abri-lo), e só aceita arquivos `content:` de outros apps.
+- O seletor de arquivos só é aberto pela ponte protegida por token, e só aceita arquivos `content:` de outros apps. A interface recebe um identificador sorteado, não o endereço do arquivo. Campos de arquivo de players incorporados não abrem o seletor.
+- O envio é feito pelo código nativo, que não passa pelo CORS nem pela CSP. Por isso ele aceita apenas `https`, não segue redirecionamentos, envia arquivo só em `PUT` e `POST` e só o arquivo escolhido pela pessoa, aceita `GET` apenas para o documento do NIP-96, limita os cabeçalhos a cinco e lê no máximo cerca de 64 KB da resposta. O endereço não é restrito a uma lista de domínios (o servidor pode ser digitado), então uma falha de execução de código na interface poderia usar essa ponte para fazer pedidos a outros endereços `https`, inclusive da rede local.
 - Cada envio mostra o arquivo e o destino e pede confirmação.
 - A busca nunca envia um texto que pareça uma chave privada.
 - Única permissão pedida: internet.

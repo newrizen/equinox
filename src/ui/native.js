@@ -1,5 +1,6 @@
 // Ponte com o código Android. No navegador (desenvolvimento) nada é persistido em disco.
 import { t } from '../core/i18n.js';
+import { mediaFailure } from '../core/media.js';
 
 const native = window.EquinoxNative;
 const token = document.querySelector('meta[name="equinox-token"]')?.content;
@@ -11,6 +12,57 @@ window.__equinoxSignerResult = (response) => {
   pending.delete(response.id);
   if (response.error) job.reject(new Error(t(response.error)));
   else job.resolve(response);
+};
+
+// Envio de arquivos: o Android lê o arquivo, calcula o SHA-256 e fala com o servidor.
+const mediaJobs = new Map();
+window.__equinoxMedia = (message) => {
+  const job = mediaJobs.get(message.id);
+  if (!job) return;
+  if ('progress' in message) { job.onProgress?.(message.progress); return; }
+  mediaJobs.delete(message.id);
+  job.done(message);
+};
+
+function mediaCall(start, { onProgress, signal } = {}) {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) { reject(mediaFailure({ failure: 'cancelled' })); return; }
+    const id = `up-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    const abort = () => native.mediaCancel(token, id);
+    mediaJobs.set(id, {
+      onProgress,
+      done: (message) => {
+        signal?.removeEventListener('abort', abort);
+        if (message.failure) reject(mediaFailure(message));
+        else resolve(message);
+      },
+    });
+    signal?.addEventListener('abort', abort, { once: true });
+    start(id);
+  });
+}
+
+const nativeMedia = {
+  /** Abre o seletor do Android. null = a pessoa desistiu. */
+  async pick(kind) {
+    try {
+      const picked = await mediaCall((id) => native.mediaPick(token, id, kind));
+      return { handle: picked.handle, name: picked.name, type: picked.type, size: picked.size };
+    } catch (error) {
+      if (error.cancelled) return null;
+      throw error;
+    }
+  },
+  /** SHA-256 do arquivo; `cleanImage` redesenha antes uma foto JPEG, sem metadados. */
+  async prepare(file, cleanImage, onProgress, signal) {
+    const done = await mediaCall((id) => native.mediaPrepare(token, id, file.handle, cleanImage), { onProgress, signal });
+    return { sha256: done.sha256, size: done.size };
+  },
+  send({ method, url, headers, file, fields, mime, onProgress, signal }) {
+    const spec = JSON.stringify({ method, url, headers, file: file?.handle, fields, mime });
+    return mediaCall((id) => native.mediaRequest(token, id, spec), { onProgress, signal });
+  },
+  release: (file) => native.mediaRelease(token, file.handle),
 };
 
 // O Android só abre uma tela do signer por vez, então os pedidos formam uma fila.
@@ -53,8 +105,8 @@ export const bridge = {
     memorySession = null;
     native?.clearSession(token);
   },
-  /** Libera o seletor de arquivos do Android para o próximo toque. */
-  allowFilePicker: () => native?.allowFilePicker(token),
+  /** null no navegador, onde o envio usa as APIs da própria página. */
+  media: native ? nativeMedia : null,
   setSecureScreen: (on) => native?.setSecureScreen(token, on),
   async copyText(text) {
     if (native) return native.copyText(token, text);

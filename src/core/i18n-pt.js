@@ -237,8 +237,19 @@ export const PT = {
   'Unreadable reply from the media server.': 'Resposta ilegível do servidor de mídia.',
   'The media server did not return a usable https link.': 'O servidor de mídia não devolveu um link https utilizável.',
   'The server returned a different file from the one sent.': 'O servidor devolveu um arquivo diferente do enviado.',
-  'Preferred. Equinox could not confirm that LiberMedia accepts uploads from other apps. If it refuses, upload on its website and paste the link here.':
-    'Preferido. O Equinox não conseguiu confirmar que o LiberMedia aceita envios de outros apps. Se ele recusar, envie pelo site e cole o link aqui.',
+  'Preferred. LiberMedia\'s published app uploads through its own signed-in website, and Equinox has not confirmed that it accepts other apps. If it refuses, upload on its website and paste the link here.':
+    'Preferido. O app publicado do LiberMedia envia pelo próprio site, com login, e o Equinox não confirmou que ele aceita outros apps. Se recusar, envie pelo site e cole o link aqui.',
+  'From your Nostr media server list.': 'Da sua lista de servidores de mídia no Nostr.',
+  'File sent. Waiting for the server to answer…': 'Arquivo enviado. Aguardando a resposta do servidor…',
+  'Technical details': 'Detalhes técnicos', 'Copy details': 'Copiar detalhes', 'Details copied.': 'Detalhes copiados.',
+  'The server address was not found. Check your connection.': 'O endereço do servidor não foi encontrado. Verifique sua conexão.',
+  'Could not connect to the server.': 'Não foi possível conectar ao servidor.',
+  'The secure connection to the server failed.': 'A conexão segura com o servidor falhou.',
+  'The server took too long to answer.': 'O servidor demorou demais para responder.',
+  'The connection dropped while sending ({percent}% sent). The server may have refused the file.': 'A conexão caiu durante o envio ({percent}% enviado). O servidor pode ter recusado o arquivo.',
+  'The connection to the server failed.': 'A conexão com o servidor falhou.',
+  'Could not read the chosen file. Choose it again, or download it to the phone first.': 'Não foi possível ler o arquivo escolhido. Escolha de novo, ou baixe-o para o celular antes.',
+  'Equinox blocked this request for safety.': 'O Equinox bloqueou este pedido por segurança.',
   'Its page announces free uploads of up to 20 MiB per file; larger files need a plan. Files with GPS data are rejected.':
     'A página do serviço anuncia envio grátis de até 20 MiB por arquivo; acima disso exige plano. Arquivos com dados de GPS são recusados.',
   'Limits are set by the provider.': 'Os limites são definidos pelo provedor.',
