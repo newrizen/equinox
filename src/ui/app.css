@@ -8,6 +8,13 @@ button { cursor:pointer; }
 :focus-visible { outline:2px solid var(--sun); outline-offset:2px; }
 [hidden] { display:none !important; }
 .top { display:flex; align-items:center; gap:10px; min-height:60px; }
+.brand-name { text-transform:uppercase; letter-spacing:.08em; }
+.brand-btn { display:flex; align-items:center; gap:10px; background:none; border:0; padding:6px 4px; color:inherit; font:inherit; text-transform:inherit; letter-spacing:inherit; cursor:pointer; }
+#ptr { position:fixed; top:0; left:50%; z-index:8; width:36px; height:36px; line-height:36px; text-align:center; border-radius:50%; background:var(--panel); border:1px solid var(--line); color:var(--muted); font-size:20px; box-shadow:0 2px 8px rgba(0,0,0,.5); pointer-events:none; }
+#ptr.ready { color:var(--sun); border-color:var(--sun); }
+.actions.even { flex-wrap:nowrap; }
+.actions.even > .btn { flex:1 1 0; min-width:0; display:flex; align-items:center; justify-content:center; gap:8px; padding-left:10px; padding-right:10px; white-space:nowrap; }
+.ellipsis { overflow:hidden; text-overflow:ellipsis; min-width:0; }
 .top h1 { flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .brand img { width:30px; height:30px; }
 .icon { background:none; border:0; font-size:26px; min-width:44px; min-height:44px; }
@@ -175,3 +182,11 @@ body.pip #app, body.pip #nav, body.pip #toast { display:none; }
 .recent-row span { min-width:0; }
 .recent-uploads summary { font-size:13px; color:var(--muted); min-height:30px; }
 .ok-text { color:#6ee7a8; }
+
+/* Texto da rede: links, pessoas e janelas de títulos */
+.ext-link { color:var(--sun); text-decoration:underline; overflow-wrap:anywhere; }
+.mention { display:inline; background:var(--panel); border:1px solid var(--line); border-radius:999px; padding:0 8px; margin:0 1px; color:var(--sun); font:inherit; line-height:1.5; overflow-wrap:anywhere; }
+.embed { display:block; margin:6px 0; }
+.embed-card { display:flex; align-items:center; gap:10px; width:100%; text-align:left; background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:8px; color:inherit; font:inherit; }
+.embed-card .thumb { width:64px; flex:none; aspect-ratio:2/3; border-radius:8px; }
+.embed-text { display:flex; flex-direction:column; min-width:0; overflow-wrap:anywhere; white-space:normal; }

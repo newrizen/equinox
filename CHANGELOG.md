@@ -1,5 +1,12 @@
 # Mudanças
 
+## 1.6.1
+
+- Início: o nome ao lado da logo aparece em maiúsculas (EQUINOX). Tocar na logo ou no nome atualiza a página, e puxar a tela para baixo, a partir do topo, também.
+- Comentários, sinopses e biografias: links `https` ficam clicáveis; `npub`/`nprofile` viram a pílula "@nome" (toque abre o perfil); `naddr` vira uma janela com a capa e o título (toque abre). Um texto mostra no máximo 12 pílulas e 3 janelas, e uma `nsec` colada nunca vira nada além de texto.
+- Ajustes: "Editar dados da conta" virou "Editar conta"; "Minha página" e "Editar conta" têm a mesma largura e preenchem a linha; "Trocar ou adicionar conta" e o botão de sair também ocupam a largura toda. "Sair e apagar este login do aparelho" virou "Sair e retirar este login do app".
+- "Doar para o Equinox" virou "Doar ao Equinox", com ao lado um botão com a foto e o nome do perfil do Equinox, que abre o perfil no LiberMedia. Os dois têm a mesma largura e ficam na mesma linha.
+
 ## 1.6.0
 
 - Botão de transmitir: ícone branco de TV (com a tela vazada) e o texto "Transmitir".

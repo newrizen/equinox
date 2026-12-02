@@ -19,11 +19,14 @@ if (command === 'fixtures') {
   const second = generateSecretKey();
   const target = parseVideoEvent(make(7, { title: 'Espelho Nostr', category: 'filme', links: 'https://media.example/quebrado.webm' }));
   const first = finalizeEvent(buildComment(target, 'Comentário do fã', t + 40), fan);
-  const answer = finalizeEvent(buildComment(target, 'Resposta do autor <img src=x onerror="window.pwned=1">', t + 41, first), other);
+  const fanNpub = nip19.npubEncode(getPublicKey(fan));
+  const authorNpub = nip19.npubEncode(getPublicKey(other));
+  const animeAddress = nip19.naddrEncode({ kind: 34235, pubkey: getPublicKey(other), identifier: 'fx4' });
+  const answer = finalizeEvent(buildComment(target, `Resposta do autor <img src=x onerror="window.pwned=1"> veja (https://exemplo.org/coment), nostr:${fanNpub}. E nostr:${animeAddress}`, t + 41, first), other);
   const social = [first, answer,
     finalizeEvent(buildReaction(target, '🔥', t + 42), fan),
     finalizeEvent(buildReaction(first, '❤️', t + 43), other),
-    finalizeEvent({ kind: 0, created_at: t, tags: [], content: JSON.stringify({ display_name: 'Fã Número Um', name: 'fa', picture: 'https://img.example/fa.png' }) }, fan),
+    finalizeEvent({ kind: 0, created_at: t, tags: [], content: JSON.stringify({ display_name: 'Fã Número Um', name: 'fa', picture: 'https://img.example/fa.png', about: `Fã de ${authorNpub} e de https://fa.example/blog.` }) }, fan),
   ];
   out({
     nsec: nip19.nsecEncode(user), secret: hex(user), pubkey: getPublicKey(user),
@@ -34,7 +37,7 @@ if (command === 'fixtures') {
     events: [
       finalizeEvent({ kind: 0, created_at: t, tags: [], content: JSON.stringify({ name: 'Autor Teste', lud16: 'autor@carteira.example', picture: 'https://img.example/autor.png',
         banner: 'https://img.example/capa.png', nip05: 'autor@autor.example', about: 'Bio do autor.', website: 'https://autor.example' }) }, other),
-      make(1, { title: 'Filme do Arquivo', category: 'filme', links: 'https://archive.org/details/item-teste', summary: 'Sinopse de teste.' }),
+      make(1, { title: 'Filme do Arquivo', category: 'filme', links: 'https://archive.org/details/item-teste', summary: `Sinopse de teste. Veja https://exemplo.org/obra), com nostr:${authorNpub}.` }),
       make(2, { title: 'Piloto', category: 'serie', series: 'Série Teste', season: '1', episode: '1', links: yt }),
       make(3, { title: 'Segundo', category: 'serie', series: 'Série Teste', season: '1', episode: '2', links: 'https://odysee.com/@canal:a/video:b' }),
       make(4, { title: 'Anime Direto', category: 'filme', style: 'anime', links: `https://pomf2.lain.la/f/teste.webm\n${yt}` }),

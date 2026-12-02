@@ -7,6 +7,7 @@ import { dock } from './dock.js';
 import { Catalog, groupSeries, keyOf, seriesKey, compareEpisodes } from '../core/catalog.js';
 import { createProfileStore, avatar, picture } from './profiles.js';
 import { createSocial } from './social.js';
+import { richText } from './richtext.js';
 import { createUploadPanel } from './uploader.js';
 import { userServers, SERVER_LIST_KIND } from '../core/media.js';
 import { classifyQuery, resolveNip05, profileMatches } from '../core/lookup.js';
@@ -22,7 +23,7 @@ import { STREMSTR_TAG, STREMSTR_RELAYS, SEARCH_RELAYS, SEARCH_TERMS } from '../c
 import { ARCHIVE_SHELVES, archiveSearchUrl, archiveDocToItem } from '../core/archive-search.js';
 import { t, setUiLanguage, uiLanguage, UI_LANGUAGES } from '../core/i18n.js';
 import { buildProfileEvent, profileForm, parseProfile, latestEvent, lightningTarget } from '../core/profile.js';
-import { REPO_URL, EQUINOX_DONATION, AMBER_RELEASES_URL, AMBER_FDROID_URL } from '../core/links.js';
+import { REPO_URL, EQUINOX_DONATION, EQUINOX_NPUB, EQUINOX_LIBERMEDIA, AMBER_RELEASES_URL, AMBER_FDROID_URL } from '../core/links.js';
 
 const root = document.getElementById('app');
 const nav = document.getElementById('nav');
@@ -128,6 +129,17 @@ const mediaServerList = async (pubkey) => userServers(
 const displayName = (profile, pubkey) => String(profile.display_name || profile.name || '').slice(0, 60)
   || `${nip19.npubEncode(pubkey).slice(0, 12)}…`;
 
+/** "Doar ao Equinox" e o perfil do Equinox no LiberMedia, lado a lado e do mesmo tamanho. */
+function equinoxSupport() {
+  const { button, panel } = donationParts(EQUINOX_DONATION, t('Donate to Equinox'));
+  const pubkey = nip19.decode(EQUINOX_NPUB).data;
+  const name = h('span', { class: 'ellipsis' }, 'Equinox');
+  profiles.get(pubkey).then((meta) => { const given = String(meta.display_name || meta.name || '').slice(0, 40); if (given) name.textContent = given; });
+  const profile = h('button', { type: 'button', class: 'btn ghost profile-link', 'aria-label': t('Open the Equinox profile on LiberMedia'),
+    onclick: () => bridge.openExternal(EQUINOX_LIBERMEDIA) }, authorAvatar(pubkey, 'small'), name);
+  return h('div', { class: 'donate' }, h('div', { class: 'actions even' }, button, profile), panel);
+}
+
 /** Botão que abre as opções de doação: carteira instalada ou copiar o endereço. */
 function donation(target, label) {
   const { button, panel } = donationParts(target, label);
@@ -154,6 +166,13 @@ function donationParts(target, label) {
 
 // ---------- Navegação ----------
 
+/** Atualiza a tela inicial: busca de novo nos relays e volta ao topo. */
+function refreshHome() {
+  startFeed();
+  toast(t('Refreshing…'));
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
 const view = () => stack[stack.length - 1];
 
 function go(name, params = {}) { stack.push({ name, ...params }); render(); window.scrollTo(0, 0); }
@@ -165,6 +184,33 @@ function back() {
   return true;
 }
 window.__equinoxBack = back;
+
+// Puxar a tela inicial para baixo, a partir do topo, também atualiza.
+const PULL_TRIGGER = 60;
+const pullIndicator = h('div', { id: 'ptr', hidden: true, 'aria-hidden': 'true' }, '↻');
+document.body.append(pullIndicator);
+let pull = null;
+addEventListener('touchstart', (e) => {
+  const fresh = e.touches.length === 1 && view().name === 'home' && window.scrollY <= 0 && !e.target.closest?.('#dock, .chips, input, textarea, select');
+  pull = fresh ? { x: e.touches[0].clientX, y: e.touches[0].clientY, distance: 0 } : null;
+}, { passive: true });
+addEventListener('touchmove', (e) => {
+  if (!pull) return;
+  const dy = e.touches[0].clientY - pull.y;
+  // Só conta o gesto vertical, para baixo, feito a partir do topo.
+  if (dy <= 0 || window.scrollY > 0 || Math.abs(e.touches[0].clientX - pull.x) > dy) { pull.distance = 0; pullIndicator.hidden = true; return; }
+  pull.distance = Math.min(dy / 2, 90);
+  pullIndicator.hidden = false;
+  pullIndicator.style.transform = `translate(-50%, ${pull.distance - 36}px) rotate(${pull.distance * 4}deg)`;
+  pullIndicator.classList.toggle('ready', pull.distance >= PULL_TRIGGER);
+}, { passive: true });
+const endPull = (refresh) => {
+  if (refresh && pull && pull.distance >= PULL_TRIGGER && view().name === 'home') refreshHome();
+  pull = null;
+  pullIndicator.hidden = true;
+};
+addEventListener('touchend', () => endPull(true), { passive: true });
+addEventListener('touchcancel', () => endPull(false), { passive: true });
 window.__equinoxPause = () => dock.pause();
 document.addEventListener('visibilitychange', () => {
   // No Android quem decide é o MainActivity (janela flutuante ou pausa).
@@ -259,6 +305,26 @@ const openUser = (pubkey) => {
   if (view().name === 'user' && view().pubkey === pubkey) return;
   go('user', { pubkey });
 };
+
+// Cada naddr é procurado uma vez só, mesmo que o texto seja redesenhado.
+const titleLookups = new Map();
+function findTitle(address) {
+  if (!VIDEO_KINDS.includes(address.kind)) return Promise.resolve(null);
+  const key = `${address.kind}:${address.pubkey}:${address.identifier}`;
+  if (!titleLookups.has(key)) {
+    titleLookups.set(key, findContent({ kinds: [address.kind], authors: [address.pubkey], '#d': [address.identifier] }, address.relays,
+      (ev) => ev.kind === address.kind && ev.pubkey === address.pubkey && (ev.tags.find((tag) => tag[0] === 'd')?.[1] || '') === address.identifier)
+      .then((found) => (found.status === 'ok' ? found.item : null), () => { titleLookups.delete(key); return null; }));
+  }
+  return titleLookups.get(key);
+}
+
+/** Links clicáveis, @pessoas e janelas de títulos dentro de um texto da rede. */
+const rich = (text) => richText(text, {
+  profiles, name: displayName, openUser, findTitle, poster,
+  openTitle: (item) => go('detail', { item }),
+  caption: (item) => [item.year, item.sources[0] && SOURCE_LABELS[item.sources[0].type]].filter(Boolean).join(' · '),
+});
 
 const listKey = () => (signer ? `mylist:${signer.pubkey}` : 'mylist');
 
@@ -527,8 +593,11 @@ const screens = {
     const selected = state.category || '';
     const chips = h('div', { class: 'chips' }, [['', 'All'], ...Object.entries(CATEGORIES), ...Object.entries(ARCHIVE_TABS)].map(([key, label]) =>
       h('button', { class: 'chip', 'aria-pressed': String(selected === key), onclick: () => { state.category = key; render(); } }, t(label))));
-    const page = h('div', null, h('header', { class: 'top brand' }, h('img', { src: 'logo.svg', alt: '' }), h('h1', null, 'Equinox'),
-      h('button', { class: 'icon', 'aria-label': t('Refresh'), onclick: () => { startFeed(); toast(t('Refreshing…')); } }, '↻'),
+    const page = h('div', null, h('header', { class: 'top brand' },
+      // A logo e o nome são um botão só: tocar atualiza a página.
+      h('h1', { class: 'brand-name' }, h('button', { type: 'button', class: 'brand-btn', title: t('Refresh'), onclick: refreshHome },
+        h('img', { src: 'logo.svg', alt: '' }), h('span', null, 'Equinox'))),
+      h('button', { class: 'icon', 'aria-label': t('Refresh'), onclick: refreshHome }, '↻'),
       signer ? h('button', { class: 'icon', 'aria-label': t('Switch account'), onclick: () => go('accounts') }, authorAvatar(signer.pubkey, '')) : null), chips);
     if (settings.language) page.append(h('p', { class: 'muted' }, languageNotice()));
     // Com muitas abas, a barra volta ao começo a cada redesenho: mantém a aba escolhida visível.
@@ -645,11 +714,11 @@ const screens = {
       const website = safeHttpsUrl(meta.website);
       const target = lightningTarget(meta);
       head.replaceChildren(profileCard(meta, pubkey), nip05,
-        typeof meta.about === 'string' && meta.about ? h('p', { class: 'summary' }, meta.about.slice(0, 1000)) : '',
+        typeof meta.about === 'string' && meta.about ? h('p', { class: 'summary' }, rich(meta.about.slice(0, 1000))) : '',
         h('div', { class: 'actions' },
           website ? h('button', { class: 'btn ghost', title: website.href, onclick: () => bridge.openExternal(website.href) }, website.hostname) : null,
           h('button', { class: 'btn ghost', onclick: () => copy(nip19.npubEncode(pubkey), t('npub copied.')) }, t('Copy npub')),
-          own ? h('button', { class: 'btn', onclick: () => go('profile') }, t('Edit account details')) : h('button', { class: 'btn ghost', onclick: () => {
+          own ? h('button', { class: 'btn', onclick: () => go('profile') }, t('Edit account')) : h('button', { class: 'btn ghost', onclick: () => {
             if (settings.muted.has(pubkey)) settings.muted.delete(pubkey); else settings.muted.add(pubkey);
             save('muted', [...settings.muted]);
             render();
@@ -742,7 +811,7 @@ const screens = {
         query: (filter) => pool.querySync(commentRelays(active), filter, { maxWait: 4500 }),
         publish: async (template) => (await publish(template)).event,
         me: () => signer?.pubkey || null,
-        profiles, name: displayName, openUser,
+        profiles, name: displayName, openUser, rich,
         muted: settings.muted,
         mute: (pubkey) => { settings.muted.add(pubkey); save('muted', [...settings.muted]); },
         showNsfw: () => settings.showNsfw,
@@ -802,7 +871,7 @@ const screens = {
       actions.length ? h('div', { class: 'actions' }, actions) : null,
       active.summary || active.free ? h('div', { class: 'description' },
         active.free ? freeSeal() : null,
-        active.summary ? h('p', { class: 'summary' }, active.summary) : null) : null,
+        active.summary ? h('p', { class: 'summary' }, rich(active.summary)) : null) : null,
       episodes.length > 1 ? h('section', null, h('h2', null, t('Episodes')), episodes.map((ep) => h('button', {
         class: 'file', 'aria-pressed': String(ep.id === active.id), onclick: () => { state.active = ep; render(); window.scrollTo(0, 0); },
       }, `T${ep.season ?? 1}${ep.episode === null ? '' : ` E${ep.episode}`} · ${ep.title}`))) : null,
@@ -935,10 +1004,10 @@ const screens = {
       return h('div', null, card,
         h('p', { class: 'key' }, nip19.npubEncode(owner)),
         h('p', { class: 'muted' }, t('Signed in with: {method}', { method: signer.method === 'amber' ? 'Amber (NIP-55)' : 'nsec' })),
-        h('div', { class: 'actions' },
+        h('div', { class: 'actions even' },
           h('button', { class: 'btn', onclick: () => openUser(owner) }, t('My page')),
-          h('button', { class: 'btn', onclick: () => go('profile') }, t('Edit account details')),
-          h('button', { class: 'btn', onclick: () => go('accounts') }, t('Switch or add account'))),
+          h('button', { class: 'btn', onclick: () => go('profile') }, t('Edit account'))),
+        h('button', { class: 'btn wide', onclick: () => go('accounts') }, t('Switch or add account')),
         signOutButton());
     };
     const uiLanguageSelect = () => {
@@ -984,7 +1053,7 @@ const screens = {
       h('button', { class: 'btn ghost', onclick: () => setRelays([...DEFAULT_RELAYS]) }, t('Restore default relays')),
       h('h2', null, t('About')),
       h('p', { class: 'muted' }, t('Equinox {version}, free software under GPL-3.0-or-later. The app does not host videos and has no server of its own: content comes from the relays and sources you access.', { version: __APP_VERSION__ })),
-      donation(EQUINOX_DONATION, t('Donate to Equinox')),
+      equinoxSupport(),
       h('button', { class: 'btn ghost wide repo', onclick: () => bridge.openExternal(REPO_URL) }, t('Source code on GitHub')),
       h('p', { class: 'muted repo-url' }, REPO_URL));
   },
@@ -1140,7 +1209,7 @@ function signOutButton() {
   const button = h('button', { class: 'btn ghost wide', onclick: () => {
     if (button.dataset.armed !== '1') { button.dataset.armed = '1'; button.textContent = t('Tap again to sign out'); return; }
     signOut();
-  } }, t('Sign out and erase this login from the device'));
+  } }, t('Sign out and remove this login from the app'));
   return button;
 }
 

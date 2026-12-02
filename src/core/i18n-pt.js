@@ -3,6 +3,7 @@ export const PT = {
   'Looking for TVs on your Wi-Fi…': 'Procurando TVs no seu Wi-Fi…',
   'No TV found. The phone and the TV must be on the same Wi-Fi network.': 'Nenhuma TV encontrada. O celular e a TV precisam estar na mesma rede Wi-Fi.',
   'Expand the video into a window': 'Expandir o vídeo em uma janela', 'Minimize to the bar': 'Minimizar para a faixa', 'Resize the window': 'Redimensionar a janela',
+  'Loading title…': 'Carregando título…', 'Title not available.': 'Título indisponível.',
   'Cast to TV': 'Transmitir para a TV', 'Cast': 'Transmitir', 'Note ID': 'ID da nota', 'Link': 'Link', 'Donate Bitcoin': 'Doar Bitcoin',
   'This player cannot be cast from here. Open it at the source and use that service’s own app.': 'Este player não pode ser transmitido daqui. Abra na Fonte e use o app do próprio serviço.',
   'Back 10 seconds': 'Voltar 10 segundos', 'Forward 10 seconds': 'Avançar 10 segundos', 'Stop casting': 'Parar a transmissão',
@@ -79,7 +80,7 @@ export const PT = {
   'Check the recipient in your wallet before paying. The payment happens in your wallet; Equinox takes no fee.': 'Confira o destinatário na carteira antes de pagar. O pagamento é feito na sua carteira; o Equinox não cobra taxa.',
   'Donate bitcoin to the publisher': 'Doar bitcoin para quem publicou',
   'No Lightning address was found in the publisher’s profile, so bitcoin donations are unavailable.': 'Não encontrei endereço Lightning no perfil de quem publicou, então a doação em bitcoin não está disponível.',
-  'Donate to Equinox': 'Doar para o Equinox', 'Source code on GitHub': 'Código-fonte no GitHub',
+  'Donate to Equinox': 'Doar ao Equinox', 'Open the Equinox profile on LiberMedia': 'Abrir o perfil do Equinox no LiberMedia', 'Source code on GitHub': 'Código-fonte no GitHub',
 
   // Início e busca
   'Language filter on: {language} (change it in Settings).': 'Filtro de idioma ativo: {language} (mude em Ajustes).',
@@ -150,7 +151,7 @@ export const PT = {
   // Ajustes
   'App language': 'Idioma do app', 'Content language': 'Idioma do conteúdo', 'All languages': 'Geral', 'New relay': 'Novo relay',
   'Account': 'Conta', 'Signed in with: {method}': 'Login: {method}', 'Browsing without signing in.': 'Navegando sem login.',
-  'Edit account details': 'Editar dados da conta',
+  'Edit account': 'Editar conta',
   'Content': 'Conteúdo',
   '“All languages” shows everything. With a language selected, you see titles marked with it or as Universal, and titles that mention it in their text. The others are hidden, except in My list.':
     '“Geral” mostra tudo. Ao escolher um idioma, aparecem os títulos marcados nesse idioma ou como Universal e os que o citam no texto. Os demais ficam ocultos, menos na Minha lista.',
@@ -180,7 +181,7 @@ export const PT = {
   // Perfis e contas
   'Switch account': 'Trocar de conta', 'Accounts': 'Contas', 'Active': 'Ativa', 'Tap an account to switch to it.': 'Toque numa conta para trocar.',
   'No account on this device.': 'Nenhuma conta neste aparelho.', 'Add account': 'Adicionar conta', 'Account switched.': 'Conta trocada.',
-  'Tap again to sign out': 'Toque de novo para sair', 'Sign out and erase this login from the device': 'Sair e apagar este login do aparelho',
+  'Tap again to sign out': 'Toque de novo para sair', 'Sign out and remove this login from the app': 'Sair e retirar este login do app',
   'My page': 'Minha página', 'Switch or add account': 'Trocar ou adicionar conta',
   'Profile': 'Perfil', 'Copy npub': 'Copiar npub', 'npub copied.': 'npub copiada.', 'Unmute author': 'Reativar autor',
   '{identifier} (not verified)': '{identifier} (não verificado)', 'Donate bitcoin': 'Doar bitcoin',

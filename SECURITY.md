@@ -6,6 +6,7 @@
 - A janela principal não navega para fora da interface do app. Os players ficam em `iframe` com `sandbox`, sem navegação do topo e sem pop-ups.
 - CSP restritiva; textos da rede são inseridos como texto, nunca como HTML.
 - Somente `https://` e `wss://`.
+- Links em comentários, sinopses e biografias só ficam clicáveis se forem `https`, abrem pelo navegador do sistema (nunca dentro do app) e o texto é montado com nós do DOM. Cada texto mostra no máximo 12 @pessoas e 3 janelas de título, para um comentário hostil não disparar centenas de buscas; as dicas de relay de um `naddr` só valem se forem `wss` e no máximo três.
 - nsec cifrada com AES-GCM e chave no Android Keystore; backup do app desativado; captura de tela bloqueada na tela de login.
 - Respostas do signer são verificadas antes de publicar.
 - Links `lightning:` só são abertos para um endereço Lightning ou LNURL bem formado, no JavaScript e no Java, e por toque do usuário.

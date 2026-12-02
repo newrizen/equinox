@@ -14,7 +14,7 @@ const MAX_DEPTH = 3; // recuo visual das respostas
 const chunks = (list, size) => Array.from({ length: Math.ceil(list.length / size) }, (_, i) => list.slice(i * size, (i + 1) * size));
 
 /**
- * ctx: { query(filter), publish(template), me(), profiles, name(profile, pubkey), openUser(pubkey),
+ * ctx: { query(filter), publish(template), me(), profiles, name(profile, pubkey), openUser(pubkey), rich(texto) -> nós (links, @pessoas, naddr),
  *        muted: Set, mute(pubkey), showNsfw(), hint(event), requireLogin(), drafts: {} }
  * Os nós já desenhados não são recriados, para não apagar o que está sendo digitado.
  */
@@ -159,7 +159,7 @@ export function createSocial(item, ctx) {
     } else {
       actions.append(h('button', { type: 'button', class: 'link', onclick: () => { ctx.mute(ev.pubkey); render(); toast(t('Author muted on this device.')); } }, t('Mute author')));
     }
-    const body = h('p', { class: 'comment-text' }, ev.content.slice(0, MAX_COMMENT));
+    const body = h('p', { class: 'comment-text' }, ctx.rich ? ctx.rich(ev.content.slice(0, MAX_COMMENT)) : ev.content.slice(0, MAX_COMMENT));
     const children = h('div', { class: 'replies' });
     const box = h('article', { class: 'comment', 'data-id': ev.id }, author, h('small', { class: 'muted' }, when), body, reactions.element, actions, replyBox, children);
     // Uma resposta já digitada volta a aparecer se a tela for redesenhada.

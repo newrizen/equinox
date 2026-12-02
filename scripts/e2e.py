@@ -170,7 +170,37 @@ with sync_playwright() as p:
     expect(page.locator("#toast")).to_contain_text("Lista salva")
     assert published[-1]["kind"] == 30003 and node("verify", json.dumps(published[-1])); ok("minha lista local e cópia NIP-51 assinada")
 
-    nav(page, "Início"); card(page, "Filme do Arquivo"); playing(page)
+    # ---------- Início: nome em maiúsculas; logo/nome e puxar para baixo atualizam ----------
+    nav(page, "Início")
+    expect(page.locator(".brand-name")).to_have_css("text-transform", "uppercase")
+    assert page.locator(".brand-name").evaluate("e => getComputedStyle(e.querySelector('span')).textTransform") == "uppercase"
+    page.evaluate("window.scrollTo(0, 400)")
+    page.locator(".brand-btn img").click()
+    expect(page.locator("#toast")).to_contain_text("Atualizando"); page.wait_for_function("window.scrollY < 5")
+    page.wait_for_timeout(3000)
+    page.locator(".brand-btn span").click(); expect(page.locator("#toast")).to_contain_text("Atualizando")
+    def touch(kind, y):
+        page.evaluate("""([kind, y]) => { const t = new Touch({ identifier: 1, target: document.body, clientX: 200, clientY: y });
+          document.dispatchEvent(new TouchEvent(kind, { touches: kind === 'touchend' ? [] : [t], changedTouches: [t], bubbles: true, cancelable: true })); }""", [kind, y])
+    page.wait_for_timeout(3000)
+    touch("touchstart", 100); touch("touchmove", 140); expect(page.locator("#ptr")).to_be_visible(); touch("touchmove", 300); touch("touchend", 300)
+    expect(page.locator("#toast")).to_contain_text("Atualizando"); expect(page.locator("#ptr")).to_be_hidden()
+    page.wait_for_function("() => !document.getElementById('toast').classList.contains('show')", timeout=8000)
+    touch("touchstart", 100); touch("touchmove", 150); touch("touchend", 150)   # puxão curto demais: não atualiza
+    page.wait_for_timeout(300); expect(page.locator("#toast")).not_to_have_class(re.compile("show"))
+    ok("início: nome em maiúsculas; logo, nome e puxar para baixo atualizam")
+
+    card(page, "Filme do Arquivo")
+    expect(page.locator(".summary a.ext-link")).to_have_text("https://exemplo.org/obra")   # o ")" final não entra no link
+    expect(page.locator(".summary button.mention")).to_have_text("@Autor Teste")
+    assert "npub1" not in page.locator(".summary").inner_text()
+    with context.expect_page() as popup:
+        page.locator(".summary a.ext-link").click()
+    popup.value.close(); assert "https://exemplo.org/obra" in requested
+    page.locator(".summary button.mention").click(); expect(page.locator(".profile-card .profile-name")).to_have_text("Autor Teste")
+    page.evaluate("window.__equinoxBack()")
+    ok("sinopse: link clicável e npub como pílula @nome")
+    playing(page)
     expect(page.locator(".files button")).to_have_count(2)
     page.locator(".files button", has_text="ep2").click(); playing(page)
     assert page.locator("video").get_attribute("src").endswith("/item-teste/ep2.webm"); ok("Internet Archive: arquivos resolvidos e tocando")
@@ -374,7 +404,14 @@ with sync_playwright() as p:
     assert published[-1]["kind"] == 5; ok("exclusão NIP-09")
 
     nav(page, "Ajustes"); page.screenshot(path=SHOTS / "5-ajustes.png")
-    page.get_by_role("button", name="Editar dados da conta").click()
+    # Botões de conta: "Minha página" e "Editar conta" lado a lado, iguais e ocupando a linha; os outros também.
+    mine_b = page.get_by_role("button", name="Minha página").bounding_box(); edit_b = page.get_by_role("button", name="Editar conta").bounding_box()
+    swap_b = page.get_by_role("button", name="Trocar ou adicionar conta").bounding_box(); out_b = page.get_by_role("button", name="Sair e retirar este login do app").bounding_box()
+    assert abs(mine_b["y"] - edit_b["y"]) < 2 and abs(mine_b["width"] - edit_b["width"]) < 2, (mine_b, edit_b)
+    assert abs(mine_b["x"] - 16) < 2 and abs(edit_b["x"] + edit_b["width"] - 374) < 2, (mine_b, edit_b)
+    assert abs(swap_b["x"] - 16) < 2 and abs(swap_b["width"] - 358) < 2 and abs(out_b["width"] - 358) < 2, (swap_b, out_b)
+    ok("Ajustes: botões da conta com a mesma largura, preenchendo a linha")
+    page.get_by_role("button", name="Editar conta").click()
     expect(page.get_by_text("Nenhum perfil foi encontrado")).to_be_visible()
     page.get_by_label("Nome de exibição").fill("Pessoa Teste")
     page.get_by_label("Endereço Lightning").fill("sem-arroba")
@@ -389,7 +426,7 @@ with sync_playwright() as p:
     profile = published[-1]
     assert profile["kind"] == 0 and node("verify", json.dumps(profile))
     assert json.loads(profile["content"]) == {"display_name": "Pessoa Teste", "lud16": "pessoa@carteira.example"}
-    page.get_by_role("button", name="Editar dados da conta").click()
+    page.get_by_role("button", name="Editar conta").click()
     expect(page.get_by_label("Nome de exibição")).to_have_value("Pessoa Teste")
     expect(page.get_by_text("Nenhum perfil foi encontrado")).to_have_count(0)
     page.get_by_label("Sobre").fill("Bio de teste.")
@@ -400,7 +437,7 @@ with sync_playwright() as p:
     nav(page, "Ajustes")
     page.get_by_label("Novo relay").fill("http://inseguro.com"); page.get_by_role("button", name="Adicionar", exact=True).click()
     expect(page.locator("#toast")).to_contain_text("wss://")
-    page.get_by_role("button", name="Sair e apagar").click()
+    page.get_by_role("button", name="Sair e retirar").click()
     page.get_by_role("button", name="Toque de novo para sair").click()
     expect(page.get_by_role("button", name="Entrar com Amber")).to_be_visible(); ok("relay inseguro recusado e logout")
     context.close()
@@ -445,7 +482,14 @@ with sync_playwright() as p:
     assert node("verify", json.dumps(published[-1])); ok("assinatura via ponte Amber: recusa e aprovação")
     nav(page, "Ajustes"); close_dock(page)
     expect(page.get_by_text("equinox@libernet.app")).to_be_hidden()
-    page.get_by_role("button", name="Doar para o Equinox").click()
+    donate_b = page.get_by_role("button", name="Doar ao Equinox").bounding_box()
+    libermedia = page.get_by_role("button", name="Abrir o perfil do Equinox no LiberMedia"); lib_b = libermedia.bounding_box()
+    assert abs(donate_b["y"] - lib_b["y"]) < 2 and abs(donate_b["width"] - lib_b["width"]) < 2 and abs(donate_b["x"] - 16) < 2 and abs(lib_b["x"] + lib_b["width"] - 374) < 2, (donate_b, lib_b)
+    expect(libermedia.locator(".avatar")).to_have_count(1); expect(libermedia).to_contain_text("Equinox")
+    page.locator(".donate").last.scroll_into_view_if_needed(); page.screenshot(path=SHOTS / "26-doar-equinox.png")
+    libermedia.click()
+    assert page.evaluate("window.calls.at(-1)") == ["external", "https://media.libernet.app/perfil/npub1ulnyqfnj66hwf7vucyf39ucv4jqzv45kl4cla3f4zst9nvkh6xaqgce07u"]
+    page.get_by_role("button", name="Doar ao Equinox").click()
     page.get_by_role("button", name="Abrir carteira Lightning").click()
     assert page.evaluate("window.calls.at(-1)") == ["lightning", "equinox@libernet.app"]
     page.evaluate("window.hasWallet = false")
@@ -542,6 +586,26 @@ with sync_playwright() as p:
     page.wait_for_timeout(300)
     assert not page.evaluate("window.pwned"), "XSS em comentário"
     ok("comentários em árvore, reações, fotos de perfil e texto hostil inerte")
+
+    # Links, @pessoas (npub) e janelas de títulos (naddr) dentro de comentários e biografias.
+    reply = root.locator(".replies .comment-text")
+    expect(reply.locator("a.ext-link")).to_have_text("https://exemplo.org/coment")
+    expect(reply.locator("button.mention")).to_have_text("@Fã Número Um")
+    expect(reply.locator(".embed-card")).to_contain_text("Anime Direto")
+    text = reply.inner_text(); assert "npub1" not in text and "naddr1" not in text and "nostr:" not in text, text
+    with context.expect_page() as popup:
+        reply.locator("a.ext-link").click()
+    popup.value.close(); assert "https://exemplo.org/coment" in requested
+    page.screenshot(path=SHOTS / "27-texto-rico.png")
+    reply.locator(".embed-card").click(); expect(page.locator("h2.title")).to_have_text("Anime Direto"); page.evaluate("window.__equinoxBack()")
+    reply.locator("button.mention").click()
+    expect(page.locator(".profile-card .profile-name")).to_have_text("Fã Número Um")
+    expect(page.locator(".summary a.ext-link")).to_have_text("https://fa.example/blog")
+    expect(page.locator(".summary button.mention")).to_have_text("@Autor Teste")
+    page.locator(".summary button.mention").click(); expect(page.locator(".profile-card .profile-name")).to_have_text("Autor Teste")
+    page.evaluate("window.__equinoxBack()"); page.evaluate("window.__equinoxBack()")
+    expect(page.locator(".comment")).to_have_count(2)
+    ok("comentário e bio: links clicáveis, npub como @nome e naddr como janela")
 
     post_bar.get_by_role("button", name="Reagir").click()
     post_bar.get_by_role("button", name="👍", exact=True).click()
@@ -656,12 +720,12 @@ with sync_playwright() as p:
     stored = json.loads(page.evaluate("sessionStorage.getItem('s')"))
     assert stored["active"] == fx["pubkey"] and [a["method"] for a in stored["accounts"]] == ["amber", "nsec"]
     ok("migração da sessão, duas contas, troca, lista separada e persistência")
-    page.get_by_role("button", name="Sair e apagar").click()
+    page.get_by_role("button", name="Sair e retirar").click()
     page.get_by_role("button", name="Toque de novo para sair").click()
     nav(page, "Ajustes"); expect(page.get_by_text("Login: nsec")).to_be_visible()
     stored = json.loads(page.evaluate("sessionStorage.getItem('s')"))
     assert [a["pubkey"] for a in stored["accounts"]] == [fx["second"]["pubkey"]]
-    page.get_by_role("button", name="Editar dados da conta").click()
+    page.get_by_role("button", name="Editar conta").click()
     page.get_by_label("Foto (link https)").fill("https://img.example/eu.png"); page.get_by_label("Foto (link https)").blur()
     page.get_by_label("Capa do perfil").fill("https://img.example/capa.png"); page.get_by_label("Capa do perfil").blur()
     page.get_by_label("Nome de exibição").fill("Segunda Conta")
@@ -673,7 +737,7 @@ with sync_playwright() as p:
     expect(page.locator("#app .profile-name")).to_have_text("Segunda Conta")
     expect(page.locator("#app .banner img")).to_have_count(1)
     page.screenshot(path=SHOTS / "23-minha-conta.png", full_page=True)
-    page.get_by_role("button", name="Sair e apagar").click()
+    page.get_by_role("button", name="Sair e retirar").click()
     page.get_by_role("button", name="Toque de novo para sair").click()
     expect(page.get_by_role("button", name="Entrar com Amber")).to_be_visible()
     assert page.evaluate("sessionStorage.getItem('s')") is None
@@ -814,7 +878,7 @@ with sync_playwright() as p:
     expect(page.locator("h2", has_text="Documentários")).to_be_visible()
     ok("seção Documentários junta Nostr e Internet Archive")
 
-    nav(page, "Ajustes"); page.get_by_role("button", name="Editar dados da conta").click()
+    nav(page, "Ajustes"); page.get_by_role("button", name="Editar conta").click()
     expect(page.get_by_label("Servidor de mídia")).to_have_value("blossom.band")
     page.locator('input[data-upload="picture"]').set_input_files(str(photo))
     page.get_by_role("button", name="Enviar arquivo").click()
