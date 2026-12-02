@@ -14,10 +14,12 @@
 - O envio é feito pelo código nativo, que não passa pelo CORS nem pela CSP. Por isso ele aceita apenas `https`, não segue redirecionamentos, envia arquivo só em `PUT` e `POST` e só o arquivo escolhido pela pessoa, aceita `GET` apenas para o documento do NIP-96, limita os cabeçalhos a cinco e lê no máximo cerca de 64 KB da resposta. O endereço não é restrito a uma lista de domínios (o servidor pode ser digitado), então uma falha de execução de código na interface poderia usar essa ponte para fazer pedidos a outros endereços `https`, inclusive da rede local.
 - Cada envio mostra o arquivo e o destino e pede confirmação.
 - A busca nunca envia um texto que pareça uma chave privada.
-- Única permissão pedida: internet.
+- **Transmissão para a TV.** A busca (mDNS e SSDP) e os sockets ficam no código nativo e só são acionados pela ponte com token. Conexões com o Chromecast e comandos DLNA só são feitos para endereços da rede local (privados ou link-local); o Chromecast usa certificado autoassinado, então a verificação TLS é desligada **apenas** nessa conexão. Os comandos DLNA são `http` para o endereço de controle que a própria TV anunciou, e a TV busca o vídeo diretamente na fonte.
+- Permissões pedidas: internet e `CHANGE_WIFI_MULTICAST_STATE` (procurar TVs).
 
 ## Limites
 
+- Qualquer aparelho da sua rede Wi-Fi pode se anunciar como "TV". Ao transmitir, a URL do vídeo é enviada a ele e ele passa a ver o IP de quem a hospeda; sem autenticação no DLNA, ele também pode comandar o que toca. Use redes de confiança.
 - **Não houve auditoria externa.** O código Java ainda não foi testado em aparelho.
 - No login por nsec, a chave fica na memória do WebView enquanto o app está aberto. Uma falha de execução de código na interface ou no WebView poderia expô-la. Prefira o Amber.
 - A tela de login bloqueia capturas, mas não protege contra teclado malicioso ou área de transferência observada.

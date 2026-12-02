@@ -1,5 +1,16 @@
 // Tradução para o português. A chave é o texto em inglês usado no código.
 export const PT = {
+  'Looking for TVs on your Wi-Fi…': 'Procurando TVs no seu Wi-Fi…',
+  'No TV found. The phone and the TV must be on the same Wi-Fi network.': 'Nenhuma TV encontrada. O celular e a TV precisam estar na mesma rede Wi-Fi.',
+  'Cast to TV': 'Transmitir para a TV',
+  'This player cannot be cast from here. Open it at the original source and use that service’s own app.': 'Este player não pode ser transmitido daqui. Abra na fonte original e use o app do próprio serviço.',
+  'Back 10 seconds': 'Voltar 10 segundos', 'Forward 10 seconds': 'Avançar 10 segundos', 'Stop casting': 'Parar a transmissão',
+  'The cast stopped: {reason}': 'A transmissão parou: {reason}',
+  'the TV stopped responding': 'a TV parou de responder', 'connection lost': 'a conexão caiu',
+  'Connecting to {name}…': 'Conectando a {name}…',
+  'Could not start the cast on this TV.': 'Não foi possível iniciar a transmissão nesta TV.',
+  'The TV refused the video. Many DLNA devices only accept http links, not https.': 'A TV recusou o vídeo. Muitos aparelhos DLNA só aceitam links http, não https.',
+  'Casting to {name}': 'Transmitindo para {name}',
   // Navegação e geral
   'Home': 'Início', 'Search': 'Buscar', 'Publish': 'Publicar', 'My list': 'Minha lista', 'Settings': 'Ajustes',
   'Back': 'Voltar', 'Refresh': 'Atualizar', 'Refreshing…': 'Atualizando…', 'Load more': 'Carregar mais', 'Try again': 'Tentar de novo',
@@ -94,7 +105,7 @@ export const PT = {
   'Report reason': 'Motivo da denúncia', 'Report…': 'Denunciar…', 'Illegal content': 'Conteúdo ilegal',
   'Nudity without warning': 'Nudez sem aviso', 'Spam': 'Spam', 'Malicious link': 'Link malicioso', 'Other reason': 'Outro motivo',
   'Report sent.': 'Denúncia enviada.', 'Language: {language}': 'Idioma: {language}', 'Episodes': 'Episódios',
-  'Open at the original source': 'Abrir na fonte original', 'Choose the video source:': 'Escolha a fonte do vídeo:',
+  'Open at the original source': 'Abrir na fonte original', 'Close the player': 'Fechar o player', 'Play or pause': 'Tocar ou pausar', 'Choose the video source:': 'Escolha a fonte do vídeo:',
   'Trying a mirror…': 'Tentando um espelho…',
   'Could not play this file. The link may be offline or the device does not support the format. Try another source.': 'Não foi possível tocar este arquivo. O link pode ter saído do ar ou o formato não é suportado pelo aparelho. Tente outra fonte.',
   'Checking the Internet Archive…': 'Consultando o Internet Archive…', 'Files ({count})': 'Arquivos ({count})',

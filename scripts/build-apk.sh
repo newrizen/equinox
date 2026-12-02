@@ -1,13 +1,27 @@
 #!/usr/bin/env bash
 # Gera o APK usando apenas ferramentas livres empacotadas no Debian/Ubuntu:
-#   sudo apt-get install aapt apksigner zipalign dalvik-exchange android-sdk-platform-23 default-jdk zip
+#   sudo apt-get install aapt apksigner zipalign dalvik-exchange default-jdk zip e uma plataforma Android >= 34 (ANDROID_JAR)
 #
 # Assinatura de release (opcional): defina KEYSTORE, KEYSTORE_PASS e KEY_ALIAS.
 # Sem isso o APK é assinado com uma chave de desenvolvimento em ~/.equinox/.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-ANDROID_JAR="${ANDROID_JAR:-/usr/lib/android-sdk/platforms/android-23/android.jar}"
+# A miniatura do sistema (picture-in-picture) só existe a partir da API 26/31, então
+# compilamos contra uma plataforma recente (>= 34). O app continua rodando no Android 7+.
+find_jar() {
+  local base jar api
+  for base in "${ANDROID_HOME:-}" "${ANDROID_SDK_ROOT:-}" /usr/lib/android-sdk /usr/local/lib/android/sdk; do
+    [ -n "$base" ] || continue
+    for jar in "$base"/platforms/android-*/android.jar; do
+      [ -f "$jar" ] || continue
+      api="${jar%/android.jar}"; api="${api##*android-}"
+      case "$api" in ''|*[!0-9]*) continue ;; esac
+      [ "$api" -ge 34 ] && echo "$api $jar"
+    done
+  done | sort -n | head -1 | cut -d' ' -f2-
+}
+ANDROID_JAR="${ANDROID_JAR:-$(find_jar)}"
 VERSION_NAME="$(node -p 'require("./package.json").version')"
 VERSION_CODE="${VERSION_CODE:-1}"
 OUT=build/android
@@ -15,7 +29,11 @@ OUT=build/android
 for tool in aapt2 javac dalvik-exchange zip zipalign apksigner keytool node; do
   command -v "$tool" >/dev/null || { echo "Ferramenta ausente: $tool" >&2; exit 1; }
 done
-[ -f "$ANDROID_JAR" ] || { echo "android.jar não encontrado em $ANDROID_JAR" >&2; exit 1; }
+[ -f "${ANDROID_JAR:-}" ] || {
+  echo "android.jar (API 34 ou mais nova) não encontrado. Instale a plataforma android-34 do SDK" >&2
+  echo "ou defina ANDROID_JAR=/caminho/para/android.jar" >&2
+  exit 1
+}
 
 npm run --silent web
 rm -rf "$OUT" && mkdir -p "$OUT/classes" dist

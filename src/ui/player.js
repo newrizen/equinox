@@ -6,29 +6,44 @@ import { SOURCE_LABELS, pickArchiveFiles } from '../core/sources.js';
 import { t } from '../core/i18n.js';
 
 /**
- * Cria o reprodutor de um item. Devolve { element, destroy }.
+ * Cria o reprodutor de um item. Devolve { stage, panel, destroy, pause, mode }.
+ * `stage` (o vídeo) é guardado pelo dock, que o mantém vivo ao navegar; `panel`
+ * (mensagens e escolha de fonte) fica na tela do item.
  * Nada é desenhado por cima dos players incorporados (exigência do YouTube).
+ *
+ * `onMode` recebe "none", "video" (arquivo tocando) ou "embed" (player de terceiros).
  */
-export function createPlayer(item, itemKey) {
+export function createPlayer(item, itemKey, { onMode } = {}) {
   const stage = h('div', { class: 'stage' });
   const message = h('p', { class: 'player-msg', role: 'status' });
   const picker = h('div', { class: 'chips' });
   const files = h('div', { class: 'files' });
   const external = h('button', { class: 'btn ghost' }, t('Open at the original source'));
   const pickerLabel = item.sources.length > 1 ? h('p', { class: 'muted picker-label' }, t('Choose the video source:')) : null;
-  const element = h('div', { class: 'player' }, stage, message, pickerLabel, picker, files, external);
+  const element = h('div', { class: 'player' }, message, pickerLabel, picker, files, external);
   let hls = null;
   let video = null;
   let generation = 0;
+  let mode = 'none';
+  let castSource = null;
+
+  function report() {
+    const next = video ? (!video.paused && !video.ended ? 'video' : 'none') : (stage.querySelector('iframe') ? 'embed' : 'none');
+    if (next === mode) return;
+    mode = next;
+    onMode?.(mode);
+  }
 
   function clear() {
     generation++;
     saveProgress();
     hls?.destroy();
     hls = null;
+    castSource = null;
     if (video) { video.pause(); video.removeAttribute('src'); video.load(); video = null; }
     stage.replaceChildren();
     message.textContent = '';
+    report();
   }
 
   function saveProgress() {
@@ -49,6 +64,7 @@ export function createPlayer(item, itemKey) {
       allowfullscreen: true,
       referrerpolicy: 'strict-origin-when-cross-origin',
     }));
+    report();
   }
 
   function direct(urls, mime, progressKey) {
@@ -85,8 +101,11 @@ export function createPlayer(item, itemKey) {
       if (Math.abs(current.currentTime - last) > 5) { last = current.currentTime; saveProgress(); }
     });
     current.addEventListener('pause', saveProgress);
+    for (const name of ['play', 'playing', 'pause', 'ended', 'emptied']) current.addEventListener(name, report);
     stage.replaceChildren(current);
+    castSource = { url: () => urls[index], mime };
     attach();
+    report();
   }
 
   async function archive(source) {
@@ -132,5 +151,16 @@ export function createPlayer(item, itemKey) {
     return h('button', { class: 'chip', onclick: () => select(i) }, `${SOURCE_LABELS[s.type]}${number}${s.dim ? ` (${s.dim})` : ''}`);
   }));
   select(0);
-  return { element, destroy: clear, pause: () => { saveProgress(); video?.pause(); } };
+  return {
+    stage,
+    panel: element,
+    destroy: clear,
+    pause: () => { saveProgress(); video?.pause(); },
+    mode: () => mode,
+    kind: () => (video ? 'video' : stage.querySelector('iframe') ? 'embed' : 'none'),
+    /** O arquivo atual, se puder ser transmitido para a TV (players de terceiros não podem). */
+    castTarget: () => (castSource ? { url: castSource.url(), mime: castSource.mime, title: item.title, at: video?.currentTime || 0 } : null),
+    seek: (at) => { if (video && at > 0) video.currentTime = at; },
+    toggle: () => { if (video) { if (video.paused) video.play().catch(() => {}); else video.pause(); } },
+  };
 }

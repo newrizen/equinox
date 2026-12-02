@@ -1,0 +1,133 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { APP_ID, NS, CastSession, DlnaSession, guessMime } from '../src/core/cast.js';
+
+test('guessMime usa o tipo declarado ou a extensão', () => {
+  assert.equal(guessMime('https://x.org/a.webm'), 'video/webm');
+  assert.equal(guessMime('https://x.org/a/index.m3u8?x=1'), 'application/x-mpegURL');
+  assert.equal(guessMime('https://x.org/a', 'video/x-matroska'), 'video/x-matroska');
+  assert.equal(guessMime('https://x.org/a', 'texto <script>'), 'video/mp4');
+  assert.equal(guessMime('não é url'), 'video/mp4');
+});
+
+/** Um Chromecast de mentira: responde como o receptor padrão responderia. */
+function fakeChromecast({ failLaunch = false, failLoad = false, silent = false } = {}) {
+  const log = [];
+  const device = { log, handlers: null, link: null, app: { appId: APP_ID, transportId: 'tr-1', sessionId: 'se-1' } };
+  const reply = (namespace, body) => queueMicrotask(() => device.handlers.onMessage({ source: 'receiver-0', namespace, payload: JSON.stringify(body) }));
+  device.transport = {
+    async open(host, port, handlers) {
+      device.handlers = handlers; device.host = host; device.port = port;
+      device.link = {
+        send(destination, namespace, body) {
+          log.push({ destination, namespace, body });
+          if (silent) return;
+          if (body.type === 'LAUNCH') {
+            if (failLaunch) reply(NS.receiver, { type: 'LAUNCH_ERROR', requestId: body.requestId });
+            else reply(NS.receiver, { type: 'RECEIVER_STATUS', requestId: body.requestId, status: { applications: [device.app] } });
+          } else if (body.type === 'LOAD') {
+            if (failLoad) reply(NS.media, { type: 'LOAD_FAILED', requestId: body.requestId });
+            else reply(NS.media, { type: 'MEDIA_STATUS', requestId: body.requestId, status: [{ mediaSessionId: 7, playerState: 'PLAYING', currentTime: body.currentTime, media: { duration: 120 } }] });
+          }
+        },
+        close() { device.closed = true; },
+      };
+      return device.link;
+    },
+  };
+  return device;
+}
+
+const target = { host: '192.168.0.9', port: 8009, url: 'https://exemplo.org/f.mp4', mime: 'video/mp4', title: 'Filme', at: 30 };
+
+test('Chromecast: conecta, abre o receptor padrão e carrega o vídeo', async () => {
+  const tv = fakeChromecast();
+  const session = new CastSession(tv.transport, { timeout: 500, poll: 3600000 });
+  const seen = [];
+  session.onStatus = (s) => seen.push(s);
+  await session.start(target);
+  assert.deepEqual(tv.log.map((m) => [m.destination, m.namespace, m.body.type]), [
+    ['receiver-0', NS.connection, 'CONNECT'],
+    ['receiver-0', NS.receiver, 'LAUNCH'],
+    ['tr-1', NS.connection, 'CONNECT'],
+    ['tr-1', NS.media, 'LOAD'],
+  ]);
+  const load = tv.log[3].body;
+  assert.equal(tv.log[1].body.appId, 'CC1AD845');
+  assert.deepEqual(load.media, { contentId: target.url, contentType: 'video/mp4', streamType: 'BUFFERED', metadata: { metadataType: 0, title: 'Filme' } });
+  assert.equal(load.autoplay, true); assert.equal(load.currentTime, 30); assert.equal(load.sessionId, 'se-1');
+  assert.equal(new Set(tv.log.map((m) => m.body.requestId).filter(Boolean)).size, 2);
+  assert.equal(session.state, 'playing'); assert.equal(session.duration, 120);
+  assert.equal(seen.at(-1).state, 'playing');
+
+  session.pause(); session.play(); session.seek(61);
+  const controls = tv.log.slice(4).map((m) => m.body);
+  assert.deepEqual(controls.map((c) => c.type), ['PAUSE', 'PLAY', 'SEEK']);
+  assert.ok(controls.every((c) => c.mediaSessionId === 7));
+  assert.equal(controls[2].currentTime, 61);
+
+  let closed = null;
+  session.onClose = (reason) => { closed = reason; };
+  session.stop();
+  assert.equal(tv.log.at(-1).body.type, 'STOP'); assert.equal(tv.log.at(-1).body.sessionId, 'se-1');
+  assert.equal(closed, 'stopped'); assert.equal(tv.closed, true);
+});
+
+test('Chromecast: atualizações da TV mudam o estado, e o fim do vídeo é percebido', async () => {
+  const tv = fakeChromecast();
+  const session = new CastSession(tv.transport, { timeout: 500, poll: 3600000 });
+  await session.start(target);
+  const push = (entry) => tv.handlers.onMessage({ source: 'tr-1', namespace: NS.media, payload: JSON.stringify({ type: 'MEDIA_STATUS', requestId: 0, status: [{ mediaSessionId: 7, ...entry }] }) });
+  push({ playerState: 'PAUSED', currentTime: 44 });
+  assert.equal(session.state, 'paused'); assert.equal(session.position(), 44);
+  push({ playerState: 'IDLE', idleReason: 'FINISHED' });
+  assert.equal(session.state, 'ended');
+  session.stop();
+});
+
+test('Chromecast: recusas, silêncio, mensagens inválidas e queda da conexão', async () => {
+  await assert.rejects(new CastSession(fakeChromecast({ failLaunch: true }).transport, { timeout: 200 }).start(target), /launch/);
+  await assert.rejects(new CastSession(fakeChromecast({ failLoad: true }).transport, { timeout: 200 }).start(target), /load/);
+  await assert.rejects(new CastSession(fakeChromecast({ silent: true }).transport, { timeout: 50 }).start(target), /timeout/);
+
+  const tv = fakeChromecast();
+  const session = new CastSession(tv.transport, { timeout: 500, poll: 3600000 });
+  await session.start(target);
+  tv.handlers.onMessage({ source: 'x', namespace: NS.media, payload: 'não é json' });
+  tv.handlers.onMessage({ source: 'x', namespace: NS.media, payload: 'null' });
+  let closed = null;
+  session.onClose = (reason) => { closed = reason; };
+  // Outra pessoa assumiu a TV: o nosso receptor sumiu da lista.
+  tv.handlers.onMessage({ source: 'receiver-0', namespace: NS.receiver, payload: JSON.stringify({ type: 'RECEIVER_STATUS', status: { applications: [] } }) });
+  assert.equal(closed, 'stopped');
+  session.pause(); // depois de encerrada, não envia nada
+  assert.ok(!tv.log.some((m) => m.body.type === 'PAUSE'));
+});
+
+test('Chromecast: a conexão cair durante a espera encerra com o motivo', async () => {
+  const tv = fakeChromecast({ silent: true });
+  const session = new CastSession(tv.transport, { timeout: 2000 });
+  const started = session.start(target);
+  await new Promise((r) => setTimeout(r, 10));
+  tv.handlers.onClose('network');
+  await assert.rejects(started, /network/);
+});
+
+test('DLNA: carrega, toca e controla; o estado é o que foi pedido', async () => {
+  const calls = [];
+  const session = new DlnaSession(async (action, params) => { calls.push([action, params]); return { ok: true }; });
+  await session.start({ url: 'https://exemplo.org/f.webm', title: 'Filme', at: 0 });
+  assert.deepEqual(calls, [['load', { uri: 'https://exemplo.org/f.webm', mime: 'video/webm', title: 'Filme' }], ['play', {}]]);
+  assert.equal(session.state, 'playing');
+  session.pause(); await new Promise((r) => setTimeout(r, 5));
+  assert.equal(session.state, 'paused');
+  session.seek(90); session.stop();
+  await new Promise((r) => setTimeout(r, 5));
+  assert.deepEqual(calls.slice(2).map((c) => c[0]), ['pause', 'seek', 'stop']);
+  assert.equal(calls[3][1].seconds, 90);
+});
+
+test('DLNA: recusa do aparelho vira erro', async () => {
+  const session = new DlnaSession(async () => ({ ok: false, status: 500 }));
+  await assert.rejects(session.start({ url: 'https://exemplo.org/f.mp4', title: 'x' }), /500/);
+});

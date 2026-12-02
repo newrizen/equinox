@@ -3,7 +3,7 @@ import * as nip19 from 'nostr-tools/nip19';
 import { h, toast } from './dom.js';
 import { bridge } from './native.js';
 import { load, save } from './store.js';
-import { createPlayer } from './player.js';
+import { dock } from './dock.js';
 import { Catalog, groupSeries, keyOf, seriesKey, compareEpisodes } from '../core/catalog.js';
 import { createProfileStore, avatar, picture } from './profiles.js';
 import { createSocial } from './social.js';
@@ -49,7 +49,6 @@ applyUiLanguage(load('uiLanguage', 'en'));
 
 let signer = null;
 let stack = [{ name: 'login' }];
-let player = null;
 let social = null;
 let subscriptions = [];
 let loading = false;
@@ -160,12 +159,15 @@ function back() {
   return true;
 }
 window.__equinoxBack = back;
-window.__equinoxPause = () => player?.pause();
+window.__equinoxPause = () => dock.pause();
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) player?.pause();
+  // No Android quem decide é o MainActivity (janela flutuante ou pausa).
+  if (document.hidden && !bridge.isAndroid) dock.pause();
   // Ao voltar de uma instalação ou do Amber, atualiza o passo a passo.
   else if (view().name === 'create') render();
 });
+
+dock.setOpener((item) => { if (view().name !== 'detail' || view().active !== item) go('detail', { item, active: item }); });
 
 const NAV = [['home', '◐', 'Home'], ['search', '⌕', 'Search'], ['publish', '＋', 'Publish'], ['mylist', '★', 'My list'], ['settings', '☰', 'Settings']];
 
@@ -180,8 +182,7 @@ function scheduleRender() {
 }
 
 function render() {
-  player?.destroy();
-  player = null;
+  if (view().name !== 'detail') dock.detach();
   social?.destroy();
   social = null;
   const current = view();
@@ -692,7 +693,7 @@ const screens = {
     if (key && !episodes.length) episodes.push(...(item.episodes || [item]));
     const chosen = state.active || episodes[0] || item;
     const active = catalog.get(keyOf(chosen)) || chosen;
-    player = createPlayer(active, keyOf(active));
+    const player = dock.open(active, keyOf(active));
 
     const saved = load(listKey(), []);
     const savedKey = keyOf(active);
@@ -780,7 +781,7 @@ const screens = {
       }
     }
 
-    return h('div', null, header(item.series || item.title), player.element,
+    return h('div', null, header(item.series || item.title), dock.attach(), player.panel, ...dock.castControls(),
       h('h2', { class: 'title' }, active.title), author,
       active.language ? h('p', { class: 'muted' }, t('Language: {language}', { language: languageText(active) })) : null,
       h('div', { class: 'actions' }, actions),
@@ -1129,6 +1130,7 @@ function signOutButton() {
 }
 
 function showLogin() {
+  dock.close();
   signer = null;
   subscriptions.forEach((s) => s.close());
   catalog = new Catalog();

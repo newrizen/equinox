@@ -38,12 +38,14 @@ final class NativeBridge {
     private final SecureStore store;
     private volatile String pendingId;
     final MediaUploads media;
+    final CastService cast;
 
     NativeBridge(MainActivity activity, String token) {
         this.activity = activity;
         this.token = token.getBytes();
         this.store = new SecureStore(activity);
         this.media = new MediaUploads(activity);
+        this.cast = new CastService(activity);
     }
 
     private boolean allowed(String candidate) {
@@ -102,6 +104,59 @@ final class NativeBridge {
     public void mediaRelease(String auth, String file) {
         if (allowed(auth)) {
             media.release(file);
+        }
+    }
+
+    // ---------- Transmissão para a TV ----------
+
+    @JavascriptInterface
+    public void castScan(String auth, String id) {
+        if (allowed(auth)) {
+            cast.scan(id);
+        }
+    }
+
+    @JavascriptInterface
+    public void castStopScan(String auth) {
+        if (allowed(auth)) {
+            cast.stopScan();
+        }
+    }
+
+    @JavascriptInterface
+    public void castOpen(String auth, String id, String host, int port) {
+        if (allowed(auth)) {
+            cast.open(id, host, port);
+        }
+    }
+
+    @JavascriptInterface
+    public void castSend(String auth, String id, String source, String destination, String namespace, String payload) {
+        if (allowed(auth) && payload != null && payload.length() <= 65536) {
+            cast.send(id, source, destination, namespace, payload);
+        }
+    }
+
+    @JavascriptInterface
+    public void castClose(String auth, String id) {
+        if (allowed(auth)) {
+            cast.close(id);
+        }
+    }
+
+    @JavascriptInterface
+    public void castDlna(String auth, String id, String control, String action, String uri, String mime,
+            String title, double seconds) {
+        if (allowed(auth)) {
+            cast.dlna(id, control, action, uri, mime, title, seconds);
+        }
+    }
+
+    /** "none", "video" ou "embed": o que está tocando, para a saída em miniatura. */
+    @JavascriptInterface
+    public void setPlayback(String auth, String mode) {
+        if (allowed(auth)) {
+            activity.setPlayback(mode);
         }
     }
 

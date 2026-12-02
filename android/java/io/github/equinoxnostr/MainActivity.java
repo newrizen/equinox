@@ -4,10 +4,15 @@ import android.app.Activity;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.pm.ActivityInfo;
+import android.content.res.Configuration;
 import android.graphics.Color;
+import android.media.AudioManager;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.util.Base64;
+import android.util.Rational;
+import android.app.PictureInPictureParams;
 import android.view.View;
 import android.view.ViewGroup;
 import android.webkit.PermissionRequest;
@@ -51,6 +56,10 @@ public class MainActivity extends Activity {
     private String token;
     private View fullscreenView;
     private WebChromeClient.CustomViewCallback fullscreenCallback;
+    /** O que a interface está tocando: "none", "video" (arquivo tocando) ou "embed" (player de terceiros). */
+    private volatile String playback = "none";
+    /** Verdadeiro entre o pedido de miniatura do sistema e a volta ao app. */
+    private boolean pipActive;
 
     @Override
     protected void onCreate(Bundle state) {
@@ -231,12 +240,76 @@ public class MainActivity extends Activity {
         }
     }
 
+    /** A interface avisa o que está tocando; só assim dá para decidir sair em miniatura. */
+    void setPlayback(String mode) {
+        playback = "video".equals(mode) || "embed".equals(mode) ? mode : "none";
+    }
+
+    boolean isPipActive() {
+        return pipActive;
+    }
+
+    /** Iniciar outra tela do app (signer, seletor de arquivo, navegador) não é "sair" do app. */
+    @Override
+    public void startActivityForResult(Intent intent, int requestCode, Bundle options) {
+        intent.addFlags(Intent.FLAG_ACTIVITY_NO_USER_ACTION);
+        super.startActivityForResult(intent, requestCode, options);
+    }
+
+    /** Quem aperta Home ou troca de app com um vídeo tocando o vê numa janela flutuante. */
+    @Override
+    protected void onUserLeaveHint() {
+        super.onUserLeaveHint();
+        if (fullscreenView != null || Build.VERSION.SDK_INT < 24 || "none".equals(playback)) {
+            return;
+        }
+        // Players incorporados não dizem se tocam; o áudio ativo do aparelho é o sinal.
+        if ("embed".equals(playback)) {
+            AudioManager audio = (AudioManager) getSystemService(AUDIO_SERVICE);
+            if (audio == null || !audio.isMusicActive()) {
+                return;
+            }
+        }
+        try {
+            if (Build.VERSION.SDK_INT >= 26) {
+                pipActive = enterPictureInPictureMode(
+                        new PictureInPictureParams.Builder().setAspectRatio(new Rational(16, 9)).build());
+            } else {
+                enterPictureInPictureMode();
+                pipActive = true;
+            }
+        } catch (RuntimeException error) {
+            // Aparelho ou usuário sem suporte a miniatura (IllegalStateException).
+            pipActive = false;
+        }
+    }
+
+    @Override
+    public void onPictureInPictureModeChanged(boolean inPip, Configuration config) {
+        super.onPictureInPictureModeChanged(inPip, config);
+        pipActive = inPip;
+        runScript("window.__equinoxPip && window.__equinoxPip(" + inPip + ")");
+    }
+
     @Override
     protected void onPause() {
-        // Sem reprodução em segundo plano.
-        web.evaluateJavascript("window.__equinoxPause && window.__equinoxPause()", null);
-        web.onPause();
+        // Em miniatura o vídeo segue; fora dela não há reprodução em segundo plano.
+        if (!pipActive) {
+            web.evaluateJavascript("window.__equinoxPause && window.__equinoxPause()", null);
+            web.onPause();
+        }
         super.onPause();
+    }
+
+    @Override
+    protected void onStop() {
+        // Fechar a miniatura chama onStop com ela ainda ativa: o vídeo deve parar.
+        if (pipActive && isInPictureInPictureMode()) {
+            web.evaluateJavascript("window.__equinoxPause && window.__equinoxPause()", null);
+            web.onPause();
+            pipActive = false;
+        }
+        super.onStop();
     }
 
     @Override
@@ -247,6 +320,7 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        bridge.cast.closeAll();
         leaveFullscreen();
         root.removeView(web);
         web.destroy();

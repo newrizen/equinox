@@ -23,6 +23,16 @@ Bibliotecas: [nostr-tools](https://github.com/nbd-wtf/nostr-tools) (eventos, ass
 
 Se mudar o ID do app, altere juntos: o manifesto, o pacote Java, `HOST` em `MainActivity` e `ORIGIN` em `scripts/e2e.py`.
 
+## Transmissão e miniatura
+
+**Miniplayer.** `src/ui/dock.js` guarda o vídeo num elemento fora de `#app`. Esse elemento nunca muda de pai (mudar recarregaria o iframe e interromperia o som): só é reposicionado por CSS entre três modos, `full` (sobre o espaço da tela do item), `mini` (faixa ou cartão) e `pip` (janela flutuante do Android, tela inteira). O Android é avisado do que toca por `setPlayback("none"|"video"|"embed")`. `MainActivity.onUserLeaveHint` entra em picture-in-picture se há arquivo tocando ou, para players incorporados, se `AudioManager.isMusicActive()` é verdadeiro; `onPictureInPictureModeChanged` chama `window.__equinoxPip(on)`. Se a janela é fechada (`onStop` ainda em PiP), o vídeo é pausado.
+
+**TV.** O Java só abre sockets e procura aparelhos (`CastService`, `CastTransport`); os protocolos ficam em `src/core/cast.js` e são testados sem rede:
+
+- Chromecast: Cast V2 (TLS na porta 8009, mensagens protobuf com *length prefix*), receptor genérico `CC1AD845`, namespaces de conexão, heartbeat, receptor e mídia. Descoberta por mDNS (`_googlecast._tcp`).
+- DLNA/UPnP: SSDP (`MediaRenderer`) e SOAP `AVTransport` (`SetAVTransportURI`, `Play`, `Pause`, `Seek`, `Stop`). Muitas TVs só aceitam `http`.
+- A TV busca o vídeo na própria fonte; o celular só manda comandos. Players incorporados (YouTube, Vimeo etc.) não podem ser transmitidos por protocolos abertos; use o app do serviço.
+
 ## Ideias para as próximas versões
 
 - Login remoto NIP-46

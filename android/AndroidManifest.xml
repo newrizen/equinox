@@ -3,6 +3,8 @@
     package="io.github.equinoxnostr">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Procurar TVs na rede local (mDNS e SSDP) para transmitir o vídeo. -->
+    <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
 
     <!-- Necessário para enxergar signers NIP-55 (Amber) no Android 11+. -->
     <queries>
@@ -25,6 +27,7 @@
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode"
             android:exported="true"
             android:launchMode="singleTop"
+            android:supportsPictureInPicture="true"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

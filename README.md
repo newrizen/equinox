@@ -18,6 +18,8 @@ Cliente **Nostr** para Android no formato de plataforma de **filmes, séries e a
 - Seção **Documentários** (Nostr e Internet Archive) e seções **Internet** e **Clássicos**, com busca ao vivo no Internet Archive
 - Envio dos seus vídeos e imagens ao pomf2.lain.la (fora do Nostr) ou a um servidor de mídia do Nostr ([detalhes](docs/PROTOCOL.md#envio-de-arquivos))
 - Seleção do Nostr: regra do [Stremstr](https://github.com/silencesoft/stremstr), marcadores entre colchetes e publicações do Equinox ([detalhes](docs/PROTOCOL.md#seleção-do-catálogo))
+- Miniplayer: o vídeo segue tocando ao navegar pelo app e, no Android, em janela flutuante ao sair dele
+- Transmissão para a TV (Chromecast e DLNA) sem serviços do Google ([detalhes](docs/ARCHITECTURE.md#transmissão-e-miniatura))
 - Várias fontes por título, com escolha da preferida, troca durante a reprodução e espelhos (`fallback`)
 - Link separado para "Abrir na fonte original"
 - Idioma do conteúdo, incluindo "Universal" e "Outro"
@@ -57,13 +59,14 @@ Baixe o APK na página de *Releases* (ou nos artefatos do GitHub Actions) e perm
 Em Ubuntu 24.04, com Node.js 20 ou mais novo. Não precisa de Android Studio nem de Gradle.
 
 ```bash
-sudo apt-get install aapt apksigner zipalign dalvik-exchange android-sdk-platform-23 default-jdk zip
+sudo apt-get install aapt apksigner zipalign dalvik-exchange default-jdk zip
+# mais um android.jar da API 34 ou mais nova (plataforma android-34 do SDK, ou ANDROID_JAR=/caminho/android.jar)
 npm ci
 npm test
 npm run apk        # gera dist/equinox-<versão>.apk
 ```
 
-O app compila contra o `android.jar` da API 23, que é o disponível no apt, e declara `minSdk 24` e `targetSdk 34`. Essa escolha mantém o build simples e livre. Para publicar na Play Store será preciso migrar para o SDK oficial e um `targetSdk` mais novo.
+O app compila contra um `android.jar` da API 34 ou mais nova (a janela flutuante só existe nessas APIs). `scripts/build-apk.sh` procura em `ANDROID_HOME`, `ANDROID_SDK_ROOT`, `/usr/lib/android-sdk` e `/usr/local/lib/android/sdk`, ou use `ANDROID_JAR`. O app declara `minSdk 24` e `targetSdk 34`; em aparelhos antigos a janela flutuante simplesmente não existe. Para publicar na Play Store será preciso migrar para o SDK oficial e um `targetSdk` mais novo.
 
 Teste de interface (opcional): requer `ffmpeg` e o Playwright para Python.
 
@@ -107,7 +110,11 @@ Itens que os testes automatizados **não** cobrem:
 - [ ] Foto JPEG tirada na vertical chega em pé e sem localização
 - [ ] HLS (`.m3u8`)
 - [ ] Tela cheia, rotação e botão voltar
-- [ ] Pausa ao sair do app
+- [ ] Pausa ao sair do app sem vídeo tocando
+- [ ] Miniplayer: navegar com um arquivo de vídeo e com o YouTube tocando; voltar pelo título
+- [ ] Apertar Home com vídeo tocando abre a janela flutuante; fechá-la para o vídeo; o botão de tela cheia segue funcionando
+- [ ] Transmitir para um Chromecast e para uma TV DLNA: iniciar, pausar, ±10 s, parar, retomar no celular
+- [ ] Transmitir um link `http` e um `https` para uma TV DLNA (muitas só aceitam `http`)
 - [ ] Conexão com os relays padrão
 
 ## Conteúdo e direitos

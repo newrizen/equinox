@@ -104,6 +104,9 @@ def start(browser, init=None, ui="pt"):
 def ok(text): print("✓", text)
 def nav(page, name): page.locator("#nav button", has_text=name).click()
 def card(page, title): page.locator(".card", has_text=title).first.click()
+def close_dock(page):
+    page.wait_for_timeout(150)
+    if page.locator('#dock.mini .dock-close').count(): page.locator('.dock-close').click()
 def playing(page):
     page.wait_for_function("() => document.querySelector('video')?.readyState >= 2", timeout=10000)
 
@@ -165,6 +168,30 @@ with sync_playwright() as p:
 
     nav(page, "Início"); card(page, "Espelho Nostr")
     expect(page.locator(".player-msg")).to_contain_text("Não foi possível tocar"); ok("link fora do ar mostra erro legível")
+
+    # ---------- Miniplayer: o vídeo sobrevive à navegação e à janela flutuante ----------
+    nav(page, "Início"); card(page, "Anime Direto"); playing(page)
+    page.evaluate("() => { window.__v = document.querySelector('video'); window.__loads = 0; window.__v.addEventListener('loadstart', () => window.__loads++); }")
+    slot = page.locator(".stage-slot").bounding_box(); box = page.locator("#dock").bounding_box()
+    assert abs(slot["x"] - box["x"]) < 1 and abs(slot["y"] - box["y"]) < 1 and abs(slot["width"] - box["width"]) < 1, (slot, box)
+    expect(page.locator("#dock")).to_have_class("full")
+    page.evaluate("window.__equinoxBack()"); nav(page, "Ajustes")
+    expect(page.locator("#dock")).to_have_class(re.compile(r"mini")); expect(page.locator(".dock-title")).to_have_text("Anime Direto")
+    assert page.evaluate("() => document.querySelector('video') === window.__v && window.__loads === 0")
+    page.screenshot(path=SHOTS / "20-miniplayer.png")
+    page.locator(".dock-title").click()
+    expect(page.locator("#dock")).to_have_class("full")
+    assert page.evaluate("() => document.querySelector('video') === window.__v && window.__loads === 0")
+    page.evaluate("window.__equinoxPip(true)")
+    expect(page.locator("#dock")).to_have_class("pip"); expect(page.locator("#nav")).to_be_hidden()
+    pip = page.locator("#dock").bounding_box(); view = page.viewport_size
+    assert pip["width"] >= view["width"] - 1 and pip["height"] >= view["height"] - 1
+    page.screenshot(path=SHOTS / "21-janela-flutuante.png")
+    page.evaluate("window.__equinoxPip(false)")
+    expect(page.locator("#dock")).to_have_class("full"); expect(page.locator("#nav")).to_be_visible()
+    page.evaluate("window.__equinoxBack()"); page.locator(".dock-close").click()
+    expect(page.locator("#dock")).to_be_hidden(); expect(page.locator("video")).to_have_count(0)
+    ok("miniplayer: o mesmo vídeo continua ao navegar, vira miniatura, janela flutuante e fecha")
 
     nav(page, "Início")
     expect(page.locator(".card", has_text="Post Kinostr")).to_have_count(1)
@@ -349,7 +376,7 @@ with sync_playwright() as p:
     expect(page.locator(".seal")).to_have_count(0)
     assert not any(t[0] == "free-content" for t in published[-1]["tags"]); ok("publicação sem marcar a caixa sai sem selo")
     assert node("verify", json.dumps(published[-1])); ok("assinatura via ponte Amber: recusa e aprovação")
-    nav(page, "Ajustes")
+    nav(page, "Ajustes"); close_dock(page)
     expect(page.get_by_text("equinox@libernet.app")).to_be_hidden()
     page.get_by_role("button", name="Doar para o Equinox").click()
     page.get_by_role("button", name="Abrir carteira Lightning").click()
@@ -792,6 +819,43 @@ with sync_playwright() as p:
     assert put["file"] == "arquivo-video" and put["mime"] == "video/mp4" and put["headers"]["X-SHA-256"] == "a" * 64
     assert page.evaluate("window.calls.at(-1)") == ["release", "arquivo-video"]
     ok("envio nativo: servidor da lista pessoal, recusa antes de enviar, relatório, nova tentativa e link no formulário")
+    context.close()
+
+    # ---------- Transmissão para a TV (ponte simulada: uma TV DLNA) ----------
+    cast_init = lambda page: page.add_init_script("""
+      const check = (t) => { if (t !== 'token-de-teste') throw new Error('token'); };
+      window.calls = [];
+      window.EquinoxNative = {
+        signerAvailable: () => false,
+        loadSession: (t) => (check(t), sessionStorage.getItem('s')),
+        saveSession: (t, v) => (check(t), sessionStorage.setItem('s', v), true),
+        clearSession: (t) => (check(t), sessionStorage.removeItem('s')),
+        setSecureScreen: (t) => check(t), openExternal: (t) => check(t),
+        setPlayback: (t, mode) => (check(t), window.calls.push(['playback', mode])),
+        castScan: (t, id) => { check(t); setTimeout(() => window.__equinoxCast({ id, event: 'device', device: { key: 'tv1', name: 'TV da Sala', kind: 'dlna', control: 'http://192.168.0.9:1/ctl' } }), 30); setTimeout(() => window.__equinoxCast({ id, event: 'done' }), 200); },
+        castStopScan: (t) => check(t),
+        castDlna: (t, id, control, action, uri, mime, title, seconds) => { check(t); window.calls.push(['dlna', action, uri, seconds]); setTimeout(() => window.__equinoxCast({ id, ok: true, status: 200 }), 10); },
+      };""")
+    context, page = start(browser, cast_init)
+    page.get_by_label("Chave privada nsec").fill(fx["nsec"]); page.get_by_role("button", name="Entrar com nsec").click()
+    nav(page, "Início"); card(page, "Anime Direto"); playing(page)
+    page.evaluate("document.querySelector('video').muted = true; document.querySelector('video').play()")
+    page.wait_for_function("window.calls.some(c => c[0] === 'playback' && c[1] === 'video')", timeout=5000)
+    page.get_by_role("button", name="Transmitir para a TV").click()
+    page.get_by_role("button", name="TV da Sala").click()
+    expect(page.locator(".cast-bar")).to_contain_text("Transmitindo para TV da Sala")
+    assert page.evaluate("window.calls.filter(c => c[0] === 'dlna').map(c => c[1]).slice(0, 2)") == ["load", "play"]
+    assert page.evaluate("document.querySelector('video').paused"), "o celular pausa quando a TV assume"
+    page.screenshot(path=SHOTS / "22-transmitindo.png")
+    page.get_by_role("button", name="Parar a transmissão").click()
+    expect(page.locator(".cast-bar")).to_be_hidden()
+    expect(page.get_by_role("button", name="Transmitir para a TV")).to_be_visible()
+    assert page.evaluate("window.calls.some(c => c[0] === 'dlna' && c[1] === 'stop')")
+    ok("transmissão: escolher a TV, enviar o vídeo, pausar no celular e parar")
+    # Players de terceiros não são transmitidos daqui.
+    nav(page, "Início"); card(page, "Post Kinostr")
+    expect(page.locator(".cast-hint")).to_be_visible(); expect(page.get_by_role("button", name="Transmitir para a TV")).to_be_hidden()
+    ok("transmissão: player incorporado mostra o aviso em vez do botão")
     context.close()
 
     # ---------- Visitante ----------

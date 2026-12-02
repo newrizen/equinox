@@ -65,6 +65,53 @@ const nativeMedia = {
   release: (file) => native.mediaRelease(token, file.handle),
 };
 
+// TVs na rede local: o Android procura e abre os sockets; o protocolo está em core/cast.js.
+const castHandlers = new Map();
+window.__equinoxCast = (message) => castHandlers.get(message.id)?.(message);
+const castId = (kind) => `${kind}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+
+const nativeCast = {
+  /** Procura TVs por cerca de 8 s. Devolve a função que cancela a busca. */
+  scan(onDevice, onDone) {
+    const id = castId('scan');
+    castHandlers.set(id, (m) => {
+      if (m.event === 'device') onDevice(m.device);
+      else if (m.event === 'done') { castHandlers.delete(id); onDone(); }
+    });
+    native.castScan(token, id);
+    return () => { castHandlers.delete(id); native.castStopScan(token); };
+  },
+  /** Transporte do CastSession: um socket TLS com o Chromecast. */
+  transport: {
+    open(host, port, handlers) {
+      return new Promise((resolve, reject) => {
+        const id = castId('link');
+        let opened = false;
+        const link = {
+          send: (destination, namespace, body, source = 'sender-0') => native.castSend(token, id, source, destination, namespace, JSON.stringify(body)),
+          close: () => native.castClose(token, id),
+        };
+        castHandlers.set(id, (m) => {
+          if (m.event === 'open') { opened = true; resolve(link); }
+          else if (m.event === 'message') handlers.onMessage({ source: m.source, namespace: m.namespace, payload: m.payload });
+          else if (m.event === 'closed') {
+            castHandlers.delete(id);
+            if (opened) handlers.onClose(m.reason); else reject(new Error(m.reason));
+          }
+        });
+        native.castOpen(token, id, host, port);
+      });
+    },
+  },
+  /** Comando DLNA para o aparelho em `control`. */
+  dlna: (control) => (action, params = {}) => new Promise((resolve) => {
+    const id = castId('dlna');
+    const timer = setTimeout(() => { castHandlers.delete(id); resolve({ ok: false, error: 'timeout' }); }, 15000);
+    castHandlers.set(id, (m) => { clearTimeout(timer); castHandlers.delete(id); resolve({ ok: m.ok === true, status: m.status, error: m.error }); });
+    native.castDlna(token, id, control, action, params.uri || '', params.mime || '', params.title || '', params.seconds || 0);
+  }),
+};
+
 // O Android só abre uma tela do signer por vez, então os pedidos formam uma fila.
 let queue = Promise.resolve();
 function signerCall(start) {
@@ -107,7 +154,11 @@ export const bridge = {
   },
   /** null no navegador, onde o envio usa as APIs da própria página. */
   media: native ? nativeMedia : null,
+  /** null no navegador: só o app Android alcança a rede local. */
+  cast: native?.castScan ? nativeCast : null,
   setSecureScreen: (on) => native?.setSecureScreen(token, on),
+  /** "none", "video" ou "embed": permite ao Android sair do app em janela flutuante. */
+  setPlayback: (mode) => native?.setPlayback?.(token, mode),
   async copyText(text) {
     if (native) return native.copyText(token, text);
     try { await navigator.clipboard.writeText(text); return true; } catch { return false; }

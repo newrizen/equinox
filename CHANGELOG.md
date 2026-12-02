@@ -1,5 +1,14 @@
 # Mudanças
 
+## 1.5.9
+
+- Ícone girado 45° no sentido anti-horário, com dourado mais alaranjado (`#e8900c`) e o triângulo branco em destaque. O mesmo tom vale para os amarelos do app.
+- **Miniplayer dentro do app:** o vídeo continua tocando ao navegar. Arquivos de vídeo viram uma faixa acima das abas, com play/pausa e fechar; players incorporados (YouTube etc.) viram um cartão de 200 px. Tocar no título volta ao vídeo.
+- **Miniatura fora do app (Android 8+):** ao apertar Home ou trocar de app com um vídeo tocando, o Android mostra a janela flutuante. Fechar a janela para o vídeo. Sem vídeo tocando, o app pausa como antes.
+- **Transmitir para a TV** sem SDK do Google: Chromecast (protocolo Cast V2) e TVs DLNA/UPnP na mesma rede Wi-Fi. Só arquivos de vídeo diretos e do Internet Archive; players incorporados mostram um aviso.
+- Nova permissão `CHANGE_WIFI_MULTICAST_STATE` (procurar TVs na rede local).
+- O build agora usa um `android.jar` da API 34 ou mais nova (necessário para a janela flutuante); o `scripts/build-apk.sh` o procura sozinho ou aceita `ANDROID_JAR`. O app continua rodando no Android 7+.
+
 ## 1.5.7
 
 - pomf2.lain.la é o primeiro servidor de envio, com aviso: não exagerar, limite de 1 GB por arquivo, e não é um servidor do Nostr.
