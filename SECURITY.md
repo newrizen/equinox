@@ -15,6 +15,7 @@
 - Cada envio mostra o arquivo e o destino e pede confirmação.
 - A busca nunca envia um texto que pareça uma chave privada.
 - **Transmissão para a TV.** A busca (mDNS e SSDP) e os sockets ficam no código nativo e só são acionados pela ponte com token. Conexões com o Chromecast e comandos DLNA só são feitos para endereços da rede local (privados ou link-local); o Chromecast usa certificado autoassinado, então a verificação TLS é desligada **apenas** nessa conexão. Os comandos DLNA são `http` para o endereço de controle que a própria TV anunciou, e a TV busca o vídeo diretamente na fonte.
+- O botão central da janela flutuante usa um broadcast interno do app. Em Android 12 ou anterior, outro app instalado poderia enviá-lo e apenas alternar tocar/pausar; a partir do Android 13 o receptor não é exportado.
 - Permissões pedidas: internet e `CHANGE_WIFI_MULTICAST_STATE` (procurar TVs).
 
 ## Limites

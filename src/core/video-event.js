@@ -167,8 +167,10 @@ export function parseVideoEvent(ev) {
     free: ev.tags.some((t) => t[0] === 'free-content' && t[1] === 'self-declared'),
     nsfw: isAdult(ev, hashtags),
     sources,
-    // Página que o botão "Abrir na fonte original" abre, se diferente do vídeo (tag origin, NIP-71).
+    // Página que o botão "Abrir na Fonte" abre, se diferente do vídeo (tag origin, NIP-71).
     originUrl: safeHttpsUrl(all(ev, 'origin')[0]?.[3])?.href || '',
+    // Site oficial da obra, para o botão "Link Oficial" (tag official, só do Equinox).
+    officialUrl: safeHttpsUrl(all(ev, 'official')[0]?.[1])?.href || '',
     ...readLanguage(ev.tags),
     event: ev,
   };
@@ -176,7 +178,7 @@ export function parseVideoEvent(ev) {
 
 // Tags que o formulário reescreve. Todas as outras sobrevivem a uma edição.
 const MANAGED = new Set(['d', 'title', 'published_at', 'alt', 'imeta', 'url', 'm', 'image', 'thumb', 'summary',
-  'series', 'season', 'episode', 'content-warning', 'free-content', 'origin', 'language-name', 't']);
+  'series', 'season', 'episode', 'content-warning', 'free-content', 'origin', 'official', 'language-name', 't']);
 
 export const isEditable = (item) => Boolean(item?.event && (item.kind === 34235 || item.kind === 34236));
 
@@ -202,6 +204,7 @@ export function formFromEvent(ev) {
     episode: item.episode === null ? '' : String(item.episode),
     links: item.sources.map((s) => s.url).join('\n'),
     originUrl: item.originUrl,
+    officialUrl: item.officialUrl,
     language: item.language,
     languageName: item.languageName,
     image: first(ev, 'image') || first(ev, 'thumb') || metaImages.find((u) => !autoThumbs.has(u)) || '',
@@ -242,7 +245,10 @@ export function buildVideoEvent(form, now = Math.floor(Date.now() / 1000), dTag 
   if (image && !safeHttpsUrl(image)) throw new Error(t('The cover must be an https link.'));
   const originRaw = (form.originUrl || '').trim();
   const origin = originRaw ? safeHttpsUrl(originRaw) : null;
-  if (originRaw && !origin) throw new Error(t('The original source link must be https.'));
+  if (originRaw && !origin) throw new Error(t('The source link must be https.'));
+  const officialRaw = (form.officialUrl || '').trim();
+  const official = officialRaw ? safeHttpsUrl(officialRaw) : null;
+  if (officialRaw && !official) throw new Error(t('The official link must be https.'));
 
   if (previous && !(previous.kind === 34235 || previous.kind === 34236)) {
     throw new Error(t('This type of post cannot be edited.'));
@@ -284,6 +290,8 @@ export function buildVideoEvent(form, now = Math.floor(Date.now() / 1000), dTag 
     tags.push(oldOrigin || ['origin', platform, parseSource(origin.href)?.id || origin.pathname, origin.href]);
   }
   if (previous) tags.push(...all(previous, 'origin').filter((t) => !safeHttpsUrl(t[3])));
+  if (official) tags.push(['official', official.href]);
+  if (previous) tags.push(...all(previous, 'official').filter((t) => !safeHttpsUrl(t[1])));
   const extra = (form.hashtags || '').split(/[\s,#]+/).filter(Boolean).map((t) => t.toLowerCase());
   const chosen = [form.category, style].filter(Boolean);
   const keptExtra = extra.filter((t) => !conflictsWith(t, chosen));

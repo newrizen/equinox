@@ -12,6 +12,35 @@ export function h(tag, attrs, ...children) {
   return el;
 }
 
+const SVG = 'http://www.w3.org/2000/svg';
+// Ícones brancos desenhados aqui mesmo (a CSP não permite imagens externas de script). `fill` = silhueta; `line` = contorno.
+const ICONS = {
+  // Silhueta de TV com a tela vazada.
+  tv: { fill: 'M4 4h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zm1 3v8h14V7H5z M8 19.5h8V21H8z', evenodd: true },
+  // Duas folhas: só os contornos, vazado.
+  copy: { line: 'M9 9h10a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9a1 1 0 0 1-1-1V10a1 1 0 0 1 1-1z M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1' },
+  pause: { fill: 'M6.5 4.5h4v15h-4z M13.5 4.5h4v15h-4z' },
+  play: { fill: 'M7 4.5l13 7.5-13 7.5z' },
+  expand: { line: 'M14 4h6v6 M20 4l-7 7 M10 20H4v-6 M4 20l7-7' },
+  shrink: { line: 'M20 10h-6V4 M14 10l7-7 M4 14h6v6 M10 14l-7 7' },
+  close: { line: 'M6 6l12 12 M18 6L6 18' },
+};
+
+export function icon(name) {
+  const spec = ICONS[name];
+  const svg = document.createElementNS(SVG, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('class', `ico ico-${name}`);
+  svg.setAttribute('aria-hidden', 'true');
+  svg.setAttribute('focusable', 'false');
+  const path = document.createElementNS(SVG, 'path');
+  path.setAttribute('d', spec.fill || spec.line);
+  if (spec.evenodd) path.setAttribute('fill-rule', 'evenodd');
+  path.setAttribute('class', spec.fill ? 'ico-fill' : 'ico-line');
+  svg.append(path);
+  return svg;
+}
+
 let toastTimer;
 export function toast(message) {
   const el = document.getElementById('toast');

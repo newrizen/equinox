@@ -12,7 +12,15 @@ import android.os.Build;
 import android.os.Bundle;
 import android.util.Base64;
 import android.util.Rational;
+import android.app.PendingIntent;
 import android.app.PictureInPictureParams;
+import android.app.RemoteAction;
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.IntentFilter;
+import android.graphics.drawable.Icon;
+import java.util.ArrayList;
+import java.util.Locale;
 import android.view.View;
 import android.view.ViewGroup;
 import android.webkit.PermissionRequest;
@@ -60,6 +68,8 @@ public class MainActivity extends Activity {
     private volatile String playback = "none";
     /** Verdadeiro entre o pedido de miniatura do sistema e a volta ao app. */
     private boolean pipActive;
+    private static final String PIP_TOGGLE = "io.github.equinoxnostr.PIP_TOGGLE";
+    private BroadcastReceiver pipReceiver;
 
     @Override
     protected void onCreate(Bundle state) {
@@ -74,6 +84,7 @@ public class MainActivity extends Activity {
         root.addView(web, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         setContentView(root);
+        registerPipReceiver();
 
         WebSettings settings = web.getSettings();
         settings.setJavaScriptEnabled(true);
@@ -242,7 +253,41 @@ public class MainActivity extends Activity {
 
     /** A interface avisa o que está tocando; só assim dá para decidir sair em miniatura. */
     void setPlayback(String mode) {
-        playback = "video".equals(mode) || "embed".equals(mode) ? mode : "none";
+        playback = "video".equals(mode) || "video-paused".equals(mode) || "embed".equals(mode) ? mode : "none";
+        if (pipActive && Build.VERSION.SDK_INT >= 26) {
+            // Troca o ícone do botão central (tocar/pausar) quando o estado muda.
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    try {
+                        setPictureInPictureParams(pipParams());
+                    } catch (RuntimeException ignored) {
+                        // A janela pode já ter fechado.
+                    }
+                }
+            });
+        }
+    }
+
+    /**
+     * Parâmetros da janela flutuante. Só arquivos de vídeo têm o botão central de tocar/pausar:
+     * um player de terceiros (iframe) não pode ser controlado de fora.
+     */
+    private PictureInPictureParams pipParams() {
+        PictureInPictureParams.Builder builder = new PictureInPictureParams.Builder().setAspectRatio(new Rational(16, 9));
+        ArrayList<RemoteAction> actions = new ArrayList<RemoteAction>();
+        boolean file = "video".equals(playback) || "video-paused".equals(playback);
+        if (file) {
+            boolean playing = "video".equals(playback);
+            boolean pt = "pt".equals(Locale.getDefault().getLanguage());
+            String title = playing ? (pt ? "Pausar" : "Pause") : (pt ? "Tocar" : "Play");
+            int drawable = getResources().getIdentifier(playing ? "ic_pip_pause" : "ic_pip_play", "drawable", getPackageName());
+            Intent intent = new Intent(PIP_TOGGLE).setPackage(getPackageName());
+            PendingIntent pending = PendingIntent.getBroadcast(this, 0, intent,
+                    PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+            actions.add(new RemoteAction(Icon.createWithResource(this, drawable), title, title, pending));
+        }
+        return builder.setActions(actions).build();
     }
 
     boolean isPipActive() {
@@ -272,8 +317,7 @@ public class MainActivity extends Activity {
         }
         try {
             if (Build.VERSION.SDK_INT >= 26) {
-                pipActive = enterPictureInPictureMode(
-                        new PictureInPictureParams.Builder().setAspectRatio(new Rational(16, 9)).build());
+                pipActive = enterPictureInPictureMode(pipParams());
             } else {
                 enterPictureInPictureMode();
                 pipActive = true;
@@ -318,8 +362,33 @@ public class MainActivity extends Activity {
         web.onResume();
     }
 
+    /** Recebe o toque no botão central da janela flutuante. */
+    private void registerPipReceiver() {
+        if (pipReceiver != null || Build.VERSION.SDK_INT < 26) {
+            return;
+        }
+        pipReceiver = new BroadcastReceiver() {
+            @Override
+            public void onReceive(Context context, Intent intent) {
+                if (intent != null && PIP_TOGGLE.equals(intent.getAction())) {
+                    runScript("window.__equinoxPipToggle && window.__equinoxPipToggle()");
+                }
+            }
+        };
+        IntentFilter filter = new IntentFilter(PIP_TOGGLE);
+        if (Build.VERSION.SDK_INT >= 33) {
+            registerReceiver(pipReceiver, filter, Context.RECEIVER_NOT_EXPORTED);
+        } else {
+            registerReceiver(pipReceiver, filter);
+        }
+    }
+
     @Override
     protected void onDestroy() {
+        if (pipReceiver != null) {
+            unregisterReceiver(pipReceiver);
+            pipReceiver = null;
+        }
         bridge.cast.closeAll();
         leaveFullscreen();
         root.removeView(web);

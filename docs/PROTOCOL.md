@@ -136,9 +136,11 @@ No Android, o arquivo é lido, resumido (SHA-256) e enviado pelo código nativo 
 
 Não implementado: espelhar o arquivo em outros servidores da lista (BUD-04) e procurar em outros servidores um arquivo que saiu do ar (parte de leitura do NIP-B7).
 
-## Link da fonte original
+## Link da fonte e link oficial
 
-Usa a tag `origin` do NIP-71, `["origin", "<plataforma>", "<id>", "<url>"]`. Ela só define o botão "Abrir na fonte original" e não entra na lista de reprodução.
+Usa a tag `origin` do NIP-71, `["origin", "<plataforma>", "<id>", "<url>"]`. Ela só define a página que o botão "Abrir na Fonte" abre (se faltar, abre a página do próprio vídeo) e não entra na lista de reprodução.
+
+O botão "Link Oficial" usa uma tag própria do Equinox, `["official", "<url>"]` (https), com o site oficial da obra. Clientes que não a conhecem a ignoram, e uma edição feita por eles a mantém, pois tags desconhecidas são preservadas.
 
 ## Edição e compartilhamento
 

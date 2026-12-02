@@ -191,7 +191,7 @@ test('link original é separado das fontes de reprodução', () => {
   assert.equal(item.originUrl, 'https://exemplo.org/obra');
   assert.deepEqual(item.sources.map((s) => s.type), ['youtube']);
   assert.equal(parseVideoEvent(video({ originUrl: 'https://odysee.com/@c:a/v:b' })).sources.length, 1);
-  assert.throws(() => video({ originUrl: 'javascript:alert(1)' }), /fonte original/);
+  assert.throws(() => video({ originUrl: 'javascript:alert(1)' }), /fonte/);
 });
 
 test('idioma: ISO, universal, outro e não informado', () => {
@@ -202,6 +202,19 @@ test('idioma: ISO, universal, outro e não informado', () => {
   assert.equal(languageText(read({ language: 'other', languageName: 'Tupi' })), 'Tupi');
   assert.equal(languageText(read({})), '');
   assert.ok(read({ language: 'pt' }).event.tags.some((t) => t.join() === 'l,pt,ISO-639-1'));
+});
+
+test('link oficial: tag própria, separada do link da fonte, https e preservada na edição', () => {
+  const ev = video({ originUrl: 'https://exemplo.org/obra', officialUrl: 'https://oficial.example/' });
+  const item = parseVideoEvent(ev);
+  assert.deepEqual([item.originUrl, item.officialUrl], ['https://exemplo.org/obra', 'https://oficial.example/']);
+  assert.ok(ev.tags.some((t) => t[0] === 'official' && t[1] === 'https://oficial.example/'));
+  assert.throws(() => video({ officialUrl: 'http://inseguro.example/' }), /oficial/);
+  assert.equal(parseVideoEvent(video({})).officialUrl, '');
+  const again = parseVideoEvent(edit(ev, { title: 'Outro' }, 10));
+  assert.equal(again.officialUrl, 'https://oficial.example/');
+  const cleared = parseVideoEvent(edit(ev, { officialUrl: '' }, 10));
+  assert.equal(cleared.officialUrl, '');
 });
 
 test('edição mantém o endereço e a data original, e altera todos os campos', () => {

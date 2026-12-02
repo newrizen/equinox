@@ -1,5 +1,5 @@
 // Transmitir para a TV: escolha do aparelho e controles. O vídeo some do celular e passa a tocar na TV.
-import { h, toast } from './dom.js';
+import { h, toast, icon } from './dom.js';
 import { bridge } from './native.js';
 import { t } from '../core/i18n.js';
 import { CastSession, DlnaSession } from '../core/cast.js';
@@ -45,8 +45,8 @@ export function createCast({ target, pauseLocal, resumeLocal, onChange }) {
   let deviceName = '';
   let tick = 0;
 
-  const button = h('button', { class: 'btn ghost', type: 'button', hidden: true, onclick: () => start() }, `📺 ${t('Cast to TV')}`);
-  const hint = h('p', { class: 'muted cast-hint', hidden: true }, t('This player cannot be cast from here. Open it at the original source and use that service’s own app.'));
+  const button = h('button', { class: 'btn ghost', type: 'button', hidden: true, 'aria-label': t('Cast to TV'), onclick: () => start() }, icon('tv'), t('Cast'));
+  const hint = h('p', { class: 'muted cast-hint', hidden: true }, t('This player cannot be cast from here. Open it at the source and use that service’s own app.'));
   const label = h('strong', { role: 'status' });
   const position = h('span', { class: 'muted' });
   const toggle = h('button', { class: 'btn', type: 'button', 'aria-label': t('Play or pause'), onclick: () => (session?.state === 'playing' ? session.pause() : session?.play()) }, '⏸');

@@ -18,7 +18,7 @@ Cliente **Nostr** para Android no formato de plataforma de **filmes, séries e a
 - Seção **Documentários** (Nostr e Internet Archive) e seções **Internet** e **Clássicos**, com busca ao vivo no Internet Archive
 - Envio dos seus vídeos e imagens ao pomf2.lain.la (fora do Nostr) ou a um servidor de mídia do Nostr ([detalhes](docs/PROTOCOL.md#envio-de-arquivos))
 - Seleção do Nostr: regra do [Stremstr](https://github.com/silencesoft/stremstr), marcadores entre colchetes e publicações do Equinox ([detalhes](docs/PROTOCOL.md#seleção-do-catálogo))
-- Miniplayer: o vídeo segue tocando ao navegar pelo app e, no Android, em janela flutuante ao sair dele
+- Miniplayer: o vídeo segue tocando ao navegar pelo app (faixa pequena ou janela que se move e se redimensiona) e, no Android, em janela flutuante, com tocar/pausar, ao sair dele
 - Transmissão para a TV (Chromecast e DLNA) sem serviços do Google ([detalhes](docs/ARCHITECTURE.md#transmissão-e-miniatura))
 - Várias fontes por título, com escolha da preferida, troca durante a reprodução e espelhos (`fallback`)
 - Link separado para "Abrir na fonte original"
@@ -112,7 +112,8 @@ Itens que os testes automatizados **não** cobrem:
 - [ ] Tela cheia, rotação e botão voltar
 - [ ] Pausa ao sair do app sem vídeo tocando
 - [ ] Miniplayer: navegar com um arquivo de vídeo e com o YouTube tocando; voltar pelo título
-- [ ] Apertar Home com vídeo tocando abre a janela flutuante; fechá-la para o vídeo; o botão de tela cheia segue funcionando
+- [ ] Apertar Home com vídeo tocando abre a janela flutuante; o botão central toca/pausa; fechá-la para o vídeo; a tela cheia segue funcionando
+- [ ] Janela do player: mover, redimensionar com o dedo, minimizar para a faixa (arquivos) e tamanho mínimo com o YouTube
 - [ ] Transmitir para um Chromecast e para uma TV DLNA: iniciar, pausar, ±10 s, parar, retomar no celular
 - [ ] Transmitir um link `http` e um `https` para uma TV DLNA (muitas só aceitam `http`)
 - [ ] Conexão com os relays padrão

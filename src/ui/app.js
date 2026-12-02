@@ -1,6 +1,6 @@
 import { SimplePool } from 'nostr-tools/pool';
 import * as nip19 from 'nostr-tools/nip19';
-import { h, toast } from './dom.js';
+import { h, toast, icon } from './dom.js';
 import { bridge } from './native.js';
 import { load, save } from './store.js';
 import { dock } from './dock.js';
@@ -130,6 +130,12 @@ const displayName = (profile, pubkey) => String(profile.display_name || profile.
 
 /** Botão que abre as opções de doação: carteira instalada ou copiar o endereço. */
 function donation(target, label) {
+  const { button, panel } = donationParts(target, label);
+  return h('div', { class: 'donate' }, button, panel);
+}
+
+/** O botão e o painel separados, para o botão ficar numa linha de ações e o painel abaixo dela. */
+function donationParts(target, label) {
   const panel = h('div', { class: 'donate-panel', hidden: true },
     h('p', { class: 'key' }, target),
     h('div', { class: 'actions' },
@@ -143,7 +149,7 @@ function donation(target, label) {
     panel.hidden = !panel.hidden;
     button.setAttribute('aria-expanded', String(!panel.hidden));
   } }, `⚡ ${label}`);
-  return h('div', { class: 'donate' }, button, panel);
+  return { button, panel };
 }
 
 // ---------- Navegação ----------
@@ -708,20 +714,27 @@ const screens = {
 
     let author = h('p', { class: 'muted' });
     const support = h('div');
+    const mainRow = h('div', { class: 'actions' }, listButton);
     if (active.pubkey) {
       const label = h('span', null, t('Published by {name}', { name: '…' }));
       author = h('button', { type: 'button', class: 'author publisher', onclick: () => openUser(active.pubkey) }, authorAvatar(active.pubkey, ''), label);
       profiles.get(active.pubkey).then((profile) => {
         label.textContent = t('Published by {name}', { name: displayName(profile, active.pubkey) });
         const target = lightningTarget(profile);
-        support.replaceChildren(target ? donation(target, t('Donate bitcoin to the publisher'))
-          : h('p', { class: 'muted' }, t('No Lightning address was found in the publisher’s profile, so bitcoin donations are unavailable.')));
+        if (target) {
+          const { button, panel } = donationParts(target, t('Donate Bitcoin'));
+          mainRow.append(button);
+          support.replaceChildren(panel);
+        } else support.replaceChildren(h('p', { class: 'muted' }, t('No Lightning address was found in the publisher’s profile, so bitcoin donations are unavailable.')));
       });
     } else author.textContent = t('Source: Internet Archive');
 
-    const actions = [listButton];
+    const actions = [];
+    // ID da nota, naddr e link ficam juntos numa linha só, com o ícone de copiar.
+    const copies = [];
+    const copyButton = (label, spoken, text, done) => h('button', { class: 'btn ghost', 'aria-label': spoken, onclick: () => copy(text(), done) }, icon('copy'), label);
     if (active.event) {
-      actions.push(h('button', { class: 'btn ghost', onclick: () => copy(nip19.noteEncode(active.id), t('Note ID copied.')) }, t('Copy note ID')));
+      copies.push(copyButton(t('Note ID'), t('Copy note ID'), () => nip19.noteEncode(active.id), t('Note ID copied.')));
     }
     // Reações e comentários só existem para o que está no Nostr.
     if (active.event) {
@@ -739,9 +752,9 @@ const screens = {
       });
     }
     if (active.event && active.address) {
-      actions.push(
-        h('button', { class: 'btn ghost', onclick: () => copy(naddrFor(active, relayHints(active)), t('naddr copied.')) }, t('Copy naddr')),
-        h('button', { class: 'btn ghost', onclick: () => copy(shareLink(naddrFor(active, relayHints(active))), t('Link copied.')) }, t('Copy link')));
+      copies.push(
+        copyButton('Naddr', t('Copy naddr'), () => naddrFor(active, relayHints(active)), t('naddr copied.')),
+        copyButton(t('Link'), t('Copy link'), () => shareLink(naddrFor(active, relayHints(active))), t('Link copied.')));
     }
     if (active.pubkey && signer?.pubkey === active.pubkey) {
       if (isEditable(active)) {
@@ -784,8 +797,9 @@ const screens = {
     return h('div', null, header(item.series || item.title), dock.attach(), player.panel, ...dock.castControls(),
       h('h2', { class: 'title' }, active.title), author,
       active.language ? h('p', { class: 'muted' }, t('Language: {language}', { language: languageText(active) })) : null,
-      h('div', { class: 'actions' }, actions),
-      support,
+      mainRow, support,
+      copies.length ? h('div', { class: 'actions copies' }, copies) : null,
+      actions.length ? h('div', { class: 'actions' }, actions) : null,
       active.summary || active.free ? h('div', { class: 'description' },
         active.free ? freeSeal() : null,
         active.summary ? h('p', { class: 'summary' }, active.summary) : null) : null,
@@ -827,7 +841,8 @@ const screens = {
       }));
     };
     links.addEventListener('input', preview);
-    const originField = field(t('Original source link (optional)'), 'originUrl', h('input', { type: 'url', placeholder: 'https://…' }));
+    const originField = field(t('Source link (optional)'), 'originUrl', h('input', { type: 'url', placeholder: 'https://…' }));
+    const officialField = field(t('Official link (optional)'), 'officialUrl', h('input', { type: 'url', placeholder: 'https://…' }));
     const languageNameField = field(t('Which language? (optional)'), 'languageName', h('input', { maxlength: '60' }));
     const language = field(t('Language'), 'language', h('select', { 'aria-label': t('Language') }, h('option', { value: '' }, t('Not specified')),
       Object.entries(LANGUAGES).map(([value, label]) => h('option', { value }, t(label)))));
@@ -885,7 +900,7 @@ const screens = {
           go('detail', { item: saved, active: saved });
         } catch (error) { toast(error.message); submit.disabled = false; }
       } },
-      field(t('Title'), 'title', h('input', { maxlength: '200' })), category, style, episodeBox, language, languageNameField, links, detected, originField,
+      field(t('Title'), 'title', h('input', { maxlength: '200' })), category, style, episodeBox, language, languageNameField, links, detected, originField, officialField,
       field(t('Cover (https link, optional)'), 'image', h('input', { type: 'url' })),
       field(t('Synopsis'), 'summary', h('textarea', { rows: '4' })),
       field('Hashtags', 'hashtags', h('input', { placeholder: t('action scifi') })),

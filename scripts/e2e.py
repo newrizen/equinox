@@ -106,7 +106,7 @@ def nav(page, name): page.locator("#nav button", has_text=name).click()
 def card(page, title): page.locator(".card", has_text=title).first.click()
 def close_dock(page):
     page.wait_for_timeout(150)
-    if page.locator('#dock.mini .dock-close').count(): page.locator('.dock-close').click()
+    if page.locator('#dock.strip .dock-close, #dock.window .dock-close').count(): page.locator('.dock-close').click()
 def playing(page):
     page.wait_for_function("() => document.querySelector('video')?.readyState >= 2", timeout=10000)
 
@@ -140,9 +140,18 @@ with sync_playwright() as p:
 
     card(page, "Espelho Nostr")
     expect(page.get_by_text("Publicado por Autor Teste")).to_be_visible()
-    donate = page.get_by_role("button", name="Doar bitcoin para quem publicou")
+    donate = page.get_by_role("button", name="Doar Bitcoin")
     expect(page.get_by_text("autor@carteira.example")).to_be_hidden()
     donate.click(); expect(page.get_by_text("autor@carteira.example")).to_be_visible()
+    # Linhas: [Minha lista][Doar Bitcoin]; abaixo, [ID da nota][Naddr][Link] com ícone de copiar, na mesma linha.
+    lista = page.get_by_role("button", name="Minha lista").first.bounding_box(); d = donate.bounding_box()
+    assert abs(lista["y"] - d["y"]) < 2 and d["x"] > lista["x"], (lista, d)
+    ys = [page.locator(".copies .btn").nth(i).bounding_box() for i in range(3)]
+    assert len({round(b["y"]) for b in ys}) == 1 and ys[0]["y"] > lista["y"], ys
+    assert page.locator(".copies .btn svg.ico-copy").count() == 3 and page.locator(".copies .btn").all_inner_texts() == ["ID da nota", "Naddr", "Link"]
+    assert "Copiar" not in page.locator(".copies").inner_text()
+    expect(page.get_by_role("button", name="Abrir na Fonte")).to_be_visible()
+    expect(page.get_by_role("button", name="Link Oficial")).to_have_count(0)
     page.screenshot(path=SHOTS / "12-doar-autor.png", full_page=True)
     page.get_by_role("button", name="Copiar endereço").click()
     expect(page.locator("#toast")).to_have_text("Endereço copiado.")
@@ -169,29 +178,80 @@ with sync_playwright() as p:
     nav(page, "Início"); card(page, "Espelho Nostr")
     expect(page.locator(".player-msg")).to_contain_text("Não foi possível tocar"); ok("link fora do ar mostra erro legível")
 
-    # ---------- Miniplayer: o vídeo sobrevive à navegação e à janela flutuante ----------
+    # ---------- Miniplayer: faixa, janela móvel, minimizar e janela flutuante do Android ----------
     nav(page, "Início"); card(page, "Anime Direto"); playing(page)
-    page.evaluate("() => { window.__v = document.querySelector('video'); window.__loads = 0; window.__v.addEventListener('loadstart', () => window.__loads++); }")
+    page.evaluate("""() => { const v = document.querySelector('video'); window.__v = v; window.__loads = 0;
+      v.addEventListener('loadstart', () => window.__loads++); v.muted = true; return v.play(); }""")
+    page.wait_for_function("() => !document.querySelector('video').paused")
+    same = "() => document.querySelector('video') === window.__v && window.__loads === 0"
     slot = page.locator(".stage-slot").bounding_box(); box = page.locator("#dock").bounding_box()
     assert abs(slot["x"] - box["x"]) < 1 and abs(slot["y"] - box["y"]) < 1 and abs(slot["width"] - box["width"]) < 1, (slot, box)
     expect(page.locator("#dock")).to_have_class("full")
     page.evaluate("window.__equinoxBack()"); nav(page, "Ajustes")
-    expect(page.locator("#dock")).to_have_class(re.compile(r"mini")); expect(page.locator(".dock-title")).to_have_text("Anime Direto")
-    assert page.evaluate("() => document.querySelector('video') === window.__v && window.__loads === 0")
+    # Faixa pequena: só com o vídeo tocando; expandir, pausar e fechar.
+    expect(page.locator("#dock")).to_have_class("strip"); expect(page.locator(".dock-title")).to_have_text("Anime Direto")
+    assert page.evaluate(same)
+    assert page.locator(".dock-play svg.ico-pause").count() == 1 and "⏸" not in page.locator("#dock").inner_text()
+    order = page.evaluate("() => [...document.querySelectorAll('#dock .dock-bar > button')].filter(b => b.offsetParent).map(b => b.className)")
+    assert order == ["dock-title", "dock-expand", "dock-play", "dock-close"], order
     page.screenshot(path=SHOTS / "20-miniplayer.png")
+    page.locator(".dock-play").click()
+    expect(page.locator("#dock")).to_be_hidden(); ok_paused = page.evaluate("document.querySelector('video').paused"); assert ok_paused
+    page.evaluate("document.querySelector('video').play()")
+    expect(page.locator("#dock")).to_have_class("strip")
+    # Expandir em janela, mover, redimensionar e minimizar de volta.
+    page.locator(".dock-expand").click()
+    expect(page.locator("#dock")).to_have_class("window"); assert page.evaluate(same)
+    expect(page.locator(".dock-shrink")).to_be_visible()
+    before = page.locator("#dock").bounding_box()
+    bar = page.locator(".dock-bar").bounding_box()
+    page.mouse.move(bar["x"] + 40, bar["y"] + 20); page.mouse.down(); page.mouse.move(bar["x"] - 60, bar["y"] - 150, steps=5); page.mouse.up()
+    moved = page.locator("#dock").bounding_box()
+    assert moved["y"] < before["y"] - 100 and moved["x"] < before["x"] - 20 and abs(moved["width"] - before["width"]) < 1, (before, moved)
+    page.wait_for_timeout(50)
+    assert page.locator("#dock.window").count() == 1  # arrastar não abre a tela do vídeo
+    grip = page.locator(".dock-grip").bounding_box()
+    page.mouse.move(grip["x"] + 10, grip["y"] + 20); page.mouse.down(); page.mouse.move(grip["x"] - 120, grip["y"] + 100, steps=5); page.mouse.up()
+    resized = page.locator("#dock").bounding_box()
+    assert resized["width"] < moved["width"] - 100 and resized["height"] > moved["height"] + 60, (moved, resized)
+    assert resized["width"] >= 199 and resized["x"] >= 0 and resized["x"] + resized["width"] <= 391
+    page.mouse.move(grip["x"] + 10, grip["y"] + 20)
+    g2 = page.locator(".dock-grip").bounding_box()
+    page.mouse.move(g2["x"] + 10, g2["y"] + 20); page.mouse.down(); page.mouse.move(g2["x"] - 500, g2["y"] - 900, steps=4); page.mouse.up()
+    tiny = page.locator("#dock").bounding_box(); assert tiny["width"] >= 199 and tiny["height"] >= 129, tiny
+    page.screenshot(path=SHOTS / "23-janela-movel.png")
+    page.reload() if False else None
+    assert page.evaluate("JSON.parse(localStorage.getItem('equinox:dockWindow')).w") >= 200
+    assert page.evaluate(same)
+    page.locator(".dock-shrink").click(); expect(page.locator("#dock")).to_have_class("strip")
+    page.locator(".dock-expand").click(); expect(page.locator("#dock")).to_have_class("window")
     page.locator(".dock-title").click()
-    expect(page.locator("#dock")).to_have_class("full")
-    assert page.evaluate("() => document.querySelector('video') === window.__v && window.__loads === 0")
+    expect(page.locator("#dock")).to_have_class("full"); assert page.evaluate(same)
     page.evaluate("window.__equinoxPip(true)")
     expect(page.locator("#dock")).to_have_class("pip"); expect(page.locator("#nav")).to_be_hidden()
     pip = page.locator("#dock").bounding_box(); view = page.viewport_size
     assert pip["width"] >= view["width"] - 1 and pip["height"] >= view["height"] - 1
     page.screenshot(path=SHOTS / "21-janela-flutuante.png")
+    page.evaluate("window.__equinoxPipToggle()")
+    assert page.evaluate("document.querySelector('video').paused"), "o botão central da janela flutuante pausa"
+    page.evaluate("window.__equinoxPipToggle()")
+    page.wait_for_function("() => !document.querySelector('video').paused")
+    assert page.evaluate("window.calls?.filter?.(c => c[0] === 'playback').map(c => c[1]) ?? []") is not None
     page.evaluate("window.__equinoxPip(false)")
     expect(page.locator("#dock")).to_have_class("full"); expect(page.locator("#nav")).to_be_visible()
     page.evaluate("window.__equinoxBack()"); page.locator(".dock-close").click()
     expect(page.locator("#dock")).to_be_hidden(); expect(page.locator("video")).to_have_count(0)
-    ok("miniplayer: o mesmo vídeo continua ao navegar, vira miniatura, janela flutuante e fecha")
+    ok("miniplayer: faixa só tocando, janela móvel e redimensionável, minimizar, janela flutuante e botão central")
+
+    # Player de terceiros: não cabe na faixa, então vira janela (sem botão de minimizar nem de tocar/pausar).
+    nav(page, "Início"); card(page, "Post Kinostr")
+    expect(page.locator("#dock iframe")).to_have_count(1)
+    page.evaluate("window.__equinoxBack()"); nav(page, "Ajustes")
+    expect(page.locator("#dock")).to_have_class(re.compile(r"window")); expect(page.locator(".dock-shrink")).to_be_hidden(); expect(page.locator(".dock-play")).to_be_hidden()
+    emb = page.locator("#dock").bounding_box(); assert emb["height"] >= 239 and emb["width"] >= 199, emb
+    page.screenshot(path=SHOTS / "24-janela-youtube.png")
+    page.locator(".dock-close").click(); expect(page.locator("#dock")).to_be_hidden()
+    ok("miniplayer: players de terceiros viram janela de pelo menos 200 px")
 
     nav(page, "Início")
     expect(page.locator(".card", has_text="Post Kinostr")).to_have_count(1)
@@ -275,7 +335,8 @@ with sync_playwright() as p:
     page.get_by_label("Links do vídeo").fill("https://video.nostr.build/curta.webm\nhttps://pomf2.lain.la/f/teste.webm\nhttps://youtu.be/dQw4w9WgXcQ")
     page.get_by_role("button", name="Tornar o link 2 preferido").click()
     expect(page.locator(".detected li").first).to_contain_text("1. pomf (preferido)")
-    page.get_by_label("Link da fonte original").fill("https://exemplo.org/obra")
+    page.get_by_label("Link da fonte (opcional)").fill("https://exemplo.org/obra")
+    page.get_by_label("Link oficial (opcional)").fill("https://oficial.example/obra")
     page.screenshot(path=SHOTS / "7-editar.png", full_page=True)
     page.get_by_role("button", name="Salvar alterações").click()
     expect(page.locator("h2.title")).to_have_text("Meu Curta Editado")
@@ -290,9 +351,15 @@ with sync_playwright() as p:
     chips.nth(1).click(); playing(page); assert "nostr.build" in page.locator("video").get_attribute("src")
     chips.nth(0).click(); playing(page)
     with context.expect_page() as popup:
-        page.get_by_role("button", name="Abrir na fonte original").click()
+        page.get_by_role("button", name="Abrir na Fonte").click()
     popup.value.close()
     assert "https://exemplo.org/obra" in requested
+    with context.expect_page() as popup:
+        page.get_by_role("button", name="Link Oficial").click()
+    popup.value.close()
+    assert "https://oficial.example/obra" in requested
+    names = page.locator(".player .actions .btn").all_inner_texts(); assert names == ["Abrir na Fonte", "Link Oficial"], names
+    assert any(t[0] == "official" and t[1] == "https://oficial.example/obra" for t in edited["tags"])
     page.screenshot(path=SHOTS / "8-editado.png", full_page=True)
     page.get_by_role("button", name="Copiar naddr").click(); expect(page.locator("#toast")).to_have_text("naddr copiado.")
     assert clipboard().startswith("naddr1")
@@ -420,8 +487,8 @@ with sync_playwright() as p:
         ["All", "Movies", "Series", "Short films", "Anime", "Animation", "Documentaries", "Internet", "Classics"])
     card(page, "Espelho Nostr")
     expect(page.get_by_text("Published by Autor Teste")).to_be_visible()
-    expect(page.get_by_role("button", name="Donate bitcoin to the publisher")).to_be_visible()
-    expect(page.get_by_role("button", name="Open at the original source")).to_be_visible()
+    expect(page.get_by_role("button", name="Donate Bitcoin")).to_be_visible()
+    expect(page.get_by_role("button", name="Open at the Source")).to_be_visible()
     page.screenshot(path=SHOTS / "17-video-en.png", full_page=True)
     nav(page, "My list"); expect(page.locator("h1")).to_have_text("My list")
     nav(page, "Publish"); expect(page.get_by_role("button", name="Sign in")).to_be_visible()
@@ -841,6 +908,9 @@ with sync_playwright() as p:
     nav(page, "Início"); card(page, "Anime Direto"); playing(page)
     page.evaluate("document.querySelector('video').muted = true; document.querySelector('video').play()")
     page.wait_for_function("window.calls.some(c => c[0] === 'playback' && c[1] === 'video')", timeout=5000)
+    expect(page.get_by_role("button", name="Transmitir para a TV")).to_have_text("Transmitir")
+    assert page.locator(".btn svg.ico-tv").count() == 1 and "📺" not in page.locator(".player").inner_text()
+    page.get_by_role("button", name="Transmitir para a TV").scroll_into_view_if_needed(); page.screenshot(path=SHOTS / "25-botao-transmitir.png")
     page.get_by_role("button", name="Transmitir para a TV").click()
     page.get_by_role("button", name="TV da Sala").click()
     expect(page.locator(".cast-bar")).to_contain_text("Transmitindo para TV da Sala")

@@ -1,5 +1,6 @@
-import { h } from './dom.js';
+import { h, icon } from './dom.js';
 import { bridge } from './native.js';
+import { load, save } from './store.js';
 import { t } from '../core/i18n.js';
 import { createPlayer } from './player.js';
 import { createCast } from './cast.js';
@@ -8,46 +9,104 @@ import { createCast } from './cast.js';
  * Guarda o vídeo fora da tela que está aberta. O elemento do vídeo nunca muda de pai
  * (mudar recarregaria o iframe e interromperia a reprodução): o dock só é reposicionado.
  *
- *  - "full": cobre o espaço reservado (`slot`) na tela do item;
- *  - "mini": miniatura no canto, quando a pessoa navega para outra tela;
- *  - "pip": janela flutuante do Android, quando ela sai do app (o dock ocupa a janela toda).
+ *  - "full":   cobre o espaço reservado (`slot`) na tela do item;
+ *  - "strip":  faixa pequena acima das abas, só enquanto um arquivo de vídeo está tocando;
+ *  - "window": janela que se move e se redimensiona. É a única forma de miniatura dos players de
+ *              terceiros (YouTube etc.) e pode ser escolhida para arquivos de vídeo;
+ *  - "pip":    janela flutuante do Android, quando a pessoa sai do app (o dock ocupa a janela toda).
  */
+const BAR = 40;        // altura da barra de controles da janela
+const GRIP = 28;       // cantinho de redimensionar
+const EMBED_MIN = 200; // players de terceiros exigem pelo menos 200x200 px visíveis
+const FILE_MIN = { w: 200, h: 90 };
+
 const dockElement = h('div', { id: 'dock', hidden: true });
 const stageHolder = h('div', { class: 'dock-stage' });
 const titleButton = h('button', { type: 'button', class: 'dock-title' });
-const closeButton = h('button', { type: 'button', class: 'dock-close', 'aria-label': t('Close the player') }, '✕');
-const playButton = h('button', { type: 'button', class: 'dock-play', 'aria-label': t('Play or pause') }, '▶');
-const bar = h('div', { class: 'dock-bar' }, titleButton, playButton, closeButton);
+const expandButton = h('button', { type: 'button', class: 'dock-expand', 'aria-label': t('Expand the video into a window') }, icon('expand'));
+const shrinkButton = h('button', { type: 'button', class: 'dock-shrink', 'aria-label': t('Minimize to the bar') }, icon('shrink'));
+const playButton = h('button', { type: 'button', class: 'dock-play', 'aria-label': t('Play or pause') }, icon('pause'));
+const closeButton = h('button', { type: 'button', class: 'dock-close', 'aria-label': t('Close the player') }, icon('close'));
+const grip = h('div', { class: 'dock-grip', 'aria-label': t('Resize the window'), role: 'separator' });
+const bar = h('div', { class: 'dock-bar' }, titleButton, expandButton, shrinkButton, playButton, closeButton, grip);
 dockElement.append(stageHolder, bar);
 document.body.append(dockElement);
 
-let current = null;   // { player, key, item, cast }
+let current = null;   // { player, key, item, cast, windowed }
 let slot = null;
 let inPip = false;
 let onOpen = () => {};
 let frame = 0;
 let observer = null;
+let paintedIcon = '';
+
+const viewport = () => ({ w: document.documentElement.clientWidth || innerWidth, h: document.documentElement.clientHeight || innerHeight });
+
+/** Tamanho mínimo da janela para o que está nela. */
+function minimum() {
+  const embed = current?.player.kind() === 'embed';
+  const stage = embed ? { w: EMBED_MIN, h: EMBED_MIN } : FILE_MIN;
+  return { w: stage.w, h: stage.h + BAR };
+}
+
+function clamp(rect) {
+  const view = viewport();
+  const min = minimum();
+  const w = Math.min(Math.max(rect.w, min.w), view.w);
+  const hh = Math.min(Math.max(rect.h, min.h), view.h);
+  return { w, h: hh, x: Math.min(Math.max(rect.x, 0), view.w - w), y: Math.min(Math.max(rect.y, 0), view.h - hh) };
+}
+
+function defaultRect() {
+  const view = viewport();
+  const w = Math.min(356, view.w - 16);
+  const hh = EMBED_MIN + BAR;
+  return { w, h: hh, x: view.w - w - 8, y: Math.max(0, view.h - hh - 74) };
+}
+
+let rect = (() => {
+  const saved = load('dockWindow', null);
+  const ok = saved && ['x', 'y', 'w', 'h'].every((k) => Number.isFinite(saved[k]));
+  return ok ? saved : defaultRect();
+})();
+
+const playing = () => Boolean(current) && (current.player.mode() === 'video' || Boolean(current.cast?.active()));
 
 function sendMode() {
   bridge.setPlayback(current ? current.player.mode() : 'none');
   schedule();
 }
 
+/** Em que modo o vídeo deve aparecer agora; null = escondido. */
+function modeNow() {
+  if (!current) return null;
+  if (inPip) return 'pip';
+  if (slot) return 'full';
+  const kind = current.player.kind();
+  if (kind === 'embed' || current.windowed) return 'window';
+  // A faixa só aparece com um arquivo de vídeo em execução.
+  return kind === 'video' && playing() ? 'strip' : null;
+}
+
 function place() {
   frame = 0;
-  if (!current) { dockElement.hidden = true; document.body.classList.remove('has-mini'); return; }
+  const mode = modeNow();
+  document.body.classList.toggle('has-mini', mode === 'strip');
+  if (!mode) { dockElement.hidden = true; return; }
   dockElement.hidden = false;
-  const full = Boolean(slot) && !inPip;
-  // Arquivos viram uma faixa compacta; players de terceiros, um cartão de 200 px de altura.
-  const embed = current.player.kind() === 'embed';
-  dockElement.className = inPip ? 'pip' : full ? 'full' : embed ? 'mini card' : 'mini plain';
-  document.body.classList.toggle('has-mini', !inPip && !full);
-  playButton.textContent = current.player.mode() === 'video' ? '⏸' : '▶';
-  if (full) {
+  const kind = current.player.kind();
+  dockElement.className = `${mode}${kind === 'embed' ? ' embed' : ''}`;
+  const wanted = playing() ? 'pause' : 'play';
+  if (wanted !== paintedIcon) { paintedIcon = wanted; playButton.replaceChildren(icon(wanted)); }
+  const style = dockElement.style;
+  if (mode === 'full') {
     const box = slot.getBoundingClientRect();
-    Object.assign(dockElement.style, { top: `${box.top}px`, left: `${box.left}px`, width: `${box.width}px`, height: `${box.height}px` });
+    Object.assign(style, { top: `${box.top}px`, left: `${box.left}px`, width: `${box.width}px`, height: `${box.height}px` });
+  } else if (mode === 'window') {
+    rect = clamp(rect);
+    Object.assign(style, { top: `${rect.y}px`, left: `${rect.x}px`, width: `${rect.w}px`, height: `${rect.h}px` });
   } else {
-    for (const side of ['top', 'left', 'width', 'height']) dockElement.style[side] = '';
+    for (const side of ['top', 'left', 'width', 'height']) style[side] = '';
   }
 }
 
@@ -66,9 +125,71 @@ function destroyCurrent() {
   sendMode();
 }
 
+function toggle() {
+  const session = current?.cast?.active();
+  if (session) { if (session.state === 'playing') session.pause(); else session.play(); return; }
+  current?.player.toggle();
+}
+
 closeButton.addEventListener('click', () => { destroyCurrent(); place(); });
-playButton.addEventListener('click', () => current?.player.toggle());
-titleButton.addEventListener('click', () => { if (current) onOpen(current.item); });
+playButton.addEventListener('click', toggle);
+expandButton.addEventListener('click', () => { if (current) { current.windowed = true; place(); } });
+shrinkButton.addEventListener('click', () => { if (current) { current.windowed = false; place(); } });
+
+// ---------- Mover e redimensionar a janela ----------
+let suppressClick = false;
+
+/** Arrasto com um limite mínimo para não confundir com um toque. */
+function drag(event, onMove, onEnd) {
+  const startX = event.clientX;
+  const startY = event.clientY;
+  const origin = { ...rect };
+  let moved = false;
+  const move = (e) => {
+    const dx = e.clientX - startX;
+    const dy = e.clientY - startY;
+    if (!moved && Math.hypot(dx, dy) < 6) return;
+    moved = true;
+    onMove(origin, dx, dy);
+    place();
+  };
+  const end = () => {
+    removeEventListener('pointermove', move);
+    removeEventListener('pointerup', end);
+    removeEventListener('pointercancel', end);
+    if (moved) { suppressClick = true; setTimeout(() => { suppressClick = false; }, 0); save('dockWindow', rect); }
+    onEnd?.(moved);
+  };
+  // Em `window`, para seguir o dedo mesmo quando ele sai da barra ou passa por cima de um iframe.
+  addEventListener('pointermove', move);
+  addEventListener('pointerup', end);
+  addEventListener('pointercancel', end);
+}
+
+bar.addEventListener('pointerdown', (event) => {
+  if (!dockElement.classList.contains('window') || event.button > 0) return;
+  // Os botões de ação não arrastam; o título e o resto da barra sim.
+  if (event.target.closest('button') && event.target.closest('button') !== titleButton) return;
+  if (event.target === grip) return;
+  drag(event, (origin, dx, dy) => { rect = clamp({ ...origin, x: origin.x + dx, y: origin.y + dy }); });
+});
+grip.addEventListener('pointerdown', (event) => {
+  if (!dockElement.classList.contains('window') || event.button > 0) return;
+  event.stopPropagation();
+  drag(event, (origin, dx, dy) => { rect = clamp({ ...origin, w: origin.w + dx, h: origin.h + dy }); });
+});
+// Com o teclado, as setas mudam o tamanho (o arrasto só existe no toque e no mouse).
+grip.tabIndex = 0;
+grip.addEventListener('keydown', (event) => {
+  const step = { ArrowRight: [20, 0], ArrowLeft: [-20, 0], ArrowDown: [0, 20], ArrowUp: [0, -20] }[event.key];
+  if (!step) return;
+  event.preventDefault();
+  rect = clamp({ ...rect, w: rect.w + step[0], h: rect.h + step[1] });
+  save('dockWindow', rect);
+  place();
+});
+
+titleButton.addEventListener('click', () => { if (!suppressClick && current) onOpen(current.item); });
 
 export const dock = {
   /** Quem abre a tela do item quando a pessoa toca na miniatura. */
@@ -88,7 +209,7 @@ export const dock = {
       resumeLocal: (at) => player.seek(at),
       onChange: () => schedule(),
     });
-    current = { player, key, item, signature, cast };
+    current = { player, key, item, signature, cast, windowed: false };
     cast?.refresh();
     titleButton.textContent = item.title;
     stageHolder.replaceChildren(player.stage);
@@ -108,7 +229,7 @@ export const dock = {
     return slot;
   },
 
-  /** A tela do item saiu: o vídeo, se houver, vira miniatura. */
+  /** A tela do item saiu: o vídeo, se houver, vira faixa ou janela. */
   detach() {
     slot = null;
     observer?.disconnect();
@@ -116,6 +237,8 @@ export const dock = {
   },
 
   pause() { current?.player.pause(); },
+  /** Botão de tocar/pausar da janela flutuante do Android. */
+  toggle,
   isPip: () => inPip,
   active: () => (current ? current.item : null),
 
@@ -129,5 +252,6 @@ export const dock = {
   close() { destroyCurrent(); place(); },
 };
 
-// O Android chama isto quando o app vira (ou deixa de ser) a janela flutuante.
+// O Android chama estas duas funções: a janela flutuante abriu/fechou, e o botão central foi tocado.
 window.__equinoxPip = (on) => dock.setPip(on);
+window.__equinoxPipToggle = () => dock.toggle();

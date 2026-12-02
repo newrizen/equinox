@@ -1,5 +1,14 @@
 # Mudanças
 
+## 1.6.0
+
+- Botão de transmitir: ícone branco de TV (com a tela vazada) e o texto "Transmitir".
+- "Abrir na fonte original" virou **Abrir na Fonte**, e ao lado há o botão **Link Oficial**. Na publicação há dois campos separados: "Link da fonte (opcional)" (tag `origin`) e "Link oficial (opcional)" (tag nova `official`). O botão Link Oficial só aparece quando o campo foi preenchido.
+- Os botões de copiar agora têm o ícone de copiar (branco, vazado) e ficam numa linha só, abaixo de "Minha lista": ID da nota, Naddr e Link. "⚡ Doar Bitcoin" fica ao lado de "Minha lista".
+- Janela flutuante do Android: botão central de tocar/pausar (para arquivos de vídeo; players de terceiros não podem ser controlados de fora).
+- A faixa pequena só aparece quando um arquivo de vídeo está tocando. O ícone de pausa agora é desenhado (branco), e antes dele há o botão de expandir o vídeo em janela.
+- A janela do player (única forma de miniatura do YouTube e de outros players de terceiros, e opcional para arquivos de vídeo) pode ser movida e redimensionada, com tamanho mínimo de 200 px para os players de terceiros. Para arquivos, há um botão de minimizar de volta para a faixa. Posição e tamanho ficam salvos.
+
 ## 1.5.9
 
 - Ícone girado 45° no sentido anti-horário, com dourado mais alaranjado (`#e8900c`) e o triângulo branco em destaque. O mesmo tom vale para os amarelos do app.

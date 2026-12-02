@@ -11,16 +11,17 @@ import { t } from '../core/i18n.js';
  * (mensagens e escolha de fonte) fica na tela do item.
  * Nada é desenhado por cima dos players incorporados (exigência do YouTube).
  *
- * `onMode` recebe "none", "video" (arquivo tocando) ou "embed" (player de terceiros).
+ * `onMode` recebe "none", "video" (arquivo tocando), "video-paused" (arquivo parado) ou "embed" (player de terceiros).
  */
 export function createPlayer(item, itemKey, { onMode } = {}) {
   const stage = h('div', { class: 'stage' });
   const message = h('p', { class: 'player-msg', role: 'status' });
   const picker = h('div', { class: 'chips' });
   const files = h('div', { class: 'files' });
-  const external = h('button', { class: 'btn ghost' }, t('Open at the original source'));
+  const external = h('button', { class: 'btn ghost' }, t('Open at the Source'));
+  const official = item.officialUrl ? h('button', { class: 'btn ghost', onclick: () => bridge.openExternal(item.officialUrl) }, t('Official Link')) : null;
   const pickerLabel = item.sources.length > 1 ? h('p', { class: 'muted picker-label' }, t('Choose the video source:')) : null;
-  const element = h('div', { class: 'player' }, message, pickerLabel, picker, files, external);
+  const element = h('div', { class: 'player' }, message, pickerLabel, picker, files, h('div', { class: 'actions' }, external, official));
   let hls = null;
   let video = null;
   let generation = 0;
@@ -28,7 +29,7 @@ export function createPlayer(item, itemKey, { onMode } = {}) {
   let castSource = null;
 
   function report() {
-    const next = video ? (!video.paused && !video.ended ? 'video' : 'none') : (stage.querySelector('iframe') ? 'embed' : 'none');
+    const next = video ? (!video.paused && !video.ended ? 'video' : 'video-paused') : (stage.querySelector('iframe') ? 'embed' : 'none');
     if (next === mode) return;
     mode = next;
     onMode?.(mode);
