@@ -1,5 +1,7 @@
 // Tradução para o português. A chave é o texto em inglês usado no código.
 export const PT = {
+  'Country of origin (optional)': 'País de origem (opcional)', 'Brazil': 'Brasil', 'United States': 'Estados Unidos',
+  'From Brazil': 'Produções do Brasil', 'From the USA': 'Produções dos EUA', 'Choose a valid country.': 'Escolha um país válido.',
   'Looking for TVs on your Wi-Fi…': 'Procurando TVs no seu Wi-Fi…',
   'No TV found. The phone and the TV must be on the same Wi-Fi network.': 'Nenhuma TV encontrada. O celular e a TV precisam estar na mesma rede Wi-Fi.',
   'Expand the video into a window': 'Expandir o vídeo em uma janela', 'Minimize to the bar': 'Minimizar para a faixa', 'Resize the window': 'Redimensionar a janela',

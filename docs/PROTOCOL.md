@@ -58,6 +58,10 @@ Marcação opcional "Conteúdo autoral, de domínio público ou licença livre":
 
 É uma extensão do Equinox. O selo mostra uma declaração de quem publicou, sem verificação, e não identifica qual é a licença.
 
+## País de origem
+
+Rótulo NIP-32 no espaço `ISO-3166-1`: `["L", "ISO-3166-1"]` e `["l", "BR", "ISO-3166-1"]` (duas letras; o app oferece BR e US). A aba "Tudo" do Início usa esse rótulo para as seções por país. Rótulos `l`/`L` de outros espaços (como o idioma) não são alterados.
+
 ## Idioma
 
 Rótulo NIP-32. Idiomas da lista usam o código ISO 639-1:

@@ -37,10 +37,10 @@ if (command === 'fixtures') {
     events: [
       finalizeEvent({ kind: 0, created_at: t, tags: [], content: JSON.stringify({ name: 'Autor Teste', lud16: 'autor@carteira.example', picture: 'https://img.example/autor.png',
         banner: 'https://img.example/capa.png', nip05: 'autor@autor.example', about: 'Bio do autor.', website: 'https://autor.example' }) }, other),
-      make(1, { title: 'Filme do Arquivo', category: 'filme', links: 'https://archive.org/details/item-teste', summary: `Sinopse de teste. Veja https://exemplo.org/obra), com nostr:${authorNpub}.` }),
+      make(1, { title: 'Filme do Arquivo', category: 'filme', country: 'BR', links: 'https://archive.org/details/item-teste', summary: `Sinopse de teste. Veja https://exemplo.org/obra), com nostr:${authorNpub}.` }),
       make(2, { title: 'Piloto', category: 'serie', series: 'Série Teste', season: '1', episode: '1', links: yt }),
       make(3, { title: 'Segundo', category: 'serie', series: 'Série Teste', season: '1', episode: '2', links: 'https://odysee.com/@canal:a/video:b' }),
-      make(4, { title: 'Anime Direto', category: 'filme', style: 'anime', links: `https://pomf2.lain.la/f/teste.webm\n${yt}` }),
+      make(4, { title: 'Anime Direto', category: 'filme', style: 'anime', country: 'US', links: `https://pomf2.lain.la/f/teste.webm\n${yt}` }),
       make(5, { title: '<img src=x onerror="window.pwned=1">', category: 'filme', links: yt }),
       make(6, { title: 'ADULTO ESCONDIDO', category: 'filme', links: yt, nsfw: true }),
       target.event,

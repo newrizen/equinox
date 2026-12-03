@@ -24,6 +24,16 @@ export const CATEGORY_TAGS = {
   filme: ['filme', 'filmes', 'movie', 'movies', 'film', 'films', 'cinema'],
 };
 
+// País de origem da obra (NIP-32: rótulo no espaço ISO-3166-1). Por enquanto o app só oferece estes dois.
+export const COUNTRIES = { BR: 'Brazil', US: 'United States' };
+const COUNTRY_NAMESPACE = 'ISO-3166-1';
+const isCountryTag = (t) => (t[0] === 'L' && t[1] === COUNTRY_NAMESPACE) || (t[0] === 'l' && t[2] === COUNTRY_NAMESPACE);
+/** O código de país (duas letras maiúsculas) do evento, ou ''. */
+export function readCountry(tags) {
+  const code = tags.find((t) => t[0] === 'l' && t[2] === COUNTRY_NAMESPACE)?.[1] || '';
+  return /^[A-Za-z]{2}$/.test(code) ? code.toUpperCase() : '';
+}
+
 const NSFW_TAGS = new Set(['nsfw', 'porn', 'porno', 'hentai', 'xxx', 'adult', 'sex', 'nude', 'nudes']);
 
 const first = (ev, name) => ev.tags.find((t) => t[0] === name)?.[1];
@@ -60,7 +70,7 @@ function parsePost(ev) {
     tags: hashtags.slice(0, 30),
     ...kinds,
     series: '', season: null, episode: null, duration: null,
-    free: false, nsfw: isAdult(ev, hashtags), sources, originUrl: '', ...readLanguage(ev.tags),
+    free: false, nsfw: isAdult(ev, hashtags), sources, originUrl: '', country: '', ...readLanguage(ev.tags),
     event: ev,
   };
 }
@@ -171,6 +181,7 @@ export function parseVideoEvent(ev) {
     originUrl: safeHttpsUrl(all(ev, 'origin')[0]?.[3])?.href || '',
     // Site oficial da obra, para o botão "Link Oficial" (tag official, só do Equinox).
     officialUrl: safeHttpsUrl(all(ev, 'official')[0]?.[1])?.href || '',
+    country: readCountry(ev.tags),
     ...readLanguage(ev.tags),
     event: ev,
   };
@@ -207,6 +218,7 @@ export function formFromEvent(ev) {
     officialUrl: item.officialUrl,
     language: item.language,
     languageName: item.languageName,
+    country: item.country,
     image: first(ev, 'image') || first(ev, 'thumb') || metaImages.find((u) => !autoThumbs.has(u)) || '',
     summary: ev.content || first(ev, 'summary') || '',
     hashtags: all(ev, 't').map((t) => t[1]).filter((t) => t && !['equinox', item.format, item.style].includes(t.toLowerCase())).join(' '),
@@ -311,13 +323,18 @@ export function buildVideoEvent(form, now = Math.floor(Date.now() / 1000), dTag 
   const unchanged = before && before.language === (form.language || '') &&
     (form.language !== 'other' || before.languageName === (form.languageName || '').trim());
   tags.push(...(unchanged ? previous.tags.filter(isLanguageTag) : languageTags(form.language, form.languageName)));
+  // País de origem: se não mudou, mantém os rótulos originais (inclusive um código que o app não lista).
+  const country = (form.country || '').toUpperCase();
+  if (country && !/^[A-Z]{2}$/.test(country)) throw new Error(t('Choose a valid country.'));
+  if (previous && readCountry(previous.tags) === country) tags.push(...previous.tags.filter(isCountryTag));
+  else if (country) tags.push(['L', COUNTRY_NAMESPACE], ['l', country, COUNTRY_NAMESPACE]);
   if (form.free) tags.push(['free-content', 'self-declared']);
   if (form.nsfw) tags.push((previous && all(previous, 'content-warning')[0]) || ['content-warning', t('Adult content')]);
 
   if (previous) {
     for (const tag of previous.tags) {
       if (MANAGED.has(tag[0])) continue;
-      if (isLanguageTag(tag)) continue;
+      if (isLanguageTag(tag) || isCountryTag(tag)) continue;
       // Um "r" que apontava para um vídeo é recriado acima; os demais ficam.
       if (tag[0] === 'r' && parseSource(tag[1])) continue;
       tags.push(tag);

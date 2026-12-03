@@ -1,5 +1,11 @@
 # Mudanças
 
+## 1.6.2
+
+- **Publicação automática na Zapstore:** novo `zapstore.yaml` na raiz e um job `zapstore` no workflow, que depois da release de cada tag `v*` roda o `zsp publish` (versão 2.1.0, baixada com SHA-256 fixado). Precisa do segredo `ZAPSTORE_SIGN_WITH` (veja `docs/ZAPSTORE.md`); sem ele, o job só avisa e termina.
+- **País de origem** no Publicar, logo depois de "Tipo (opcional)": Brasil e Estados Unidos (a lista pode crescer). É gravado como rótulo NIP-32 (`["L","ISO-3166-1"]` e `["l","BR","ISO-3166-1"]`) e preservado ao editar, inclusive códigos de outros países vindos de outros clientes.
+- **Início, aba "Tudo":** seções "Produções do Brasil" e "Produções dos EUA", logo abaixo do destaque e acima das categorias. Elas só aparecem se houver títulos com o país informado. Os botões de cima não mudaram.
+
 ## 1.6.1
 
 - Início: o nome ao lado da logo aparece em maiúsculas (EQUINOX). Tocar na logo ou no nome atualiza a página, e puxar a tela para baixo, a partir do topo, também.

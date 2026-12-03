@@ -61,3 +61,30 @@ jobs:
         run: |
           sha256sum *.apk > SHA256SUMS
           gh release create "$GITHUB_REF_NAME" *.apk SHA256SUMS --repo "$GITHUB_REPOSITORY" --generate-notes
+
+  # Publica a release na Zapstore. Só roda se o segredo ZAPSTORE_SIGN_WITH existir (veja docs/ZAPSTORE.md).
+  zapstore:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: release
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v5
+      - name: Publicar na Zapstore
+        env:
+          SIGN_WITH: ${{ secrets.ZAPSTORE_SIGN_WITH }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          if [ -z "$SIGN_WITH" ]; then
+            echo "Segredo ZAPSTORE_SIGN_WITH não configurado: publicação na Zapstore ignorada."
+            exit 0
+          fi
+          # Versão e SHA-256 fixos: o binário só muda quando alguém atualizar estas duas linhas.
+          ZSP_VERSION=2.1.0
+          ZSP_SHA256=1cde872df05bbb29a325ec97b68701c89bad6d21404a825ef9d5634f0c1838e7
+          curl -fsSL -o "$RUNNER_TEMP/zsp.tar.gz" "https://github.com/zapstore/zsp/releases/download/v${ZSP_VERSION}/zsp-${ZSP_VERSION}-linux-amd64.tar.gz"
+          echo "$ZSP_SHA256  $RUNNER_TEMP/zsp.tar.gz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/zsp.tar.gz" -C "$RUNNER_TEMP" zsp
+          "$RUNNER_TEMP/zsp" --version
+          "$RUNNER_TEMP/zsp" publish -q

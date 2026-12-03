@@ -1,0 +1,24 @@
+# Listagem do Equinox na Zapstore. O `zsp publish` (rodado pelo workflow a cada tag v*) lê este arquivo.
+# Documentação: https://zapstore.dev/docs/publish
+repository: https://github.com/newrizen/equinox
+release_filter: '^v[0-9]+\.[0-9]+\.[0-9]+$'
+match: '^equinox-.*\.apk$'
+
+name: Equinox
+summary: Cliente Nostr para filmes, séries e animes
+description: |
+  O **Equinox** é um cliente Nostr livre para descobrir e assistir filmes, séries, curtas, animes e documentários.
+
+  O app não hospeda vídeos nem tem servidor próprio: os títulos vêm dos relays do Nostr e das fontes que você acessa (arquivos diretos, Internet Archive e players incorporados).
+
+  - Login com Amber (NIP-55) ou nsec, e modo visitante
+  - Publicação de títulos, comentários e reações
+  - Minha lista local, com cópia pública opcional
+  - Miniplayer e janela flutuante
+  - Transmissão para Chromecast e TVs DLNA
+  - Sem rastreadores e sem anúncios
+license: GPL-3.0-or-later
+website: https://github.com/newrizen/equinox
+tags: [nostr, video, streaming, movies]
+icon: ./android/res/mipmap-xxxhdpi/ic_launcher.png
+supported_nips: ["01", "19", "25", "51", "55", "56", "71"]

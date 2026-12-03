@@ -18,6 +18,7 @@ Cliente **Nostr** para Android no formato de plataforma de **filmes, séries e a
 - Seção **Documentários** (Nostr e Internet Archive) e seções **Internet** e **Clássicos**, com busca ao vivo no Internet Archive
 - Envio dos seus vídeos e imagens ao pomf2.lain.la (fora do Nostr) ou a um servidor de mídia do Nostr ([detalhes](docs/PROTOCOL.md#envio-de-arquivos))
 - Seleção do Nostr: regra do [Stremstr](https://github.com/silencesoft/stremstr), marcadores entre colchetes e publicações do Equinox ([detalhes](docs/PROTOCOL.md#seleção-do-catálogo))
+- Seções do Início por país de origem (Brasil e EUA), escolhido ao publicar
 - Comentários, sinopses e biografias com links clicáveis, @pessoas (npub) e janelas de títulos (naddr)
 - Miniplayer: o vídeo segue tocando ao navegar pelo app (faixa pequena ou janela que se move e se redimensiona) e, no Android, em janela flutuante, com tocar/pausar, ao sair dele
 - Transmissão para a TV (Chromecast e DLNA) sem serviços do Google ([detalhes](docs/ARCHITECTURE.md#transmissão-e-miniatura))
@@ -112,6 +113,8 @@ Itens que os testes automatizados **não** cobrem:
 - [ ] HLS (`.m3u8`)
 - [ ] Tela cheia, rotação e botão voltar
 - [ ] Pausa ao sair do app sem vídeo tocando
+- [ ] Publicar com país de origem; ver a seção no Início; editar sem perder o país
+- [ ] Zapstore: criar a tag e conferir o job `zapstore` e a atualização na loja
 - [ ] Miniplayer: navegar com um arquivo de vídeo e com o YouTube tocando; voltar pelo título
 - [ ] Apertar Home com vídeo tocando abre a janela flutuante; o botão central toca/pausa; fechá-la para o vídeo; a tela cheia segue funcionando
 - [ ] Janela do player: mover, redimensionar com o dedo, minimizar para a faixa (arquivos) e tamanho mínimo com o YouTube

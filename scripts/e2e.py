@@ -121,7 +121,7 @@ with sync_playwright() as p:
     expect(page.locator("#toast")).to_contain_text("inválida"); ok("nsec inválida é recusada")
     box.fill(fx["nsec"]); page.get_by_role("button", name="Entrar com nsec").click()
     expect(page.locator(".card", has_text="Série Teste")).to_contain_text("2 episódios")
-    expect(page.locator(".card", has_text="Anime Direto")).to_be_visible()
+    expect(page.locator(".card", has_text="Anime Direto").first).to_be_visible()
     expect(page.get_by_text("ADULTO ESCONDIDO")).to_have_count(0)
     page.wait_for_timeout(600)
     assert not page.evaluate("window.pwned"), "XSS"
@@ -165,7 +165,7 @@ with sync_playwright() as p:
     expect(page.locator("video")).to_have_count(0); expect(page.locator("iframe")).to_have_count(1)
     ok("arquivo direto do pomf2 carrega e a troca de fonte funciona")
     page.get_by_role("button", name="☆ Minha lista").click()
-    nav(page, "Minha lista"); expect(page.locator(".card", has_text="Anime Direto")).to_be_visible()
+    nav(page, "Minha lista"); expect(page.locator(".card", has_text="Anime Direto").first).to_be_visible()
     page.get_by_role("button", name="Salvar no Nostr").click()
     expect(page.locator("#toast")).to_contain_text("Lista salva")
     assert published[-1]["kind"] == 30003 and node("verify", json.dumps(published[-1])); ok("minha lista local e cópia NIP-51 assinada")
@@ -189,6 +189,17 @@ with sync_playwright() as p:
     touch("touchstart", 100); touch("touchmove", 150); touch("touchend", 150)   # puxão curto demais: não atualiza
     page.wait_for_timeout(300); expect(page.locator("#toast")).not_to_have_class(re.compile("show"))
     ok("início: nome em maiúsculas; logo, nome e puxar para baixo atualizam")
+
+    # Seções por país de origem no Início (os botões de cima não mudam).
+    chips = page.locator(".chips").first.all_inner_texts()[0]
+    expect(page.get_by_role("heading", name="Produções do Brasil")).to_be_visible(); expect(page.get_by_role("heading", name="Produções dos EUA")).to_be_visible()
+    expect(page.locator("section", has=page.get_by_role("heading", name="Produções do Brasil")).locator(".card")).to_have_text(re.compile("Filme do Arquivo"))
+    expect(page.locator("section", has=page.get_by_role("heading", name="Produções dos EUA")).locator(".card")).to_have_text(re.compile("Anime Direto"))
+    assert page.locator(".chips").first.locator(".chip").all_inner_texts()[:2] == ["Tudo", "Filmes"] and "Brasil" not in chips
+    page.locator(".chip", has_text="Filmes").first.click()
+    expect(page.get_by_role("heading", name="Produções do Brasil")).to_have_count(0)
+    page.locator(".chip", has_text="Tudo").first.click()
+    ok("início: seções Produções do Brasil e dos EUA, sem mexer nos botões")
 
     card(page, "Filme do Arquivo")
     expect(page.locator(".summary a.ext-link")).to_have_text("https://exemplo.org/obra")   # o ")" final não entra no link
@@ -314,7 +325,7 @@ with sync_playwright() as p:
     page.get_by_role("button", name="Internet", exact=True).click()
     expect(page.get_by_text("Nada encontrado no Internet Archive neste idioma.")).to_be_visible()
     assert "language%3A%28por+OR+pt" in [u for u in requested if "advancedsearch" in u][-1]
-    nav(page, "Minha lista"); expect(page.locator(".card", has_text="Anime Direto")).to_be_visible()
+    nav(page, "Minha lista"); expect(page.locator(".card", has_text="Anime Direto").first).to_be_visible()
     assert page.evaluate("Object.values(localStorage).includes(JSON.stringify('pt'))")
     choose_language("Geral")
     expect(page.locator(".card", has_text="Série Teste")).to_have_count(1)
@@ -465,9 +476,9 @@ with sync_playwright() as p:
           window.calls = []; window.hasWallet = true;""" % mode["pubkey"])
     context, page = start(browser, amber_init)
     page.get_by_role("button", name="Entrar com Amber").click()
-    expect(page.locator(".card", has_text="Anime Direto")).to_be_visible()
+    expect(page.locator(".card", has_text="Anime Direto").first).to_be_visible()
     assert "nsec" not in page.evaluate("sessionStorage.getItem('s')").replace('"nsec"', "")
-    page.reload(); expect(page.locator(".card", has_text="Anime Direto")).to_be_visible(); ok("login Amber e sessão restaurada")
+    page.reload(); expect(page.locator(".card", has_text="Anime Direto").first).to_be_visible(); ok("login Amber e sessão restaurada")
     nav(page, "Publicar")
     page.get_by_label("Título").fill("Via Amber")
     page.get_by_label("Links do vídeo").fill("https://youtu.be/dQw4w9WgXcQ")
@@ -713,7 +724,7 @@ with sync_playwright() as p:
     page.screenshot(path=SHOTS / "22-contas.png")
     rows.nth(0).click()
     expect(page.locator("#toast")).to_have_text("Conta trocada.")
-    nav(page, "Minha lista"); expect(page.locator(".card", has_text="Anime Direto")).to_be_visible()
+    nav(page, "Minha lista"); expect(page.locator(".card", has_text="Anime Direto").first).to_be_visible()
     page.reload()
     nav(page, "Ajustes")
     expect(page.locator("#app .profile-card")).to_be_visible()
@@ -790,6 +801,10 @@ with sync_playwright() as p:
     page.get_by_label("Categoria").select_option(label="Curta-metragem")
     expect(series_name).to_be_hidden()
     kind.select_option(label="Documentário")
+    country = page.get_by_label("País de origem (opcional)")
+    expect(country.locator("option")).to_have_text(["Nenhum", "Brasil", "Estados Unidos"])
+    assert page.locator("label", has=country).bounding_box()["y"] > page.locator("label", has=kind).bounding_box()["y"], "o país vem depois do tipo"
+    country.select_option(label="Brasil")
     page.get_by_label("Links do vídeo").fill("https://vimeo.com/76979871/abc123def4\nhttps://dai.ly/x8abc12\nhttps://ok.ru/video/1234567890123")
     expect(page.locator(".detected .ok")).to_have_count(3)
     for label in ("Vimeo", "Dailymotion", "OK.ru"):
@@ -855,6 +870,7 @@ with sync_playwright() as p:
     expect(page.get_by_role("heading", name="Rios do Brasil").first).to_be_visible()
     event = [e for e in published if e["kind"] == 34235][-1]
     assert ["t", "documentario"] in event["tags"]
+    assert ["L", "ISO-3166-1"] in event["tags"] and ["l", "BR", "ISO-3166-1"] in event["tags"]
     assert any(t[0] == "imeta" and f"x {sha}" in t for t in event["tags"])
     expected = ["https://player.vimeo.com/video/76979871?h=abc123def4&playsinline=1&dnt=1",
                 "https://www.dailymotion.com/embed/video/x8abc12", "https://ok.ru/videoembed/1234567890123"]
@@ -995,7 +1011,7 @@ with sync_playwright() as p:
     # ---------- Visitante ----------
     context, page = start(browser)
     page.get_by_role("button", name="Explorar sem entrar").click()
-    expect(page.locator(".card", has_text="Anime Direto")).to_be_visible()
+    expect(page.locator(".card", has_text="Anime Direto").first).to_be_visible()
     nav(page, "Publicar"); expect(page.get_by_role("button", name="Fazer login")).to_be_visible(); ok("modo visitante")
     context.close()
     browser.close()

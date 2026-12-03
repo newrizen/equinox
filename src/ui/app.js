@@ -12,7 +12,7 @@ import { createUploadPanel } from './uploader.js';
 import { userServers, SERVER_LIST_KIND } from '../core/media.js';
 import { classifyQuery, resolveNip05, profileMatches } from '../core/lookup.js';
 import { normalizeStore, upsertAccount, removeAccount, findAccount } from '../core/accounts.js';
-import { VIDEO_KINDS, CATEGORIES, FORMAT_SINGULAR, STYLE_SINGULAR, buildVideoEvent, parseVideoEvent, formFromEvent, isEditable, isSelected } from '../core/video-event.js';
+import { VIDEO_KINDS, CATEGORIES, COUNTRIES, FORMAT_SINGULAR, STYLE_SINGULAR, buildVideoEvent, parseVideoEvent, formFromEvent, isEditable, isSelected } from '../core/video-event.js';
 import { LANGUAGES, languageText } from '../core/languages.js';
 import { FILTER_LANGUAGES, matchesLanguage } from '../core/language-filter.js';
 import { naddrFor, shareLink } from '../core/share.js';
@@ -452,6 +452,8 @@ function archiveShelf(shelf, text = '') {
 const shelves = {};
 const cachedShelf = (name) => (shelves[`${name}:${settings.showNsfw}:${settings.language}:${uiLanguage()}`] ||= archiveShelf(name));
 // Abas só do Internet Archive. "Documentários" é uma categoria que junta Nostr e Internet Archive.
+// Seções do Início por país de origem (aparecem só se houver títulos com o país informado).
+const COUNTRY_SECTIONS = { BR: 'From Brazil', US: 'From the USA' };
 const ARCHIVE_TABS = { internet: 'Internet', classicos: 'Classics' };
 
 // ---------- Telas ----------
@@ -639,8 +641,11 @@ const screens = {
       page.append(h('button', { class: 'hero', onclick: () => go('detail', { item: hero }) },
         poster(hero), h('span', { class: 'hero-text' }, h('small', null, t(CATEGORIES[hero.category])), h('strong', null, hero.title))));
       if (selected) page.append(grid(categorized));
-      // Em "Tudo", cada título aparece uma vez: no tipo, se tiver, senão no formato.
-      else page.append(...Object.entries(CATEGORIES).map(([key, label]) => row(t(label), categorized.filter((i) => i.category === key))).filter(Boolean));
+      // Em "Tudo": primeiro as seções por país de origem, depois cada título uma vez, no tipo (se tiver) ou no formato.
+      else {
+        page.append(...Object.entries(COUNTRY_SECTIONS).map(([code, label]) => row(t(label), categorized.filter((i) => i.country === code))).filter(Boolean));
+        page.append(...Object.entries(CATEGORIES).map(([key, label]) => row(t(label), categorized.filter((i) => i.category === key))).filter(Boolean));
+      }
     }
     return page;
   },
@@ -924,6 +929,10 @@ const screens = {
     form.style ||= '';
     const category = field(t('Category'), 'category', h('select', {}, options(FORMAT_SINGULAR)));
     const style = field(t('Type (optional)'), 'style', h('select', {}, h('option', { value: '' }, t('None')), options(STYLE_SINGULAR)));
+    // País de origem; um código que o app não lista (de outro cliente) continua escolhível ao editar.
+    const known = form.country && !Object.hasOwn(COUNTRIES, form.country) ? { [form.country]: form.country } : {};
+    form.country ||= '';
+    const country = field(t('Country of origin (optional)'), 'country', h('select', {}, h('option', { value: '' }, t('None')), ...options({ ...COUNTRIES, ...known })));
     // Nome da série e episódio só fazem sentido no formato série.
     category.addEventListener('input', () => { episodeBox.hidden = form.category !== 'serie'; });
     episodeBox.hidden = form.category !== 'serie';
@@ -969,7 +978,7 @@ const screens = {
           go('detail', { item: saved, active: saved });
         } catch (error) { toast(error.message); submit.disabled = false; }
       } },
-      field(t('Title'), 'title', h('input', { maxlength: '200' })), category, style, episodeBox, language, languageNameField, links, detected, originField, officialField,
+      field(t('Title'), 'title', h('input', { maxlength: '200' })), category, style, country, episodeBox, language, languageNameField, links, detected, originField, officialField,
       field(t('Cover (https link, optional)'), 'image', h('input', { type: 'url' })),
       field(t('Synopsis'), 'summary', h('textarea', { rows: '4' })),
       field('Hashtags', 'hashtags', h('input', { placeholder: t('action scifi') })),

@@ -204,6 +204,25 @@ test('idioma: ISO, universal, outro e não informado', () => {
   assert.ok(read({ language: 'pt' }).event.tags.some((t) => t.join() === 'l,pt,ISO-639-1'));
 });
 
+test('país de origem: rótulo NIP-32, só duas letras, e preservado na edição', () => {
+  const ev = video({ country: 'br' });
+  assert.deepEqual(ev.tags.filter((t) => t[0] === 'L' || t[0] === 'l').filter((t) => t[1] !== 'ISO-639-1' && t[2] !== 'ISO-639-1'), [['L', 'ISO-3166-1'], ['l', 'BR', 'ISO-3166-1']]);
+  assert.equal(parseVideoEvent(ev).country, 'BR');
+  assert.equal(parseVideoEvent(video({})).country, '');
+  assert.throws(() => video({ country: 'Brasil' }), /país/i);
+  assert.equal(formFromEvent(ev).country, 'BR');
+  assert.equal(parseVideoEvent(edit(ev, { title: 'Outro' }, 10)).country, 'BR');
+  assert.equal(parseVideoEvent(edit(ev, { country: 'US' }, 10)).country, 'US');
+  assert.equal(parseVideoEvent(edit(ev, { country: '' }, 10)).country, '');
+  // Um país que o app não lista (de outro cliente) sobrevive a uma edição sem mudança, com os rótulos originais.
+  const foreign = { ...ev, tags: [...ev.tags.filter((t) => t[2] !== 'ISO-3166-1' && !(t[0] === 'L' && t[1] === 'ISO-3166-1')), ['L', 'ISO-3166-1'], ['l', 'JP', 'ISO-3166-1'], ['l', 'x', 'outro']] };
+  assert.equal(parseVideoEvent(foreign).country, 'JP');
+  const again = edit(foreign, { title: 'Outro' }, 10);
+  assert.equal(parseVideoEvent(again).country, 'JP');
+  assert.ok(again.tags.some((t) => t[0] === 'l' && t[1] === 'x' && t[2] === 'outro'), 'rótulos de outros espaços ficam');
+  assert.equal(again.tags.filter((t) => t[0] === 'l' && t[2] === 'ISO-3166-1').length, 1);
+});
+
 test('link oficial: tag própria, separada do link da fonte, https e preservada na edição', () => {
   const ev = video({ originUrl: 'https://exemplo.org/obra', officialUrl: 'https://oficial.example/' });
   const item = parseVideoEvent(ev);
