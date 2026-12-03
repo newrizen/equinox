@@ -837,7 +837,7 @@ with sync_playwright() as p:
     expect(series_name).to_be_hidden()
     kind.select_option(label="Documentário")
     country = page.get_by_label("País de origem (opcional)")
-    expect(country.locator("option")).to_have_text(["Nenhum", "Brasil", "Estados Unidos", "Japão", "Espanha", "Reino Unido"])
+    expect(country.locator("option")).to_have_text(["Nenhum", "Brasil", "Estados Unidos", "Japão", "Espanha", "Reino Unido", "Itália", "Portugal", "Argentina", "México", "Alemanha", "Bélgica", "Austrália", "França", "Coreia do Sul", "China"])
     assert page.locator("label", has=country).bounding_box()["y"] > page.locator("label", has=kind).bounding_box()["y"], "o país vem depois do tipo"
     country.select_option(label="Brasil")
     page.get_by_label("Links do vídeo").fill("https://vimeo.com/76979871/abc123def4\nhttps://dai.ly/x8abc12\nhttps://ok.ru/video/1234567890123")

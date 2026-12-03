@@ -87,4 +87,7 @@ jobs:
           echo "$ZSP_SHA256  $RUNNER_TEMP/zsp.tar.gz" | sha256sum -c -
           tar -xzf "$RUNNER_TEMP/zsp.tar.gz" -C "$RUNNER_TEMP" zsp
           "$RUNNER_TEMP/zsp" --version
-          "$RUNNER_TEMP/zsp" publish -q
+          # O diagnóstico aparece no log (versionCode, claim, certificado); ele não derruba o job.
+          "$RUNNER_TEMP/zsp" check || echo "zsp check terminou com erro (veja acima)."
+          # Sem -q: se a Zapstore recusar a versão, o motivo precisa aparecer no log.
+          "$RUNNER_TEMP/zsp" publish

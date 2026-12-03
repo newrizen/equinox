@@ -1,5 +1,10 @@
 # Mudanças
 
+## 1.6.4
+
+- **Mais países de origem**, no Publicar e como seções do Início (depois das categorias): Itália, Portugal, Argentina, México, Alemanha, Bélgica, Austrália, França, Coreia do Sul e China.
+- **Zapstore:** o job do workflow agora roda `zsp check` e `zsp publish` sem o modo silencioso, para que o motivo de uma recusa apareça no log; `docs/ZAPSTORE.md` ganhou um roteiro de diagnóstico. A descrição da listagem cita a lista privada.
+
 ## 1.6.3
 
 - **Mais países de origem:** Japão, Espanha e Reino Unido entram no Publicar (junto com Brasil e EUA) e viram seções no Início ("Produções do Japão", "da Espanha", "do Reino Unido").

@@ -454,7 +454,8 @@ const shelves = {};
 const cachedShelf = (name) => (shelves[`${name}:${settings.showNsfw}:${settings.language}:${uiLanguage()}`] ||= archiveShelf(name));
 // Abas só do Internet Archive. "Documentários" é uma categoria que junta Nostr e Internet Archive.
 // Seções do Início por país de origem (aparecem só se houver títulos com o país informado).
-const COUNTRY_SECTIONS = { BR: 'From Brazil', US: 'From the USA', JP: 'From Japan', ES: 'From Spain', GB: 'From the United Kingdom' };
+const COUNTRY_SECTIONS = { BR: 'From Brazil', US: 'From the USA', JP: 'From Japan', ES: 'From Spain', GB: 'From the United Kingdom',
+  IT: 'From Italy', PT: 'From Portugal', AR: 'From Argentina', MX: 'From Mexico', DE: 'From Germany', BE: 'From Belgium', AU: 'From Australia', FR: 'From France', KR: 'From South Korea', CN: 'From China' };
 const ARCHIVE_TABS = { internet: 'Internet', classicos: 'Classics' };
 
 // ---------- Telas ----------

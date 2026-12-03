@@ -10,6 +10,12 @@ A cada tag `v*`, o workflow `build` gera o APK, cria a release no GitHub e, por 
 
 Sem o segredo, o job apenas avisa que ignorou a publicação e termina com sucesso.
 
+## Se a Zapstore não atualizar
+
+1. Abra a execução da tag no GitHub (aba Actions) e veja o job `zapstore`: o log mostra o resultado do `zsp check` e do `zsp publish`, inclusive o motivo de uma recusa.
+2. Na sua máquina, rode `zsp check` na pasta do projeto: ele diz qual `versionCode` e qual claim estão ativos.
+3. Causas comuns: `versionCode` não maior que o último publicado (por exemplo, uma publicação manual com número alto), claim ausente ou sem a chave delegada, certificado diferente do app já listado, ou a versão ainda aguardando as checagens do relay (alguns minutos).
+
 ## Cuidados
 
 - O `versionCode` precisa ser maior que o último publicado. O CI usa `github.run_number`; se alguma versão foi publicada à mão com um número maior, o `zsp` recusa a nova. Veja o código atual na Zapstore (`zsp check`).
