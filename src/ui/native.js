@@ -139,6 +139,8 @@ export const bridge = {
   signerAvailable: () => Boolean(native?.signerAvailable(token)),
   getPublicKey: () => signerCall((id) => native.signerGetPublicKey(token, id)),
   sign: (json, pubkey, pkg) => signerCall((id) => native.signerSignEvent(token, id, json, pubkey, pkg)),
+  /** NIP-55 nip44_encrypt / nip44_decrypt: `peer` é a chave do outro lado (aqui, a própria) e `current`, a conta. */
+  crypt: (type, text, peer, current, pkg) => signerCall((id) => native.signerCrypt(token, id, type, text, peer, current, pkg)),
   loadSession() {
     const raw = native ? native.loadSession(token) : memorySession;
     return raw ? JSON.parse(raw) : null;

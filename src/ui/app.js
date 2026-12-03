@@ -1,6 +1,7 @@
 import { SimplePool } from 'nostr-tools/pool';
 import * as nip19 from 'nostr-tools/nip19';
 import { h, toast, icon } from './dom.js';
+import { privateListTemplate, publicListTemplate, readPrivateList, listRefs, matchLocal, PRIVATE_LIST_ID, PUBLIC_LIST_ID, LIST_KIND } from '../core/mylist.js';
 import { bridge } from './native.js';
 import { load, save } from './store.js';
 import { dock } from './dock.js';
@@ -453,7 +454,7 @@ const shelves = {};
 const cachedShelf = (name) => (shelves[`${name}:${settings.showNsfw}:${settings.language}:${uiLanguage()}`] ||= archiveShelf(name));
 // Abas só do Internet Archive. "Documentários" é uma categoria que junta Nostr e Internet Archive.
 // Seções do Início por país de origem (aparecem só se houver títulos com o país informado).
-const COUNTRY_SECTIONS = { BR: 'From Brazil', US: 'From the USA' };
+const COUNTRY_SECTIONS = { BR: 'From Brazil', US: 'From the USA', JP: 'From Japan', ES: 'From Spain', GB: 'From the United Kingdom' };
 const ARCHIVE_TABS = { internet: 'Internet', classicos: 'Classics' };
 
 // ---------- Telas ----------
@@ -641,10 +642,10 @@ const screens = {
       page.append(h('button', { class: 'hero', onclick: () => go('detail', { item: hero }) },
         poster(hero), h('span', { class: 'hero-text' }, h('small', null, t(CATEGORIES[hero.category])), h('strong', null, hero.title))));
       if (selected) page.append(grid(categorized));
-      // Em "Tudo": primeiro as seções por país de origem, depois cada título uma vez, no tipo (se tiver) ou no formato.
+      // Em "Tudo": cada título uma vez, no tipo (se tiver) ou no formato; no fim, as seções por país de origem.
       else {
-        page.append(...Object.entries(COUNTRY_SECTIONS).map(([code, label]) => row(t(label), categorized.filter((i) => i.country === code))).filter(Boolean));
         page.append(...Object.entries(CATEGORIES).map(([key, label]) => row(t(label), categorized.filter((i) => i.category === key))).filter(Boolean));
+        page.append(...Object.entries(COUNTRY_SECTIONS).map(([code, label]) => row(t(label), categorized.filter((i) => i.country === code))).filter(Boolean));
       }
     }
     return page;
@@ -783,6 +784,7 @@ const screens = {
       inList = !inList;
       if (inList) list.unshift({ key: savedKey, item: { ...active, episodes: null } });
       save(listKey(), list);
+      listChanged();
       listButton.textContent = t(inList ? '★ In my list' : '☆ My list');
     } }, t(inList ? '★ In my list' : '☆ My list'));
 
@@ -987,14 +989,39 @@ const screens = {
       submit));
   },
 
-  mylist() {
-    const entries = load(listKey(), []);
-    const sync = signer ? h('div', { class: 'actions' },
-      h('button', { class: 'btn ghost', onclick: backupList }, t('Save to Nostr')),
-      h('button', { class: 'btn ghost', onclick: restoreList }, t('Restore from Nostr'))) : null;
+  mylist(state) {
+    const key = listKey();
+    const entries = load(key, []);
+    const note = h('p', { class: 'muted', role: 'status' });
+    const remove = (entry) => {
+      save(key, load(key, []).filter((e) => e.key !== entry.key));
+      listChanged();
+      render();
+    };
+    const saved = (entry) => {
+      const node = card(entry.item);
+      node.classList.add('saved');
+      node.append(h('button', { type: 'button', class: 'card-remove', 'aria-label': t('Remove from my list'), title: t('Remove from my list'), onclick: () => remove(entry) }, icon('close')));
+      return node;
+    };
+    const publishButton = signer ? h('div', { class: 'actions' },
+      h('button', { class: 'btn ghost', onclick: publishListPublicly }, t('Publish on Nostr'))) : null;
+    if (signer) {
+      note.textContent = t('Your list is saved privately on Nostr and restored here automatically.');
+      // Uma vez por abertura da tela: envia o que estiver pendente e traz as mudanças feitas em outro aparelho.
+      if (!state.synced) {
+        state.synced = true;
+        note.textContent = t('Restoring your list from Nostr…');
+        syncListFromNostr().then((changed) => {
+          if (changed && view() === state) render();
+          else if (view() === state) note.textContent = t('Your list is saved privately on Nostr and restored here automatically.');
+        }).catch((error) => { if (view() === state) note.textContent = error.message; });
+      }
+    } else note.textContent = t('Sign in to also keep your list on Nostr, private and restored on any device.');
     return h('div', null, h('header', { class: 'top' }, h('h1', null, t('My list'))),
-      entries.length ? grid(entries.map((e) => e.item)) : h('p', { class: 'muted' }, t('Tap “☆ My list” on a title to keep it here.')),
-      sync, signer ? h('p', { class: 'muted' }, t('The copy on Nostr is public: anyone can see what you saved.')) : null);
+      entries.length ? h('div', { class: 'grid' }, entries.map(saved)) : h('p', { class: 'muted' }, t('Tap “☆ My list” on a title to keep it here.')),
+      note, publishButton,
+      signer ? h('p', { class: 'muted' }, t('“Publish on Nostr” also creates a public copy of this list that anyone can see. It does not follow later changes: publish again to update it.')) : null);
   },
 
   settings() {
@@ -1088,54 +1115,101 @@ function updateSavedEntry(item) {
   save(listKey(), load(listKey(), []).map((e) => (e.key === key ? { key, item } : e)));
 }
 
-const LIST_ID = 'equinox-lista';
+// ---------- Minha lista no Nostr ----------
+// A lista local é sempre a que a tela mostra. Cada mudança vira, depois de uma pausa, um evento privado
+// (kind 30003 cifrado com NIP-44, como o Amethyst); ao abrir "Minha lista" o app traz de volta o que
+// estiver mais novo no Nostr.
+const metaKey = () => `mylistmeta:${signer?.pubkey}`;
+const listMeta = () => load(metaKey(), { stamp: 0, dirty: false, missing: [] });
+let flushTimer = 0;
+let flushing = null;
 
-async function backupList() {
-  const entries = load(listKey(), []);
-  if (!entries.length) { toast(t('The list is empty. Nothing was sent.')); return; }
-  const tags = [['d', LIST_ID], ['title', t('My Equinox list')]];
-  for (const { item } of entries) {
-    if (item.address) tags.push(['a', item.address]);
-    else if (item.pubkey) tags.push(['e', item.id]);
-    else tags.push(['r', item.sources[0].url]);
-  }
-  try {
-    await publish({ kind: 30003, created_at: now(), tags, content: '' });
-    toast(t('List saved to Nostr.'));
-  } catch (error) { toast(error.message); }
+function listChanged() {
+  if (!signer) return;
+  save(metaKey(), { ...listMeta(), dirty: true });
+  clearTimeout(flushTimer);
+  flushTimer = setTimeout(() => { flushList().catch(() => {}); }, 2000);
 }
 
-async function restoreList() {
-  const key = listKey(); // a conta pode ser trocada enquanto a busca acontece
-  toast(t('Looking for your list…'));
-  const lists = await pool.querySync(settings.relays, { kinds: [30003], authors: [signer.pubkey], '#d': [LIST_ID] }, { maxWait: 6000 });
-  const latest = lists.sort((a, b) => b.created_at - a.created_at)[0];
-  if (!latest) { toast(t('No list found.')); return; }
-  const found = [];
-  for (const [type, value] of latest.tags) {
-    let filter = null;
-    if (type === 'e') filter = { ids: [value] };
-    if (type === 'a') {
-      const [kind, author, ...d] = value.split(':');
-      filter = { kinds: [Number(kind)], authors: [author], '#d': [d.join(':')] };
-    }
-    if (filter) {
-      const events = await pool.querySync(settings.relays, filter, { maxWait: 4000 });
-      const item = events.sort((a, b) => b.created_at - a.created_at).map(parseVideoEvent).find(Boolean);
-      if (item) found.push({ key: keyOf(item), item });
-    }
-    if (type === 'r') {
-      const source = parseSource(value);
-      if (source?.type === 'archive') {
-        const item = archiveDocToItem({ identifier: source.id }, 'filme');
-        found.push({ key: item.id, item });
-      }
-    }
+/** Envia a lista privada se houver mudança pendente. Nunca lança: a falha fica para a próxima tentativa. */
+async function flushList() {
+  clearTimeout(flushTimer);
+  if (!signer) return false;
+  await flushing;
+  const meta = listMeta();
+  if (!meta.dirty) return false;
+  const account = signer.pubkey;
+  const run = (async () => {
+    const template = await privateListTemplate(signer, load(listKey(), []), Math.max(now(), meta.stamp + 1), meta.missing);
+    await publish(template);
+    if (signer?.pubkey === account) save(metaKey(), { ...listMeta(), stamp: template.created_at, dirty: false });
+  })();
+  flushing = run.catch(() => {});
+  try { await run; return true; } catch (error) { toast(error.message); return false; }
+}
+
+/** Abre uma referência da lista (a/e/r) e devolve o item, ou null se os relays não o têm agora. */
+async function resolveRef(ref) {
+  if (ref.type === 'r') {
+    const source = parseSource(ref.value);
+    if (source?.type !== 'archive') return null;
+    const item = archiveDocToItem({ identifier: source.id }, 'filme');
+    return { key: item.id, item };
   }
-  const merged = new Map([...load(key, []), ...found].map((e) => [e.key, e]));
-  save(key, [...merged.values()]);
-  toast(t('{count} title(s) restored.', { count: found.length }));
-  if (view().name === 'mylist') render();
+  let filter = { ids: [ref.value] };
+  if (ref.type === 'a') {
+    const [kind, author, ...d] = ref.value.split(':');
+    filter = { kinds: [Number(kind)], authors: [author], '#d': [d.join(':')] };
+  }
+  const events = await pool.querySync(readRelays(), filter, { maxWait: 4000 }).catch(() => []);
+  const item = events.sort((a, b) => b.created_at - a.created_at).map(parseVideoEvent).find(Boolean);
+  return item ? { key: keyOf(item), item } : null;
+}
+
+/** Traz a lista privada do Nostr. true = a lista local mudou. */
+async function syncListFromNostr() {
+  if (!signer) return false;
+  const account = signer.pubkey;
+  const key = listKey();
+  if (listMeta().dirty) await flushList();
+  const found = await pool.querySync(readRelays(), { kinds: [LIST_KIND], authors: [account], '#d': [PRIVATE_LIST_ID] }, { maxWait: 6000 });
+  if (signer?.pubkey !== account) return false;
+  const latest = found.sort((a, b) => b.created_at - a.created_at)[0];
+  const meta = listMeta();
+  const local = load(key, []);
+  if (!latest) {
+    // Primeira vez com esta conta: o que já existe só neste aparelho sobe agora.
+    if (local.length && !meta.stamp) listChanged();
+    return false;
+  }
+  if (latest.created_at <= meta.stamp) return false;
+  const refs = await readPrivateList(signer, latest);
+  const entries = [];
+  const missing = [];
+  for (const ref of refs) {
+    const have = matchLocal(ref, local);
+    const resolved = have || await resolveRef(ref);
+    if (resolved) entries.push(resolved); else missing.push(ref);
+  }
+  if (signer?.pubkey !== account) return false;
+  // Aparelho que nunca sincronizou: não perde o que já tinha, e isso sobe depois.
+  const extras = meta.stamp ? [] : local.filter((e) => !entries.some((x) => x.key === e.key));
+  const next = [...entries, ...extras];
+  const changed = JSON.stringify(next.map((e) => e.key)) !== JSON.stringify(local.map((e) => e.key));
+  if (changed) save(key, next);
+  save(metaKey(), { stamp: latest.created_at, dirty: false, missing });
+  if (extras.length) listChanged();
+  return changed;
+}
+
+/** "Publicar no Nostr": cria também a cópia pública da lista (um retrato, que não acompanha mudanças). */
+async function publishListPublicly() {
+  const entries = load(listKey(), []);
+  if (!entries.length) { toast(t('The list is empty. Nothing was sent.')); return; }
+  try {
+    await publish(publicListTemplate(entries, now()));
+    toast(t('List published on Nostr.'));
+  } catch (error) { toast(error.message); }
 }
 
 async function loginWithAmber(button, isNewAccount = false) {

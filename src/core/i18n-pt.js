@@ -1,6 +1,10 @@
 // Tradução para o português. A chave é o texto em inglês usado no código.
 export const PT = {
-  'Country of origin (optional)': 'País de origem (opcional)', 'Brazil': 'Brasil', 'United States': 'Estados Unidos',
+  'Could not read your private list. It may belong to another key.': 'Não foi possível ler a sua lista privada. Ela pode ser de outra chave.',
+  'Invalid request.': 'Pedido inválido.',
+  'The signer did not return the result.': 'O signer não devolveu o resultado.',
+  'Country of origin (optional)': 'País de origem (opcional)', 'Brazil': 'Brasil', 'United States': 'Estados Unidos', 'Japan': 'Japão', 'Spain': 'Espanha', 'United Kingdom': 'Reino Unido',
+  'From Japan': 'Produções do Japão', 'From Spain': 'Produções da Espanha', 'From the United Kingdom': 'Produções do Reino Unido',
   'From Brazil': 'Produções do Brasil', 'From the USA': 'Produções dos EUA', 'Choose a valid country.': 'Escolha um país válido.',
   'Looking for TVs on your Wi-Fi…': 'Procurando TVs no seu Wi-Fi…',
   'No TV found. The phone and the TV must be on the same Wi-Fi network.': 'Nenhuma TV encontrada. O celular e a TV precisam estar na mesma rede Wi-Fi.',
@@ -143,7 +147,12 @@ export const PT = {
   'There is a newer version of this post. Go back, open it again and edit.': 'Há uma versão mais nova desta publicação. Volte, abra-a de novo e edite.',
 
   // Minha lista
-  'Save to Nostr': 'Salvar no Nostr', 'Restore from Nostr': 'Restaurar do Nostr',
+  'Publish on Nostr': 'Publicar no Nostr', 'Remove from my list': 'Retirar da minha lista',
+  'Your list is saved privately on Nostr and restored here automatically.': 'Sua lista é salva em privado no Nostr e restaurada aqui automaticamente.',
+  'Restoring your list from Nostr…': 'Restaurando sua lista do Nostr…',
+  'Sign in to also keep your list on Nostr, private and restored on any device.': 'Entre numa conta para guardar também a sua lista no Nostr, em privado e restaurada em qualquer aparelho.',
+  '“Publish on Nostr” also creates a public copy of this list that anyone can see. It does not follow later changes: publish again to update it.': '“Publicar no Nostr” cria também uma cópia pública desta lista, que qualquer pessoa pode ver. Ela não acompanha mudanças feitas depois: publique de novo para atualizá-la.',
+  'List published on Nostr.': 'Lista publicada no Nostr.',
   'Tap “☆ My list” on a title to keep it here.': 'Toque em “☆ Minha lista” num título para guardá-lo aqui.',
   'The copy on Nostr is public: anyone can see what you saved.': 'A cópia no Nostr é pública: qualquer pessoa pode ver o que você salvou.',
   'The list is empty. Nothing was sent.': 'A lista está vazia. Nada foi enviado.', 'My Equinox list': 'Minha lista no Equinox',

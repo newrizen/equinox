@@ -1,5 +1,15 @@
 # Mudanças
 
+## 1.6.3
+
+- **Mais países de origem:** Japão, Espanha e Reino Unido entram no Publicar (junto com Brasil e EUA) e viram seções no Início ("Produções do Japão", "da Espanha", "do Reino Unido").
+- **Início, aba "Tudo":** as seções por país agora vêm no fim, depois das categorias (e de Documentários).
+- **Minha lista salva em privado no Nostr, por padrão** (quando há conta): cada mudança vira, após ~2 s, um conjunto NIP-51 (kind 30003, `d=equinox-lista-privada`) com os itens cifrados com NIP-44 para você mesmo, como faz o Amethyst. Quem olha o evento vê só o texto cifrado. Com Amber, a cifra passa pelo próprio Amber (`nip44_encrypt`/`nip44_decrypt`; o app pede essas permissões no login, então contas Amber antigas podem ter de entrar de novo para autorizá-las).
+- **Minha lista restaura sozinha** ao abrir a tela; o botão "Restaurar do Nostr" saiu. Itens que os relays não responderam na hora são mantidos na cópia, para uma falha momentânea não apagar nada.
+- **"Salvar no Nostr" virou "Publicar no Nostr":** cria também a cópia pública (`d=equinox-lista`), visível a todos; é um retrato e não acompanha mudanças.
+- **Botão ✕ em cada título** da lista para retirá-lo (sincroniza a cópia privada).
+- Limite de 400 itens na lista no Nostr.
+
 ## 1.6.2
 
 - **Publicação automática na Zapstore:** novo `zapstore.yaml` na raiz e um job `zapstore` no workflow, que depois da release de cada tag `v*` roda o `zsp publish` (versão 2.1.0, baixada com SHA-256 fixado). Precisa do segredo `ZAPSTORE_SIGN_WITH` (veja `docs/ZAPSTORE.md`); sem ele, o job só avisa e termina.

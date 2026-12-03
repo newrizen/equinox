@@ -1,6 +1,7 @@
 // Dois modos de login: chave local (nsec) e signer externo NIP-55 (Amber).
 import { finalizeEvent, getPublicKey, verifyEvent } from 'nostr-tools/pure';
 import * as nip19 from 'nostr-tools/nip19';
+import * as nip44 from 'nostr-tools/nip44';
 import { t } from './i18n.js';
 
 export function decodeNsec(text) {
@@ -37,6 +38,13 @@ export class LocalSigner {
   async signEvent(template) {
     return finalizeEvent({ ...template }, this.#secret);
   }
+  /** NIP-44 da pessoa para ela mesma (usado nas listas privadas). */
+  async nip44Encrypt(text) {
+    return nip44.v2.encrypt(text, nip44.v2.utils.getConversationKey(this.#secret, this.pubkey));
+  }
+  async nip44Decrypt(text) {
+    return nip44.v2.decrypt(text, nip44.v2.utils.getConversationKey(this.#secret, this.pubkey));
+  }
 }
 
 export class AmberSigner {
@@ -60,4 +68,12 @@ export class AmberSigner {
     if (!same || !verifyEvent(signed)) throw new Error(t('The signature returned by the signer does not match.'));
     return signed;
   }
+  /** NIP-44 pelo signer (NIP-55 `nip44_encrypt`/`nip44_decrypt`), sempre com a própria chave como par. */
+  async #crypt(type, text) {
+    const response = await this.bridge.crypt(type, String(text), this.pubkey, this.pubkey, this.packageName);
+    if (typeof response?.result !== 'string' || !response.result) throw new Error(t('The signer did not return the result.'));
+    return response.result;
+  }
+  nip44Encrypt(text) { return this.#crypt('nip44_encrypt', text); }
+  nip44Decrypt(text) { return this.#crypt('nip44_decrypt', text); }
 }

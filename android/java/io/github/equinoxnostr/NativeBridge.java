@@ -27,6 +27,7 @@ import java.util.regex.Pattern;
  */
 final class NativeBridge {
     static final int SIGNER_REQUEST = 5501;
+    private static final Pattern HEX_KEY = Pattern.compile("[0-9a-f]{64}");
     private static final Pattern PACKAGE = Pattern.compile("[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z0-9_]+)+");
     private static final String AMBER = "com.greenart7c3.nostrsigner";
     // Endereço Lightning (LUD-16) ou LNURL (LUD-06). Nada além disso vira um link "lightning:".
@@ -279,6 +280,9 @@ final class NativeBridge {
             for (int kind : new int[] {34235, 5, 30003, 1984, 7, 1111}) {
                 permissions.put(new JSONObject().put("type", "sign_event").put("kind", kind));
             }
+            // Cifrar e decifrar a lista privada com a própria chave (Minha lista).
+            permissions.put(new JSONObject().put("type", "nip44_encrypt"));
+            permissions.put(new JSONObject().put("type", "nip44_decrypt"));
             intent.putExtra("permissions", permissions.toString());
         } catch (JSONException ignored) {
             // Sem permissões pré-aprovadas o signer apenas pergunta a cada vez.
@@ -304,6 +308,70 @@ final class NativeBridge {
         intent.putExtra("id", id);
         intent.putExtra("current_user", pubkey);
         launch(intent, id);
+    }
+
+    /**
+     * NIP-55 nip44_encrypt / nip44_decrypt, usados nas listas privadas. `peer` e `current` são chaves
+     * públicas em hexadecimal (aqui, as duas são a conta).
+     */
+    @JavascriptInterface
+    public void signerCrypt(String auth, String id, String type, String text, String peer, String current, String signerPackage) {
+        if (!allowed(auth)) {
+            return;
+        }
+        if (signerPackage == null || !PACKAGE.matcher(signerPackage).matches()) {
+            fail(id, "Invalid signer package. Sign in again.");
+            return;
+        }
+        boolean encrypt = "nip44_encrypt".equals(type);
+        if ((!encrypt && !"nip44_decrypt".equals(type)) || text == null || text.length() > 400000
+                || peer == null || !HEX_KEY.matcher(peer).matches() || current == null || !HEX_KEY.matcher(current).matches()) {
+            fail(id, "Invalid request.");
+            return;
+        }
+        if (cryptInBackground(id, encrypt, text, peer, current, signerPackage)) {
+            return;
+        }
+        Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse("nostrsigner:" + text));
+        intent.setPackage(signerPackage);
+        intent.putExtra("type", type);
+        intent.putExtra("id", id);
+        intent.putExtra("current_user", current);
+        intent.putExtra("pubKey", peer);
+        launch(intent, id);
+    }
+
+    /** Sem abrir a tela do signer, quando o usuário já autorizou. Retorna true se resolveu o pedido. */
+    private boolean cryptInBackground(String id, boolean encrypt, String text, String peer, String current, String signerPackage) {
+        Cursor cursor = null;
+        try {
+            cursor = activity.getContentResolver().query(
+                    Uri.parse("content://" + signerPackage + (encrypt ? ".NIP44_ENCRYPT" : ".NIP44_DECRYPT")),
+                    new String[] {text, peer, current}, null, null, null);
+            if (cursor == null) {
+                return false;
+            }
+            if (cursor.getColumnIndex("rejected") > -1) {
+                fail(id, "The signer is set to reject this request.");
+                return true;
+            }
+            int column = cursor.getColumnIndex("result");
+            if (column < 0 || !cursor.moveToFirst()) {
+                return false;
+            }
+            String result = cursor.getString(column);
+            if (result == null || result.isEmpty()) {
+                return false;
+            }
+            deliver(new JSONObject().put("id", id).put("result", result));
+            return true;
+        } catch (Exception error) {
+            return false;
+        } finally {
+            if (cursor != null) {
+                cursor.close();
+            }
+        }
     }
 
     /** Usa o ContentResolver quando o usuário já autorizou. Retorna true se resolveu o pedido. */

@@ -36,6 +36,7 @@
 - Fotos e capas são carregadas dos endereços escolhidos por cada pessoa, e a verificação NIP-05 consulta o domínio dela. Esses servidores veem o seu IP.
 - Nomes e fotos podem ser imitados. Confira a npub.
 - Um arquivo enviado é público, liga o arquivo à sua chave e ao seu IP no servidor escolhido, e o Equinox não tem como apagá-lo. Vídeos podem conter metadados, inclusive localização.
+- Minha lista é enviada ao Nostr cifrada com NIP-44 (para a sua própria chave); só a cópia criada por "Publicar no Nostr" é pública. Com Amber, o app pede ao signer as permissões `nip44_encrypt` e `nip44_decrypt`.
 - Minha lista (separada por conta), silenciados e progresso são preferências do aparelho e não são apagados no logout.
 
 ## Relatar uma falha

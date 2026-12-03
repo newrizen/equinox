@@ -166,9 +166,42 @@ with sync_playwright() as p:
     ok("arquivo direto do pomf2 carrega e a troca de fonte funciona")
     page.get_by_role("button", name="☆ Minha lista").click()
     nav(page, "Minha lista"); expect(page.locator(".card", has_text="Anime Direto").first).to_be_visible()
-    page.get_by_role("button", name="Salvar no Nostr").click()
-    expect(page.locator("#toast")).to_contain_text("Lista salva")
-    assert published[-1]["kind"] == 30003 and node("verify", json.dumps(published[-1])); ok("minha lista local e cópia NIP-51 assinada")
+    def list_sent(d):
+        for _ in range(60):
+            found = [e for e in published if e["kind"] == 30003 and ["d", d] in e["tags"]]
+            if found: return found[-1]
+            page.wait_for_timeout(100)
+        raise AssertionError(f"lista {d} não foi publicada; toast={page.locator('#toast').inner_text()!r} meta={page.evaluate('JSON.stringify(Object.entries(localStorage).filter(([k]) => k.includes(\"mylist\")))')}")
+    # Salva sozinha, em privado: só o identificador fica aberto e o conteúdo é cifrado (NIP-44).
+    private = list_sent("equinox-lista-privada")
+    assert private["tags"] == [["d", "equinox-lista-privada"]] and private["content"] and "Anime" not in private["content"] and node("verify", json.dumps(private))
+    assert not [e for e in published if e["kind"] == 30003 and ["d", "equinox-lista"] in e["tags"]], "a cópia pública só sai quando pedida"
+    expect(page.get_by_role("button", name="Restaurar do Nostr")).to_have_count(0)
+    page.get_by_role("button", name="Publicar no Nostr").click()
+    expect(page.locator("#toast")).to_contain_text("Lista publicada")
+    public = list_sent("equinox-lista")
+    assert any(t[0] in "aer" for t in public["tags"]) and public["content"] == "" and node("verify", json.dumps(public)); ok("minha lista: salva em privado sozinha e cópia pública só ao publicar")
+
+    # Restaura sozinha: apaga a cópia local e reabre a tela.
+    page.evaluate("Object.keys(localStorage).filter((k) => k.startsWith('equinox:mylist:')).forEach((k) => localStorage.setItem(k, '[]'))")
+    page.evaluate("Object.keys(localStorage).filter((k) => k.startsWith('equinox:mylistmeta:')).forEach((k) => localStorage.removeItem(k))")
+    nav(page, "Início"); nav(page, "Minha lista")
+    expect(page.locator(".card", has_text="Anime Direto").first).to_be_visible(timeout=15000)
+    ok("minha lista restaura sozinha do Nostr")
+
+    # ✕ retira da lista e a cópia privada é atualizada.
+    before = len([e for e in published if e["kind"] == 30003 and ["d", "equinox-lista-privada"] in e["tags"]])
+    page.locator(".card.saved", has_text="Anime Direto").first.get_by_role("button", name="Retirar da minha lista").click()
+    expect(page.locator(".card.saved", has_text="Anime Direto")).to_have_count(0)
+    for _ in range(60):
+        if len([e for e in published if e["kind"] == 30003 and ["d", "equinox-lista-privada"] in e["tags"]]) > before: break
+        page.wait_for_timeout(100)
+    else: raise AssertionError("remoção não foi enviada")
+    ok("botão ✕ retira da lista e sincroniza")
+    # Volta o título à lista para os testes seguintes.
+    nav(page, "Início"); card(page, "Anime Direto")
+    page.get_by_role("button", name="☆ Minha lista").click()
+    nav(page, "Minha lista"); expect(page.locator(".card", has_text="Anime Direto").first).to_be_visible()
 
     # ---------- Início: nome em maiúsculas; logo/nome e puxar para baixo atualizam ----------
     nav(page, "Início")
@@ -199,6 +232,8 @@ with sync_playwright() as p:
     page.locator(".chip", has_text="Filmes").first.click()
     expect(page.get_by_role("heading", name="Produções do Brasil")).to_have_count(0)
     page.locator(".chip", has_text="Tudo").first.click()
+    heads = page.locator("main h2").all_inner_texts()
+    assert heads[-2:] == ["Produções do Brasil", "Produções dos EUA"] and heads[:4] == ["Filmes", "Séries", "Anime", "Animação"], heads
     ok("início: seções Produções do Brasil e dos EUA, sem mexer nos botões")
 
     card(page, "Filme do Arquivo")
@@ -802,7 +837,7 @@ with sync_playwright() as p:
     expect(series_name).to_be_hidden()
     kind.select_option(label="Documentário")
     country = page.get_by_label("País de origem (opcional)")
-    expect(country.locator("option")).to_have_text(["Nenhum", "Brasil", "Estados Unidos"])
+    expect(country.locator("option")).to_have_text(["Nenhum", "Brasil", "Estados Unidos", "Japão", "Espanha", "Reino Unido"])
     assert page.locator("label", has=country).bounding_box()["y"] > page.locator("label", has=kind).bounding_box()["y"], "o país vem depois do tipo"
     country.select_option(label="Brasil")
     page.get_by_label("Links do vídeo").fill("https://vimeo.com/76979871/abc123def4\nhttps://dai.ly/x8abc12\nhttps://ok.ru/video/1234567890123")

@@ -28,7 +28,7 @@ Cliente **Nostr** para Android no formato de plataforma de **filmes, séries e a
 - Filtro por idioma em Ajustes ("Geral" mostra tudo) ([regras](docs/PROTOCOL.md#filtro-por-idioma))
 - Edição das próprias publicações e cópia do `naddr` ou do link
 - Continuar de onde parou em arquivos de vídeo diretos (não vale para players incorporados)
-- Minha lista local, com cópia opcional e **pública** no Nostr (NIP-51)
+- Minha lista salva em **privado** no Nostr (NIP-51 + NIP-44, restaurada sozinha) e cópia pública opcional
 - Publicação e exclusão de títulos (NIP-71 e NIP-09)
 - Selo opcional de conteúdo autoral, de domínio público ou licença livre (declarado por quem publica, sem verificação)
 - Conteúdo adulto marcado fica oculto por padrão; silenciar autor e denunciar (NIP-56)

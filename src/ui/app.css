@@ -190,3 +190,9 @@ body.pip #app, body.pip #nav, body.pip #toast { display:none; }
 .embed-card { display:flex; align-items:center; gap:10px; width:100%; text-align:left; background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:8px; color:inherit; font:inherit; }
 .embed-card .thumb { width:64px; flex:none; aspect-ratio:2/3; border-radius:8px; }
 .embed-text { display:flex; flex-direction:column; min-width:0; overflow-wrap:anywhere; white-space:normal; }
+
+/* Minha lista: botão ✕ sobre a capa de cada título */
+.card.saved { position:relative; }
+.card-remove { position:absolute; top:6px; right:6px; width:32px; height:32px; border-radius:50%; border:0; padding:0; display:flex; align-items:center; justify-content:center; background:rgba(0,0,0,.65); color:#fff; cursor:pointer; }
+.card-remove .ico { width:18px; height:18px; }
+.card-remove:focus-visible { outline:2px solid #fff; outline-offset:2px; }
