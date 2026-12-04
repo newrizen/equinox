@@ -844,17 +844,27 @@ with sync_playwright() as p:
     expect(episodes_box).to_be_visible()
     page.get_by_label("Título").fill("Aventuras do Mar")
     page.get_by_label("Nome da série (repita igual em todos os episódios)").fill("Aventuras do Mar")
-    page.get_by_label("Temporada").fill("2"); page.get_by_label("Episódio", exact=True).fill("5")
-    episodes_box.fill("https://youtu.be/dQw4w9WgXcQ\nhttps://youtu.be/9bZkp7q19f0\nhttps://vimeo.com/76979871/abc123def4")
-    expect(page.get_by_label("Links do vídeo")).to_have_value("")
+    page.get_by_label("Temporadas").fill("2"); page.get_by_label("Episódios", exact=True).fill("5")
+    episodes_box.fill("https://youtu.be/dQw4w9WgXcQ\nhttps://youtu.be/9bZkp7q19f0\n\nhttps://vimeo.com/76979871/abc123def4")
+    page.get_by_label("Outras fontes de vídeo, somadas a todos os episódios (opcional)").fill("https://dai.ly/x8abc12")
     page.locator("form button[type=submit]").click()
     expect(page.locator("#toast")).to_contain_text("3 episódios publicados")
-    got = sorted({e["id"]: e for e in published if e["kind"] == 34235}.values(), key=lambda e: int(next(t[1] for t in e["tags"] if t[0] == "episode")))
-    assert [next(t[1] for t in e["tags"] if t[0] == "episode") for e in got] == ["5", "6", "7"], got
-    assert all(["series", "Aventuras do Mar"] in e["tags"] and ["season", "2"] in e["tags"] for e in got)
-    assert len({next(t[1] for t in e["tags"] if t[0] == "d") for e in got}) == 3 and got[0]["tags"][0][0] == "d"
-    assert any("Episódio 5" in next(t[1] for t in e["tags"] if t[0] == "title") for e in got)
-    context.close()
+    def series_events():
+        return sorted({e["id"]: e for e in published if e["kind"] == 34235}.values(), key=lambda e: (int(next(t[1] for t in e["tags"] if t[0] == "season")), int(next(t[1] for t in e["tags"] if t[0] == "episode"))))
+    tag = lambda e, name: next(t[1] for t in e["tags"] if t[0] == name)
+    got = series_events()
+    assert [(tag(e, "season"), tag(e, "episode")) for e in got] == [("2", "5"), ("2", "6"), ("3", "5")], got
+    assert all(["series", "Aventuras do Mar"] in e["tags"] for e in got)
+    assert len({tag(e, "d") for e in got}) == 3
+    first_sources = [[t[1].split(" ")[1] for t in e["tags"] if t[0] == "imeta"][0] for e in got]
+    assert "dQw4w9WgXcQ" in first_sources[0] and "9bZkp7q19f0" in first_sources[1] and "vimeo" in first_sources[2], first_sources
+    assert all(any("dai.ly" in " ".join(t) or "dailymotion" in " ".join(t) for t in e["tags"] if t[0] in ("imeta", "r")) for e in got), "a fonte extra entra em todos"
+    assert any("Episódio 5" in tag(e, "title") for e in got)
+    # A lista de episódios fica logo abaixo do vídeo (antes do título), com um ✎ por episódio.
+    expect(page.locator(".episodes .file")).to_have_count(3)
+    expect(page.locator(".episode-edit")).to_have_count(3)
+    assert page.locator(".episodes").bounding_box()["y"] < page.locator("h2.title").bounding_box()["y"], "lista acima do título"
+    assert page.locator(".episode-edit").first.bounding_box()["x"] < page.locator(".episodes .file").first.bounding_box()["x"], "✎ à esquerda"
     ok("publicar série: uma lista de links vira episódios numerados, com 'Links do vídeo' vazio")
 
     published.clear()

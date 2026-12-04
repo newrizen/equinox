@@ -1,5 +1,13 @@
 # Mudanças
 
+## 1.6.7
+
+- **Séries já publicadas** agora abrem o espaço de episódios: "Editar" numa série abre o conjunto inteiro, com a lista de episódios já preenchida (a primeira fonte de cada episódio, com uma linha em branco entre temporadas), o nome da série, as fontes extras em comum e os demais campos. Só os episódios que mudaram são reenviados (mesmo endereço, nova versão); linhas a mais viram episódios novos. Episódios retirados da lista não são apagados.
+- **A lista de episódios é sempre a prioritária e não anula as outras fontes:** o campo "Links do vídeo" virou "Outras fontes de vídeo, somadas a todos os episódios" e entra depois do link do episódio, em todos eles.
+- **Posição:** na página da obra, a lista de episódios fica logo abaixo do vídeo, no mesmo lugar da lista de arquivos do Internet Archive (antes ficava no fim da página).
+- **Edição individual:** cada episódio tem um botão ✎ à esquerda dele, que edita só aquele episódio (com "Temporada" e "Episódio" no singular).
+- **"Temporadas" e "Episódios"** no formulário da série: são os primeiros números; uma linha em branco na lista começa a temporada seguinte (a numeração dos episódios recomeça a cada temporada).
+
 ## 1.6.6
 
 - **Publicar série com vários episódios:** ao escolher "Série", aparece o campo "Links dos episódios (um por linha, em ordem)". Cada linha vira um episódio (numerado a partir do campo Episódio, ou do 1, na temporada informada), com o título "Título · Episódio N". O campo "Links do vídeo" pode ficar vazio e não é usado quando a lista é preenchida. Todos os links são validados antes de enviar; no máximo 100 por vez.

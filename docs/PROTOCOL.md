@@ -178,9 +178,9 @@ Na leitura, o app também aceita a tag `url`, tags `r` e, se nada disso existir,
 }
 ```
 
-## Várias séries de uma vez
+## Séries: vários episódios de uma vez e edição do conjunto
 
-No Publicar, com a categoria Série, a lista de episódios gera um evento 34235 por linha (`d` aleatório, `series`, `season`, `episode` numerado em sequência, título "Título · Episódio N"). Cada evento é independente e pode ser editado depois como qualquer outro.
+No Publicar, com a categoria Série, a lista de episódios gera um evento 34235 por linha (`d` aleatório, `series`, `season`, `episode` numerado em sequência, título "Título · Episódio N"). Linhas em branco separam temporadas. As fontes do campo "Outras fontes de vídeo" entram depois da fonte do episódio, em todos os eventos. "Editar" numa série abre todos os episódios do mesmo autor e série: a linha N atualiza o N-ésimo episódio (mesmo `d`), só se algo mudou; linhas extras criam episódios. Cada evento continua independente e pode ser editado sozinho (✎).
 
 ## Hashtags e busca
 
