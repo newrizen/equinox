@@ -3,6 +3,7 @@ import { h } from './dom.js';
 import { bridge } from './native.js';
 import { t } from '../core/i18n.js';
 import { tokenize, MAX_PEOPLE, MAX_TITLES } from '../core/richtext.js';
+import { SHARE_LINK_BASE } from '../core/share.js';
 import * as nip19 from 'nostr-tools/nip19';
 
 /**
@@ -17,7 +18,7 @@ export function richText(text, ctx) {
     if (piece.type === 'text') return [piece.text];
     if (piece.type === 'link') return [link(piece)];
     if (piece.type === 'npub') return people++ < MAX_PEOPLE ? [mention(piece, ctx)] : [nip19.npubEncode(piece.pubkey)];
-    return titles++ < MAX_TITLES ? [titleWindow(piece, ctx)] : [nip19.naddrEncode({ kind: piece.kind, pubkey: piece.pubkey, identifier: piece.identifier })];
+    return titles++ < MAX_TITLES ? [titleWindow(piece, ctx)] : [naddrPill(piece)];
   });
 }
 
@@ -39,13 +40,20 @@ function mention(piece, ctx) {
   return h('button', { type: 'button', class: 'mention', title: npub, onclick: () => ctx.openUser(piece.pubkey) }, label);
 }
 
+/** "@naddr1abcdef…": o que não abre como janela vira esta pílula, que leva ao Jumble. */
+function naddrPill(piece) {
+  const naddr = nip19.naddrEncode({ kind: piece.kind, pubkey: piece.pubkey, identifier: piece.identifier, relays: piece.relays });
+  const href = `${SHARE_LINK_BASE}${naddr}`;
+  return h('button', { type: 'button', class: 'mention', title: naddr, onclick: () => bridge.openExternal(href) }, `@naddr${naddr.slice(5, 12)}…`);
+}
+
 /** Janela com a capa e o título do que o naddr aponta; toque para abrir. */
 function titleWindow(piece, ctx) {
   const box = h('span', { class: 'embed' }, h('span', { class: 'muted' }, t('Loading title…')));
   ctx.findTitle(piece).then((item) => {
-    if (!item) { box.replaceChildren(h('span', { class: 'muted' }, t('Title not available.'))); return; }
+    if (!item) { box.replaceChildren(naddrPill(piece)); return; }
     box.replaceChildren(h('button', { type: 'button', class: 'embed-card', onclick: () => ctx.openTitle(item) },
       ctx.poster(item), h('span', { class: 'embed-text' }, h('strong', null, item.title), h('small', { class: 'muted' }, ctx.caption(item)))));
-  }, () => box.replaceChildren(h('span', { class: 'muted' }, t('Title not available.'))));
+  }, () => box.replaceChildren(naddrPill(piece)));
   return box;
 }

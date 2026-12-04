@@ -6,7 +6,8 @@ import { normalizeRelay } from './relays.js';
 
 const BECH32 = '(?:npub|nprofile|naddr)1[02-9ac-hj-np-z]{20,1500}';
 const TOKEN = new RegExp(`https?:\\/\\/[^\\s<>"']+|(?<![A-Za-z0-9])(?:nostr:)?${BECH32}(?![A-Za-z0-9])`, 'gi');
-const SHARE_LINK = new RegExp(`^https://njump\\.me/(${BECH32})$`, 'i');
+// Links de compartilhamento de um título ou perfil: njump.me/<id>, jumble.social/notes/<id>, jumble.social/users/<id>.
+const SHARE_LINK = new RegExp(`^https://(?:njump\\.me|jumble\\.social/(?:notes|users))/(${BECH32})$`, 'i');
 const PUNCTUATION = '.,;:!?\'"]}»…';
 
 /** Teto de pílulas e prévias por texto: evita que um comentário hostil dispare centenas de buscas. */

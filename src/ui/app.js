@@ -14,7 +14,7 @@ import { userServers, SERVER_LIST_KIND } from '../core/media.js';
 import { classifyQuery, resolveNip05, profileMatches } from '../core/lookup.js';
 import { normalizeStore, upsertAccount, removeAccount, findAccount } from '../core/accounts.js';
 import { VIDEO_KINDS, CATEGORIES, COUNTRIES, FORMAT_SINGULAR, STYLE_SINGULAR, buildVideoEvent, parseVideoEvent, formFromEvent, isEditable, isSelected } from '../core/video-event.js';
-import { parseEpisodeLines, episodeText, commonExtras, baseTitle, MAX_EPISODES } from '../core/episodes.js';
+import { planEpisodes, blocksFromItems, commonExtras, baseTitle, MAX_EPISODES } from '../core/episodes.js';
 import { LANGUAGES, languageText } from '../core/languages.js';
 import { FILTER_LANGUAGES, matchesLanguage } from '../core/language-filter.js';
 import { naddrFor, shareLink } from '../core/share.js';
@@ -469,38 +469,51 @@ function hashtagPills(item) {
 /** Campos do conjunto que só valem para um episódio existente se a pessoa os mudou. */
 const SET_FIELDS = ['series', 'style', 'country', 'language', 'languageName', 'hashtags', 'summary', 'nsfw', 'free', 'image', 'originUrl', 'officialUrl'];
 
-/** Dados iniciais do formulário que edita a série inteira: lista de episódios, fontes em comum e numeração. */
+const newBlock = (season = '1') => ({ season, first: '1', text: '' });
+const snapshot = (form) => JSON.parse(JSON.stringify(form));
+
+/** Dados iniciais do formulário que edita a série inteira: temporadas, fontes em comum e demais campos. */
 function setForm(events) {
   const items = events.map(parseVideoEvent).sort(compareEpisodes);
   const head = events.find((ev) => ev.id === items[0].id);
   const form = formFromEvent(head);
   return Object.assign(form, {
     category: 'serie', title: baseTitle(items[0]), series: items[0].series,
-    season: String(items[0].season ?? 1), episode: String(items[0].episode ?? 1),
-    episodes: episodeText(items), links: commonExtras(items).join('\n'),
+    blocks: blocksFromItems(items), links: commonExtras(items).join('\n'),
   });
 }
 
+/** Eventos do mesmo autor e da mesma série (o nome decide), em ordem. */
+function seriesEvents(pubkey, name) {
+  const key = seriesKey({ pubkey, series: name });
+  if (!key) return [];
+  return [...catalog.items.values()].filter((i) => i.event && seriesKey(i) === key).sort(compareEpisodes).map((i) => i.event);
+}
+
 /**
- * Publica (ou atualiza) os episódios de uma série a partir da lista do formulário. Cada linha é um episódio;
- * a fonte dele vem primeiro e as de "Links do vídeo" entram depois, como alternativas de todos os episódios.
- * `existing` são os eventos já publicados da série (na ordem dos episódios): a linha N atualiza o N-ésimo.
+ * Publica (ou atualiza) os episódios de uma série. Cada linha é um episódio: o endereço dela é a fonte principal e
+ * as "outras fontes" do formulário entram depois, em todos. `existing` são os eventos já publicados da série:
+ * com `byNumber` a linha atualiza o episódio de mesma temporada e número (acrescentar sem mexer nos outros);
+ * sem ele, a linha N atualiza o N-ésimo (edição do conjunto) e os que sobram são apagados (`removeRest`).
  */
-async function publishEpisodes(form, base, existing, state) {
-  const entries = parseEpisodeLines(form.episodes, form.season, form.episode);
+async function publishEpisodes(form, base, existing, state, { byNumber = false, removeRest = false } = {}) {
+  const entries = planEpisodes(form.blocks);
   if (!entries.length) throw new Error(t('Add at least one episode link.'));
   if (entries.length > MAX_EPISODES) throw new Error(t('At most 100 episodes at a time.'));
   const series = (form.series || form.title || '').trim();
   const shared = (form.links || '').split(/\s+/).filter(Boolean);
   const baseShared = new Set((base.links || '').split(/\s+/).filter(Boolean));
+  const entryLinks = new Set(entries.map((entry) => entry.link));
   const titleChanged = form.title !== base.title;
   const stamp = now();
+  const byKey = new Map(existing.map((ev) => { const item = parseVideoEvent(ev); return [`${item.season ?? 1}:${item.episode}`, ev]; }));
+  const used = new Set();
   const plan = entries.map((entry, index) => {
-    const previous = existing[index] || null;
-    const number = (label) => `${t(label)} ${entry.episode}`;
+    const previous = (byNumber ? byKey.get(`${entry.season}:${entry.episode}`) : existing[index]) || null;
+    if (previous) used.add(previous.id);
     let fields = { ...form };
-    let extras = shared;
-    let title = `${form.title || series} · ${number('Episode')}`;
+    let title = `${form.title || series} · ${t('Episode')} ${entry.episode}`;
+    let kept = [];
     if (previous) {
       // Um episódio que já existe mantém o que a pessoa não mexeu no conjunto.
       const own = formFromEvent(previous);
@@ -508,10 +521,10 @@ async function publishEpisodes(form, base, existing, state) {
       for (const key of SET_FIELDS) if (form[key] !== base[key]) fields[key] = form[key];
       if (!titleChanged) title = own.title;
       const ownLinks = own.links.split(/\s+/).filter(Boolean);
-      const kept = ownLinks[0] === entry.link ? ownLinks.slice(1).filter((url) => !baseShared.has(url)) : [];
-      extras = [...kept, ...shared];
+      // Fontes próprias ficam, menos as que são o episódio de outro (sobra de versões antigas com links embaralhados).
+      if (ownLinks[0] === entry.link) kept = ownLinks.slice(1).filter((url) => !baseShared.has(url) && !entryLinks.has(url));
     }
-    const links = [...new Set([entry.link, ...extras])].join('\n');
+    const links = [...new Set([entry.link, ...entry.alternates, ...kept, ...shared])].join('\n');
     try {
       const template = buildVideoEvent({ ...fields, category: 'serie', series, title, season: String(entry.season), episode: String(entry.episode), links, uploads: form.uploads }, stamp, undefined, previous);
       return { template, previous };
@@ -520,7 +533,8 @@ async function publishEpisodes(form, base, existing, state) {
   // Quem não mudou não é reenviado.
   const changed = plan.filter(({ template, previous }) => !previous
     || JSON.stringify(template.tags) !== JSON.stringify(previous.tags) || template.content !== previous.content);
-  if (!changed.length) { toast(t('Nothing changed.')); return; }
+  const leftover = removeRest ? existing.filter((ev) => !used.has(ev.id)) : [];
+  if (!changed.length && !leftover.length) { toast(t('Nothing changed.')); return; }
   for (const { previous } of changed) if (previous) await assertLatest(previous);
   let done = 0;
   let head = null;
@@ -531,13 +545,18 @@ async function publishEpisodes(form, base, existing, state) {
       head ||= event;
       done += 1;
     }
+    if (leftover.length) {
+      const tags = [...leftover.map((ev) => ['e', ev.id]), ...leftover.map((ev) => ['a', `${ev.kind}:${ev.pubkey}:${ev.tags.find((x) => x[0] === 'd')?.[1] || ''}`]), ['k', String(leftover[0].kind)]];
+      const { event } = await publish({ kind: 5, created_at: now(), tags, content: '' });
+      catalog.addEvent(event);
+    }
   } catch (error) {
     throw new Error(done ? t('{done} of {total} episodes were published before an error: {message}', { done, total: changed.length, message: error.message }) : error.message);
   }
-  toast(t(existing.length ? '{count} episodes saved.' : '{count} episodes published.', { count: done }));
+  toast(t(existing.length ? '{count} episodes saved.' : '{count} episodes published.', { count: done + leftover.length }));
   state.form = null;
   if (view() !== state) return;
-  const saved = parseVideoEvent(head);
+  const saved = head ? parseVideoEvent(head) : parseVideoEvent(plan[0].previous);
   stack = [{ name: 'home' }];
   go('detail', { item: saved, active: saved });
 }
@@ -968,7 +987,7 @@ const screens = {
       const mine = ep.event && signer?.pubkey === ep.pubkey && isEditable(ep);
       if (!mine) return open;
       const pencil = h('button', { type: 'button', class: 'btn ghost episode-edit', 'aria-label': t('Edit episode {title}', { title: ep.title }), title: t('Edit this episode'), onclick: () => go('publish', { editing: ep.event }) }, icon('edit'));
-      return h('div', { class: 'episode-row' }, pencil, open);
+      return h('div', { class: 'episode-row' }, open, pencil);
     })) : null;
     return h('div', null, header(item.series || item.title), dock.attach(), player.panel, ...dock.castControls(), episodeList,
       h('h2', { class: 'title' }, active.title), author,
@@ -992,8 +1011,8 @@ const screens = {
     const editing = state.editing || null;
     const existing = (state.editingSet || []).map((ev) => ({ ev, item: parseVideoEvent(ev) })).sort((x, y) => compareEpisodes(x.item, y.item)).map((x) => x.ev);
     const wholeSeries = existing.length > 0;
-    const form = (state.form ||= wholeSeries ? setForm(existing) : editing ? formFromEvent(editing) : { category: 'filme', language: '' });
-    state.base ||= { ...form };
+    const form = (state.form ||= wholeSeries ? setForm(existing) : editing ? formFromEvent(editing) : { category: 'filme', language: '', blocks: [newBlock()] });
+    state.base ||= snapshot(form);
     const field = (label, name, el) => {
       el.value = form[name] || el.value || '';
       el.addEventListener('input', () => { form[name] = el.value; });
@@ -1029,16 +1048,35 @@ const screens = {
       Object.entries(LANGUAGES).map(([value, label]) => h('option', { value }, t(label)))));
     language.addEventListener('input', () => { languageNameField.hidden = form.language !== 'other'; });
     languageNameField.hidden = form.language !== 'other';
-    const numbers = editing
-      ? h('div', { class: 'pair' }, field(t('Season'), 'season', h('input', { inputmode: 'numeric' })), field(t('Episode'), 'episode', h('input', { inputmode: 'numeric' })))
-      : h('div', { class: 'pair' }, field(t('Seasons'), 'season', h('input', { inputmode: 'numeric' })), field(t('Episodes'), 'episode', h('input', { inputmode: 'numeric' })));
+    // Séries: uma caixa por temporada (essa temporada, o primeiro episódio e os links, um por linha).
+    form.blocks ||= [newBlock()];
+    const blocksBox = h('div', { class: 'seasons' });
+    const paintBlocks = () => {
+      blocksBox.replaceChildren(...form.blocks.map((block, index) => {
+        const bind = (label, key, el) => { el.value = block[key] || ''; el.addEventListener('input', () => { block[key] = el.value; countLeftover(); }); return h('label', null, label, el); };
+        return h('fieldset', { class: 'season-block' },
+          h('div', { class: 'pair' }, bind(t('This season'), 'season', h('input', { inputmode: 'numeric' })), bind(t('First episode'), 'first', h('input', { inputmode: 'numeric' }))),
+          bind(t('Episode links (one per line)'), 'text', h('textarea', { rows: '6', placeholder: 'https://…' })),
+          form.blocks.length > 1 ? h('button', { type: 'button', class: 'btn ghost', onclick: () => { form.blocks.splice(index, 1); paintBlocks(); countLeftover(); } }, t('Remove this season')) : null);
+      }));
+    };
+    paintBlocks();
+    const nextSeason = () => String(Math.max(0, ...form.blocks.map((b) => Number.parseInt(b.season, 10) || 0)) + 1);
+    const leftoverNote = h('p', { class: 'muted leftover', role: 'status' });
+    const countLeftover = () => {
+      const gone = wholeSeries ? Math.max(0, existing.length - planEpisodes(form.blocks).length) : 0;
+      leftoverNote.textContent = gone ? t('{count} episodes were left out of the list and will be deleted when you save.', { count: gone }) : '';
+      state.confirmed = 0;
+    };
+    countLeftover();
     const episodeBox = h('div', null,
       field(t('Series name (use the same on every episode)'), 'series', h('input', {})),
-      numbers,
-      // Cada linha é um episódio e uma linha em branco começa a temporada seguinte. A lista vem sempre primeiro.
-      editing ? null : field(t('Episode links (one per line, in order)'), 'episodes', h('textarea', { rows: '6', placeholder: 'https://…' })),
-      editing ? null : h('p', { class: 'muted' }, t('One link per line is one episode. Leave a blank line to start the next season. “Seasons” and “Episodes” are the first numbers. The episode list always comes first; the other video sources are added after it.')),
-      wholeSeries ? h('p', { class: 'muted' }, t('Episodes removed from the list are not deleted: delete them one by one on their own page.')) : null);
+      editing
+        ? h('div', { class: 'pair' }, field(t('Season'), 'season', h('input', { inputmode: 'numeric' })), field(t('Episode'), 'episode', h('input', { inputmode: 'numeric' })))
+        : h('div', null, blocksBox,
+          h('button', { type: 'button', class: 'btn ghost wide', onclick: () => { form.blocks.push(newBlock(nextSeason())); paintBlocks(); } }, t('Add another season')),
+          h('p', { class: 'muted' }, t('One link per line is one episode, numbered from “First episode”. The episode links always come first; the other video sources are added after them.')),
+          leftoverNote));
     const options = (list) => Object.entries(list).map(([k, v]) => h('option', { value: k }, t(v)));
     form.style ||= '';
     const category = field(t('Category'), 'category', h('select', {}, options(FORMAT_SINGULAR)));
@@ -1081,7 +1119,21 @@ const screens = {
         submit.disabled = true;
         try {
           if (editing) await assertLatest(editing);
-          if (wholeSeries || (seriesMode() && (form.episodes || '').trim())) { await publishEpisodes(form, state.base, existing, state); return; }
+          if (seriesMode() && form.blocks[0]) { form.season = form.blocks[0].season; form.episode = form.blocks[0].first; }
+          const listed = seriesMode() && planEpisodes(form.blocks).length > 0;
+          if (wholeSeries) {
+            // Episódios que ficaram de fora da lista só são apagados depois de uma segunda confirmação.
+            const gone = Math.max(0, existing.length - planEpisodes(form.blocks).length);
+            if (gone && state.confirmed !== gone) { state.confirmed = gone; toast(t('Tap Save again to delete {count} episodes left out of the list.', { count: gone })); return; }
+            await publishEpisodes(form, state.base, existing, state, { removeRest: true });
+            return;
+          }
+          if (listed) {
+            // O nome da série decide: repetir o nome atualiza a série que já existe em vez de duplicá-la.
+            const same = seriesEvents(signer.pubkey, (form.series || form.title || '').trim());
+            await publishEpisodes(form, state.base, same, state, { byNumber: true });
+            return;
+          }
           const { event, ok } = await publish(buildVideoEvent(form, now(), undefined, editing));
           catalog.addEvent(event);
           const saved = parseVideoEvent(event);
@@ -1092,7 +1144,7 @@ const screens = {
           if (view() !== state) return;
           stack = [{ name: 'home' }];
           go('detail', { item: saved, active: saved });
-        } catch (error) { toast(error.message); submit.disabled = false; }
+        } catch (error) { toast(error.message); } finally { submit.disabled = false; }
       } },
       field(t('Title'), 'title', h('input', { maxlength: '200' })), wholeSeries ? null : category, style, country, episodeBox, language, languageNameField, links, detected, originField, officialField,
       field(t('Cover (https link, optional)'), 'image', h('input', { type: 'url' })),

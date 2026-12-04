@@ -2,8 +2,8 @@
 import * as nip19 from 'nostr-tools/nip19';
 import { normalizeRelay } from './relays.js';
 
-// É o formato que o código do LiberMedia usa em "Copiar link de compartilhamento".
-export const SHARE_LINK_BASE = 'https://njump.me/';
+// Links copiados abrem no Jumble. Os do njump.me que alguém colar em textos continuam sendo entendidos (richtext.js).
+export const SHARE_LINK_BASE = 'https://jumble.social/notes/';
 
 export function naddrFor(item, relays = []) {
   if (!item?.event || !item.address) return null;

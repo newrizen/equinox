@@ -45,6 +45,8 @@ test('naddr vira título e as dicas de relay só aceitam wss', () => {
 test('link de compartilhamento do njump vira pessoa ou título', () => {
   assert.equal(tokenize(`https://njump.me/${npub}`)[0].type, 'npub');
   assert.equal(tokenize(`https://njump.me/${naddr}`)[0].type, 'naddr');
+  assert.equal(tokenize(`https://jumble.social/notes/${naddr}`)[0].type, 'naddr');
+  assert.equal(tokenize(`https://jumble.social/users/${npub}`)[0].type, 'npub');
 });
 
 test('entidades inválidas, coladas em palavras ou truncadas continuam texto', () => {

@@ -149,7 +149,7 @@ O botão "Link Oficial" usa uma tag própria do Equinox, `["official", "<url>"]`
 
 Editar publica uma nova versão de um evento endereçável (34235 ou 34236) com o mesmo `d`, `published_at` preservado e `created_at` maior. Tags que o formulário não conhece são mantidas. O `naddr` continua apontando para o título, mas relays que não receberem a edição podem entregar a versão antiga. Kinds 21 e 22 não são editáveis.
 
-O link copiado é `https://njump.me/<naddr>` (ver `src/core/share.js`).
+O link copiado é `https://jumble.social/notes/<naddr>` (links do njump.me e do Jumble colados em textos também são entendidos) (ver `src/core/share.js`).
 
 ## Fontes
 
@@ -180,7 +180,7 @@ Na leitura, o app também aceita a tag `url`, tags `r` e, se nada disso existir,
 
 ## Séries: vários episódios de uma vez e edição do conjunto
 
-No Publicar, com a categoria Série, a lista de episódios gera um evento 34235 por linha (`d` aleatório, `series`, `season`, `episode` numerado em sequência, título "Título · Episódio N"). Linhas em branco separam temporadas. As fontes do campo "Outras fontes de vídeo" entram depois da fonte do episódio, em todos os eventos. "Editar" numa série abre todos os episódios do mesmo autor e série: a linha N atualiza o N-ésimo episódio (mesmo `d`), só se algo mudou; linhas extras criam episódios. Cada evento continua independente e pode ser editado sozinho (✎).
+No Publicar, com a categoria Série, cada caixa de temporada ("Essa temporada", "O primeiro episódio", links um por linha) gera um evento 34235 por linha (`d` aleatório, `series`, `season`, `episode` em sequência, título "Título · Episódio N"). O primeiro endereço da linha é a fonte principal; endereços seguintes na mesma linha e as "Outras fontes de vídeo" entram depois dele. Repetir o nome da série (mesmo autor) atualiza os episódios de mesma temporada e número em vez de duplicá-los. "Editar" numa série abre todos os episódios do mesmo autor e série: a linha N atualiza o N-ésimo (mesmo `d`), só se algo mudou; linhas extras criam episódios, e os que ficarem de fora são apagados com um evento kind 5 (NIP-09) depois de uma confirmação. Cada evento continua independente e pode ser editado sozinho (✎).
 
 ## Hashtags e busca
 

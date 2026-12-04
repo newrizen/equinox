@@ -92,7 +92,7 @@ def start(browser, init=None, ui="pt"):
     context.route("**/*", route)
     context.route_web_socket("**/*", relay)
     page = context.new_page()
-    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.on("pageerror", lambda e: (print("PAGEERROR", str(e)[:300]), errors.append(str(e))))
     page.on("console", lambda m: m.type == "error" and "Content Security Policy" in m.text and errors.append(m.text))
     if init: init(page)
     # ui=None testa o padrão do app (inglês); "pt" simula quem já escolheu português.
@@ -412,7 +412,7 @@ with sync_playwright() as p:
     naddr = clipboard(); assert naddr.startswith("naddr1"), naddr
     page.get_by_role("button", name="Copiar link").click()
     expect(page.locator("#toast")).to_have_text("Link copiado.")
-    assert clipboard() == "https://njump.me/" + naddr; ok("copiar naddr e link")
+    assert clipboard() == "https://jumble.social/notes/" + naddr; ok("copiar naddr e link")
 
     page.get_by_role("button", name="Editar", exact=True).click()
     expect(page.get_by_label("Título")).to_have_value("Meu Curta")
@@ -838,33 +838,88 @@ with sync_playwright() as p:
     context, page = start(browser)
     page.get_by_label("Chave privada nsec").fill(fx["nsec"]); page.get_by_role("button", name="Entrar com nsec").click()
     nav(page, "Publicar")
-    episodes_box = page.get_by_label("Links dos episódios (um por linha, em ordem)")
+    episodes_box = page.get_by_label("Links dos episódios (um por linha)")
     expect(episodes_box).to_be_hidden()
     page.get_by_label("Categoria").select_option(label="Série")
     expect(episodes_box).to_be_visible()
     page.get_by_label("Título").fill("Aventuras do Mar")
     page.get_by_label("Nome da série (repita igual em todos os episódios)").fill("Aventuras do Mar")
-    page.get_by_label("Temporadas").fill("2"); page.get_by_label("Episódios", exact=True).fill("5")
-    episodes_box.fill("https://youtu.be/dQw4w9WgXcQ\nhttps://youtu.be/9bZkp7q19f0\n\nhttps://vimeo.com/76979871/abc123def4")
+    page.get_by_label("Essa temporada").fill("2"); page.get_by_label("O primeiro episódio").fill("5")
+    episodes_box.fill("https://youtu.be/dQw4w9WgXcQ\nhttps://youtu.be/9bZkp7q19f0")
+    page.get_by_role("button", name="Adicionar outra temporada").click()
+    expect(page.get_by_label("Essa temporada")).to_have_count(2)
+    expect(page.get_by_label("Essa temporada").nth(1)).to_have_value("3")
+    page.get_by_label("Links dos episódios (um por linha)").nth(1).fill("https://vimeo.com/76979871/abc123def4")
     page.get_by_label("Outras fontes de vídeo, somadas a todos os episódios (opcional)").fill("https://dai.ly/x8abc12")
-    page.locator("form button[type=submit]").click()
+    page.locator("form button[type=submit]").evaluate("(e) => e.click()")
     expect(page.locator("#toast")).to_contain_text("3 episódios publicados")
     def series_events():
         return sorted({e["id"]: e for e in published if e["kind"] == 34235}.values(), key=lambda e: (int(next(t[1] for t in e["tags"] if t[0] == "season")), int(next(t[1] for t in e["tags"] if t[0] == "episode"))))
     tag = lambda e, name: next(t[1] for t in e["tags"] if t[0] == name)
     got = series_events()
-    assert [(tag(e, "season"), tag(e, "episode")) for e in got] == [("2", "5"), ("2", "6"), ("3", "5")], got
+    assert [(tag(e, "season"), tag(e, "episode")) for e in got] == [("2", "5"), ("2", "6"), ("3", "1")], got
     assert all(["series", "Aventuras do Mar"] in e["tags"] for e in got)
     assert len({tag(e, "d") for e in got}) == 3
-    first_sources = [[t[1].split(" ")[1] for t in e["tags"] if t[0] == "imeta"][0] for e in got]
-    assert "dQw4w9WgXcQ" in first_sources[0] and "9bZkp7q19f0" in first_sources[1] and "vimeo" in first_sources[2], first_sources
-    assert all(any("dai.ly" in " ".join(t) or "dailymotion" in " ".join(t) for t in e["tags"] if t[0] in ("imeta", "r")) for e in got), "a fonte extra entra em todos"
+    def sources(e): return [t[1].split(" ")[1] for t in e["tags"] if t[0] == "imeta"]
+    assert "dQw4w9WgXcQ" in sources(got[0])[0] and "9bZkp7q19f0" in sources(got[1])[0] and "vimeo" in sources(got[2])[0]
+    # Cada episódio tem só a própria fonte e a fonte extra em comum: nada de links dos outros episódios.
+    assert [len(sources(e)) for e in got] == [2, 2, 2] and all("dailymotion" in sources(e)[1] for e in got), [sources(e) for e in got]
     assert any("Episódio 5" in tag(e, "title") for e in got)
-    # A lista de episódios fica logo abaixo do vídeo (antes do título), com um ✎ por episódio.
+    # A lista de episódios fica logo abaixo do vídeo (antes do título), com um ✎ por episódio, à direita.
     expect(page.locator(".episodes .file")).to_have_count(3)
     expect(page.locator(".episode-edit")).to_have_count(3)
     assert page.locator(".episodes").bounding_box()["y"] < page.locator("h2.title").bounding_box()["y"], "lista acima do título"
-    assert page.locator(".episode-edit").first.bounding_box()["x"] < page.locator(".episodes .file").first.bounding_box()["x"], "✎ à esquerda"
+    assert page.locator(".episode-edit").first.bounding_box()["x"] > page.locator(".episodes .file").first.bounding_box()["x"], "✎ à direita"
+
+    # "Editar" abre o conjunto inteiro; o ✎ edita um episódio só.
+    before = len({e["id"] for e in published if e["kind"] == 34235})
+    page.get_by_role("button", name="Editar", exact=True).click()
+    expect(page.locator("main")).to_contain_text("Editar série")
+    expect(page.get_by_label("Links dos episódios (um por linha)")).to_have_count(2)
+    expect(page.get_by_label("Links dos episódios (um por linha)").first).to_have_value("https://www.youtube.com/watch?v=dQw4w9WgXcQ\nhttps://www.youtube.com/watch?v=9bZkp7q19f0")
+    expect(page.get_by_label("Links dos episódios (um por linha)").nth(1)).to_have_value("https://vimeo.com/76979871/abc123def4")
+    expect(page.get_by_label("Outras fontes de vídeo, somadas a todos os episódios (opcional)")).to_have_value("https://www.dailymotion.com/video/x8abc12")
+    expect(page.get_by_label("Categoria")).to_have_count(0)
+    page.locator("form button[type=submit]").evaluate("(e) => e.click()")
+    expect(page.locator("#toast")).to_contain_text("Nada mudou")
+    page.get_by_label("Links dos episódios (um por linha)").first.fill("https://www.youtube.com/watch?v=dQw4w9WgXcQ\nhttps://youtu.be/Zi_XLOBDo_Y")
+    page.get_by_label("Links dos episódios (um por linha)").nth(1).fill("https://vimeo.com/76979871/abc123def4\nhttps://youtu.be/kJQP7kiw5Fk")
+    page.locator("form button[type=submit]").evaluate("(e) => e.click()")
+    expect(page.locator("#toast")).to_contain_text("2 episódios salvos")
+    assert len({e["id"] for e in published if e["kind"] == 34235}) == before + 2  # 1 atualizado + 1 novo; o resto não foi reenviado
+    assert len({tag(e, "d") for e in series_events()}) == 4, "o episódio alterado manteve o endereço"
+    assert all(len(sources(e)) == 2 for e in series_events()), [sources(e) for e in series_events()]
+    expect(page.locator(".episodes .file")).to_have_count(4)
+
+    # Repetir o nome da série atualiza a que já existe, sem duplicar.
+    nav(page, "Publicar")
+    page.get_by_label("Categoria").select_option(label="Série")
+    page.get_by_label("Título").fill("Aventuras do Mar")
+    page.get_by_label("Nome da série (repita igual em todos os episódios)").fill("Aventuras do Mar")
+    page.get_by_label("Essa temporada").fill("2"); page.get_by_label("O primeiro episódio").fill("5")
+    page.get_by_label("Links dos episódios (um por linha)").fill("https://www.youtube.com/watch?v=dQw4w9WgXcQ\nhttps://www.youtube.com/watch?v=Zi_XLOBDo_Y")
+    page.locator("form button[type=submit]").evaluate("(e) => e.click()")
+    expect(page.locator("#toast")).to_contain_text("Nada mudou")
+    assert len({tag(e, "d") for e in series_events()}) == 4
+
+    # Episódios que ficaram de fora da lista só são apagados depois de confirmar.
+    page.get_by_role("button", name="Editar", exact=True).click() if page.get_by_role("button", name="Editar", exact=True).count() else None
+    nav(page, "Início"); card(page, "Aventuras do Mar")
+    page.get_by_role("button", name="Editar", exact=True).click()
+    page.get_by_label("Links dos episódios (um por linha)").nth(1).fill("https://vimeo.com/76979871/abc123def4")
+    expect(page.locator(".leftover")).to_contain_text("1 episódios ficaram de fora da lista")
+    page.locator("form button[type=submit]").evaluate("(e) => e.click()")
+    expect(page.locator("#toast")).to_contain_text("Toque em Salvar de novo")
+    assert not [e for e in published if e["kind"] == 5], "nada apagado antes de confirmar"
+    page.locator("form button[type=submit]").evaluate("(e) => e.click()")
+    expect(page.locator("#toast")).to_contain_text("episódios salvos")
+    assert [e for e in published if e["kind"] == 5], "pedido de exclusão enviado"
+    expect(page.locator(".episodes .file")).to_have_count(3)
+    page.locator(".episode-edit").first.click()
+    expect(page.locator("main")).to_contain_text("Editar publicação")
+    expect(page.get_by_label("Temporada", exact=True)).to_be_visible(); expect(page.get_by_label("Episódio", exact=True)).to_be_visible()
+    expect(page.get_by_label("Links dos episódios (um por linha)")).to_have_count(0)
+    context.close()
     ok("publicar série: uma lista de links vira episódios numerados, com 'Links do vídeo' vazio")
 
     published.clear()

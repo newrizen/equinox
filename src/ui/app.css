@@ -207,3 +207,6 @@ body.pip #app, body.pip #nav, body.pip #toast { display:none; }
 .episode-edit { width:44px; flex:none; padding:0; display:flex; align-items:center; justify-content:center; }
 .episode-edit .ico { width:20px; height:20px; }
 .episodes h3 { margin:12px 0 8px; }
+
+/* Séries: uma caixa por temporada */
+.season-block { border:1px solid var(--line); border-radius:12px; padding:10px; margin:10px 0; min-width:0; }

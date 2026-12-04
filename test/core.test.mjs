@@ -296,7 +296,7 @@ test('naddr e link de compartilhamento', () => {
   assert.equal(type, 'naddr');
   assert.deepEqual([data.kind, data.pubkey, data.identifier], [34235, item.pubkey, 'meu-d']);
   assert.deepEqual(data.relays, ['wss://nos.lol', 'wss://a.example', 'wss://b.example']);
-  assert.equal(shareLink(naddr), `https://njump.me/${naddr}`);
+  assert.equal(shareLink(naddr), `https://jumble.social/notes/${naddr}`);
   assert.equal(naddrFor(parseVideoEvent(edit(item.event, { title: 'z' })), ['wss://nos.lol']), naddrFor(item, ['wss://nos.lol']));
 });
 

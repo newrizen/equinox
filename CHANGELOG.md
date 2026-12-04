@@ -1,5 +1,15 @@
 # Mudanças
 
+## 1.6.8
+
+- **Corrigido: links embaralhados e duplicados na lista de episódios.** O editor tratava como "outras fontes em comum" endereços que eram episódios de outros itens, e cada salvamento os copiava para todos. Agora só entram fontes realmente em comum, a lista usa só o primeiro endereço de cada linha como episódio, e episódios afetados pelo erro antigo são limpos ao salvar a série de novo.
+- **Uma caixa por temporada:** "Essa temporada", "O primeiro episódio" e "Links dos episódios (um por linha)". O botão "Adicionar outra temporada" abre outra caixa (e "Remover esta temporada" tira uma). O formulário não usa mais "linha em branco" para separar temporadas.
+- **Repetir o nome da série atualiza a que já existe** (mesma temporada e mesmo número), em vez de criar episódios duplicados. Na edição do conjunto, episódios que ficarem de fora da lista são apagados (pedido NIP-09) depois de uma segunda confirmação em "Salvar alterações".
+- **Botão ✎ de cada episódio agora fica à direita.**
+- **Corrigido:** o botão "Salvar/Publicar" ficava travado depois de um aviso como "Nada mudou".
+- **naddr sem janela:** quando o título não é encontrado, o texto vira a pílula "@naddr1abcdef…" (7 caracteres depois de "naddr"), que abre o título no Jumble (`jumble.social/notes/<naddr>`), em vez de "Título indisponível".
+- **Link de compartilhamento** agora é `https://jumble.social/notes/<naddr>` (links do njump.me e do Jumble colados em textos continuam entendidos).
+
 ## 1.6.7
 
 - **Séries já publicadas** agora abrem o espaço de episódios: "Editar" numa série abre o conjunto inteiro, com a lista de episódios já preenchida (a primeira fonte de cada episódio, com uma linha em branco entre temporadas), o nome da série, as fontes extras em comum e os demais campos. Só os episódios que mudaram são reenviados (mesmo endereço, nova versão); linhas a mais viram episódios novos. Episódios retirados da lista não são apagados.
