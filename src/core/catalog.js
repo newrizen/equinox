@@ -1,6 +1,9 @@
 // Organiza os itens: remove duplicatas e versões antigas, aplica exclusões e filtros.
 import { parseVideoEvent, isSelected } from './video-event.js';
 import { matchesLanguage } from './language-filter.js';
+import { COUNTRIES } from './video-event.js';
+import { LANGUAGES } from './languages.js';
+import { t } from './i18n.js';
 
 export class Catalog {
   constructor() {
@@ -29,14 +32,33 @@ export class Catalog {
   get(key) { return this.items.get(key); }
 
   list({ category, query, showNsfw = false, muted = new Set(), language = '' } = {}) {
-    const q = fold(query || '').trim();
+    const terms = fold(query || '').split(/\s+/).filter(Boolean);
     return [...this.items.values()]
       .filter((i) => (showNsfw || !i.nsfw) && !muted.has(i.pubkey))
       .filter((i) => !category || inCategory(i, category))
       .filter((i) => matchesLanguage(i, language))
-      .filter((i) => !q || fold(`${i.title} ${i.series} ${i.tags.join(' ')}`).includes(q))
+      .filter((i) => !terms.length || matchesTerms(i, terms))
       .sort((a, b) => b.publishedAt - a.publishedAt);
   }
+}
+
+/**
+ * Busca por palavras (todas precisam aparecer). "#nome" casa só com as hashtags; o resto casa com o título,
+ * a série, as hashtags, a sinopse inteira, o idioma e o país do título (nos nomes em inglês e no idioma do app).
+ */
+function matchesTerms(item, terms) {
+  const tags = (item.tags || []).map(fold);
+  let haystack = null;
+  return terms.every((term) => {
+    if (term.startsWith('#')) {
+      const tag = term.replace(/^#+/, '');
+      return tag ? tags.some((x) => x.startsWith(tag)) : true;
+    }
+    haystack ??= fold([item.title, item.series, ...tags, item.summary, item.languageName,
+      LANGUAGES[item.language], LANGUAGES[item.language] && t(LANGUAGES[item.language]),
+      COUNTRIES[item.country], COUNTRIES[item.country] && t(COUNTRIES[item.country])].filter(Boolean).join('\n'));
+    return haystack.includes(term);
+  });
 }
 
 // NIP-09: só o próprio autor pode apagar.

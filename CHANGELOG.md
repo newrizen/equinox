@@ -1,5 +1,13 @@
 # Mudanças
 
+## 1.6.5
+
+- **Filtros por colchete removidos:** textos como `[filme]`, `[serie]` ou `[curta]` não selecionam mais posts, e as buscas NIP-50 por essas palavras saíram do Início e das páginas de autor. Continuam valendo os posts com `#kinostr` (imagem e vídeo) e as publicações do Equinox. (A detecção de idioma ainda reconhece siglas como `[en]` no texto; avise se quiser tirá-la também.)
+- **Favoritos:** a aba "Minha lista" virou "Favoritos", o botão "☆ Minha lista" virou "☆ Favoritar" e "★ Na minha lista" virou "★ Favoritado". O comportamento (salvo em privado no Nostr, restauração automática, ✕, "Publicar no Nostr") é o mesmo.
+- **Países em ordem alfabética**, na seleção do Publicar e nas seções do Início.
+- **Hashtags:** aparecem como `#nome` na página de cada título (tocar abre a busca) e `nome` e `#nome` valem como a mesma hashtag. Na busca, `#nome` filtra só as hashtags.
+- **Busca mais ampla:** passa a olhar a sinopse inteira, o idioma e o país do título, além de título, série e hashtags; várias palavras funcionam em conjunto.
+
 ## 1.6.4
 
 - **Mais países de origem**, no Publicar e como seções do Início (depois das categorias): Itália, Portugal, Argentina, México, Alemanha, Bélgica, Austrália, França, Coreia do Sul e China.

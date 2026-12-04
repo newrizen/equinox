@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { parseSource, SOURCE_LABELS } from '../src/core/sources.js';
 import { buildVideoEvent, parseVideoEvent, formFromEvent, detectCategory, classify, CATEGORIES } from '../src/core/video-event.js';
-import { markerCategory, postTitle, SEARCH_TERMS } from '../src/core/selection.js';
+import { postTitle } from '../src/core/selection.js';
 import { MEDIA_SERVERS, normalizeServer, fileMime, hashFile, blossomAuth, authHeader, uploadMedia, discoverNip96, readNip96, userServers, findServer, neutralName } from '../src/core/media.js';
 import { inCategory } from '../src/core/catalog.js';
 
@@ -37,12 +37,8 @@ test('fontes: Dailymotion e OK.ru', () => {
   assert.deepEqual([SOURCE_LABELS.vimeo, SOURCE_LABELS.dailymotion, SOURCE_LABELS.okru], ['Vimeo', 'Dailymotion', 'OK.ru']);
 });
 
-test('documentários: categoria depois de Animação, marcadores, hashtags e publicação', () => {
+test('documentários: categoria depois de Animação, hashtags e publicação', () => {
   assert.deepEqual(Object.keys(CATEGORIES), ['filme', 'serie', 'curta', 'anime', 'animacao', 'documentario']);
-  for (const text of ['[documentario] A', '[Documentário] A', '[DOCUMENTARIOS] A', '[documentary] A']) assert.equal(markerCategory(text), 'documentario', text);
-  assert.equal(markerCategory('um documentario sem colchetes'), '');
-  assert.equal(postTitle('[Documentário] O Rio https://youtu.be/dQw4w9WgXcQ').title, 'O Rio');
-  assert.ok(SEARCH_TERMS.includes('documentario'));
   assert.equal(detectCategory(['serie', 'documentary']), 'documentario');
   const built = buildVideoEvent({ title: 'Doc', category: 'serie', style: 'documentario', links: 'https://vimeo.com/76979871', series: 'Planeta', season: '1', episode: '2', hashtags: 'film natureza' }, 100, 'd1');
   const item = parseVideoEvent({ ...built, id: '1'.repeat(64), pubkey: '2'.repeat(64) });
@@ -65,11 +61,6 @@ test('categorias: formato e tipo separados, curtas e publicações antigas', () 
   const old = (extra) => ({ kind: 34235, created_at: 1, content: '', pubkey: '2'.repeat(64), id: '1'.repeat(64), tags: [['d', 'a'], ['title', 'A'], ['t', 'anime'], ['r', link], ...extra] });
   assert.deepEqual([formFromEvent(old([])).category, formFromEvent(old([])).style], ['filme', 'anime']);
   assert.equal(formFromEvent(old([['episode', '3']])).category, 'serie');
-  for (const text of ['[curta] A', '[Curtas] A', '[curta-metragem] A', '[curta metragem] A', '[short film] A']) {
-    assert.equal(markerCategory(text), 'curta', text);
-    assert.equal(postTitle(`${text} ${link}`).title, 'A', text);
-  }
-  assert.equal(markerCategory('[curta o canal]'), '');
 });
 
 test('envio: pomf2 primeiro, LiberMedia antes de "outro servidor"', () => {

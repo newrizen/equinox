@@ -143,8 +143,8 @@ with sync_playwright() as p:
     donate = page.get_by_role("button", name="Doar Bitcoin")
     expect(page.get_by_text("autor@carteira.example")).to_be_hidden()
     donate.click(); expect(page.get_by_text("autor@carteira.example")).to_be_visible()
-    # Linhas: [Minha lista][Doar Bitcoin]; abaixo, [ID da nota][Naddr][Link] com ícone de copiar, na mesma linha.
-    lista = page.get_by_role("button", name="Minha lista").first.bounding_box(); d = donate.bounding_box()
+    # Linhas: [Favoritar][Doar Bitcoin]; abaixo, [ID da nota][Naddr][Link] com ícone de copiar, na mesma linha.
+    lista = page.get_by_role("button", name="Favoritar").first.bounding_box(); d = donate.bounding_box()
     assert abs(lista["y"] - d["y"]) < 2 and d["x"] > lista["x"], (lista, d)
     ys = [page.locator(".copies .btn").nth(i).bounding_box() for i in range(3)]
     assert len({round(b["y"]) for b in ys}) == 1 and ys[0]["y"] > lista["y"], ys
@@ -164,8 +164,8 @@ with sync_playwright() as p:
     page.get_by_role("button", name="YouTube", exact=True).click()
     expect(page.locator("video")).to_have_count(0); expect(page.locator("iframe")).to_have_count(1)
     ok("arquivo direto do pomf2 carrega e a troca de fonte funciona")
-    page.get_by_role("button", name="☆ Minha lista").click()
-    nav(page, "Minha lista"); expect(page.locator(".card", has_text="Anime Direto").first).to_be_visible()
+    page.get_by_role("button", name="☆ Favoritar").click()
+    nav(page, "Favoritos"); expect(page.locator(".card", has_text="Anime Direto").first).to_be_visible()
     def list_sent(d):
         for _ in range(60):
             found = [e for e in published if e["kind"] == 30003 and ["d", d] in e["tags"]]
@@ -180,18 +180,18 @@ with sync_playwright() as p:
     page.get_by_role("button", name="Publicar no Nostr").click()
     expect(page.locator("#toast")).to_contain_text("Lista publicada")
     public = list_sent("equinox-lista")
-    assert any(t[0] in "aer" for t in public["tags"]) and public["content"] == "" and node("verify", json.dumps(public)); ok("minha lista: salva em privado sozinha e cópia pública só ao publicar")
+    assert any(t[0] in "aer" for t in public["tags"]) and public["content"] == "" and node("verify", json.dumps(public)); ok("favoritos: salva em privado sozinha e cópia pública só ao publicar")
 
     # Restaura sozinha: apaga a cópia local e reabre a tela.
     page.evaluate("Object.keys(localStorage).filter((k) => k.startsWith('equinox:mylist:')).forEach((k) => localStorage.setItem(k, '[]'))")
     page.evaluate("Object.keys(localStorage).filter((k) => k.startsWith('equinox:mylistmeta:')).forEach((k) => localStorage.removeItem(k))")
-    nav(page, "Início"); nav(page, "Minha lista")
+    nav(page, "Início"); nav(page, "Favoritos")
     expect(page.locator(".card", has_text="Anime Direto").first).to_be_visible(timeout=15000)
-    ok("minha lista restaura sozinha do Nostr")
+    ok("favoritos restaura sozinha do Nostr")
 
     # ✕ retira da lista e a cópia privada é atualizada.
     before = len([e for e in published if e["kind"] == 30003 and ["d", "equinox-lista-privada"] in e["tags"]])
-    page.locator(".card.saved", has_text="Anime Direto").first.get_by_role("button", name="Retirar da minha lista").click()
+    page.locator(".card.saved", has_text="Anime Direto").first.get_by_role("button", name="Retirar dos favoritos").click()
     expect(page.locator(".card.saved", has_text="Anime Direto")).to_have_count(0)
     for _ in range(60):
         if len([e for e in published if e["kind"] == 30003 and ["d", "equinox-lista-privada"] in e["tags"]]) > before: break
@@ -200,8 +200,8 @@ with sync_playwright() as p:
     ok("botão ✕ retira da lista e sincroniza")
     # Volta o título à lista para os testes seguintes.
     nav(page, "Início"); card(page, "Anime Direto")
-    page.get_by_role("button", name="☆ Minha lista").click()
-    nav(page, "Minha lista"); expect(page.locator(".card", has_text="Anime Direto").first).to_be_visible()
+    page.get_by_role("button", name="☆ Favoritar").click()
+    nav(page, "Favoritos"); expect(page.locator(".card", has_text="Anime Direto").first).to_be_visible()
 
     # ---------- Início: nome em maiúsculas; logo/nome e puxar para baixo atualizam ----------
     nav(page, "Início")
@@ -334,7 +334,20 @@ with sync_playwright() as p:
     expect(page.locator(".card", has_text="Post Marcado")).to_have_count(1)
     for hidden in ("Kinostr sem imagem", "Post Adulto", "NIP-71 Alheio"):
         expect(page.get_by_text(hidden)).to_have_count(0)
-    ok("seleção: #kinostr com imagem e vídeo, marcadores, filtro adulto")
+    ok("seleção: #kinostr com imagem e vídeo, filtro adulto")
+    # Hashtags: aparecem como "#nome" na página do título e "#nome" na busca filtra só elas.
+    card(page, "Anime Direto")
+    expect(page.locator(".hashtags .hashtag")).to_have_text(["#aventura", "#mar"])
+    page.locator(".hashtag", has_text="#mar").click()
+    expect(page.get_by_label("Buscar", exact=True)).to_have_value("#mar")
+    expect(page.locator(".card", has_text="Anime Direto").first).to_be_visible()
+    expect(page.locator(".card", has_text="Piloto")).to_have_count(0)
+    expect(page.get_by_role("button", name="Também buscar no Internet Archive")).to_be_hidden()
+    page.get_by_label("Buscar", exact=True).fill("Japão"); expect(page.locator(".card")).to_have_count(0)
+    page.get_by_label("Buscar", exact=True).fill("Estados Unidos"); expect(page.locator(".card", has_text="Anime Direto").first).to_be_visible()
+    page.get_by_label("Buscar", exact=True).fill("Sinopse de teste"); expect(page.locator(".card", has_text="Filme do Arquivo").first).to_be_visible()
+    nav(page, "Início")
+    ok("hashtags visíveis como pílulas, busca com # só em hashtags, e busca por sinopse e país")
     tabs = page.locator("#app > div > .chips").first.locator("button")
     expect(tabs).to_have_text(["Tudo", "Filmes", "Séries", "Curtas", "Anime", "Animação", "Documentários", "Internet", "Clássicos"])
     for name in ("Documentários", "Internet", "Clássicos"):
@@ -360,13 +373,13 @@ with sync_playwright() as p:
     page.get_by_role("button", name="Internet", exact=True).click()
     expect(page.get_by_text("Nada encontrado no Internet Archive neste idioma.")).to_be_visible()
     assert "language%3A%28por+OR+pt" in [u for u in requested if "advancedsearch" in u][-1]
-    nav(page, "Minha lista"); expect(page.locator(".card", has_text="Anime Direto").first).to_be_visible()
+    nav(page, "Favoritos"); expect(page.locator(".card", has_text="Anime Direto").first).to_be_visible()
     assert page.evaluate("Object.values(localStorage).includes(JSON.stringify('pt'))")
     choose_language("Geral")
     expect(page.locator(".card", has_text="Série Teste")).to_have_count(1)
     page.get_by_role("button", name="Internet", exact=True).click()
     expect(page.locator(".card", has_text="Clássico do Acervo")).to_be_visible()
-    ok("filtro por idioma: termos, universal, Internet Archive, Minha lista e volta ao Geral")
+    ok("filtro por idioma: termos, universal, Internet Archive, Favoritos e volta ao Geral")
 
     nav(page, "Buscar"); page.get_by_label("Buscar", exact=True).fill("serie")
     expect(page.locator(".card", has_text="Série Teste")).to_be_visible(); ok("busca sem acento")
@@ -572,7 +585,7 @@ with sync_playwright() as p:
     expect(page.locator("#toast")).to_have_text("Amber only works in the Android app.")
     page.get_by_role("button", name="Back").click()
     page.get_by_role("button", name="Browse without signing in").click()
-    expect(page.locator("#nav button")).to_contain_text(["Home", "Search", "Publish", "My list", "Settings"])
+    expect(page.locator("#nav button")).to_contain_text(["Home", "Search", "Publish", "Favorites", "Settings"])
     expect(page.locator("#app > div > .chips").first.locator("button")).to_have_text(
         ["All", "Movies", "Series", "Short films", "Anime", "Animation", "Documentaries", "Internet", "Classics"])
     card(page, "Espelho Nostr")
@@ -580,7 +593,7 @@ with sync_playwright() as p:
     expect(page.get_by_role("button", name="Donate Bitcoin")).to_be_visible()
     expect(page.get_by_role("button", name="Open at the Source")).to_be_visible()
     page.screenshot(path=SHOTS / "17-video-en.png", full_page=True)
-    nav(page, "My list"); expect(page.locator("h1")).to_have_text("My list")
+    nav(page, "Favorites"); expect(page.locator("h1")).to_have_text("Favorites")
     nav(page, "Publish"); expect(page.get_by_role("button", name="Sign in")).to_be_visible()
     nav(page, "Search"); expect(page.get_by_role("button", name="Also search the Internet Archive")).to_be_visible()
     nav(page, "Settings")
@@ -745,13 +758,13 @@ with sync_playwright() as p:
     page.evaluate("localStorage.setItem('equinox:mylist', JSON.stringify([]))")
     page.reload()
     expect(page.get_by_role("button", name="Trocar de conta")).to_be_visible()
-    card(page, "Anime Direto"); page.get_by_role("button", name="☆ Minha lista").click()
+    card(page, "Anime Direto"); page.get_by_role("button", name="☆ Favoritar").click()
     nav(page, "Início"); page.get_by_role("button", name="Trocar de conta").click()
     expect(page.locator(".user-row")).to_have_count(1)
     page.get_by_role("button", name="Adicionar conta").click()
     expect(page.get_by_role("button", name="Explorar sem entrar")).to_have_count(0)
     page.get_by_label("Chave privada nsec").fill(fx["second"]["nsec"]); page.get_by_role("button", name="Entrar com nsec").click()
-    nav(page, "Minha lista"); expect(page.locator(".card")).to_have_count(0)
+    nav(page, "Favoritos"); expect(page.locator(".card")).to_have_count(0)
     nav(page, "Início"); page.get_by_role("button", name="Trocar de conta").click()
     rows = page.locator(".user-row")
     expect(rows).to_have_count(2)
@@ -759,7 +772,7 @@ with sync_playwright() as p:
     page.screenshot(path=SHOTS / "22-contas.png")
     rows.nth(0).click()
     expect(page.locator("#toast")).to_have_text("Conta trocada.")
-    nav(page, "Minha lista"); expect(page.locator(".card", has_text="Anime Direto").first).to_be_visible()
+    nav(page, "Favoritos"); expect(page.locator(".card", has_text="Anime Direto").first).to_be_visible()
     page.reload()
     nav(page, "Ajustes")
     expect(page.locator("#app .profile-card")).to_be_visible()
@@ -837,7 +850,7 @@ with sync_playwright() as p:
     expect(series_name).to_be_hidden()
     kind.select_option(label="Documentário")
     country = page.get_by_label("País de origem (opcional)")
-    expect(country.locator("option")).to_have_text(["Nenhum", "Brasil", "Estados Unidos", "Japão", "Espanha", "Reino Unido", "Itália", "Portugal", "Argentina", "México", "Alemanha", "Bélgica", "Austrália", "França", "Coreia do Sul", "China"])
+    expect(country.locator("option")).to_have_text(["Nenhum", "Alemanha", "Argentina", "Austrália", "Bélgica", "Brasil", "China", "Coreia do Sul", "Espanha", "Estados Unidos", "França", "Itália", "Japão", "México", "Portugal", "Reino Unido"])
     assert page.locator("label", has=country).bounding_box()["y"] > page.locator("label", has=kind).bounding_box()["y"], "o país vem depois do tipo"
     country.select_option(label="Brasil")
     page.get_by_label("Links do vídeo").fill("https://vimeo.com/76979871/abc123def4\nhttps://dai.ly/x8abc12\nhttps://ok.ru/video/1234567890123")

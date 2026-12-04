@@ -20,7 +20,7 @@ import { naddrFor, shareLink } from '../core/share.js';
 import { LocalSigner, AmberSigner, normalizePubkey } from '../core/signers.js';
 import { DEFAULT_RELAYS, normalizeRelay } from '../core/relays.js';
 import { SOURCE_LABELS, parseSource, safeHttpsUrl } from '../core/sources.js';
-import { STREMSTR_TAG, STREMSTR_RELAYS, SEARCH_RELAYS, SEARCH_TERMS } from '../core/selection.js';
+import { STREMSTR_TAG, STREMSTR_RELAYS, SEARCH_RELAYS } from '../core/selection.js';
 import { ARCHIVE_SHELVES, archiveSearchUrl, archiveDocToItem } from '../core/archive-search.js';
 import { t, setUiLanguage, uiLanguage, UI_LANGUAGES } from '../core/i18n.js';
 import { buildProfileEvent, profileForm, parseProfile, latestEvent, lightningTarget } from '../core/profile.js';
@@ -66,7 +66,6 @@ function startFeed() {
   const queries = [
     [readRelays(), { kinds: [1], '#t': [STREMSTR_TAG], limit: 500 }],
     [settings.relays, { kinds: VIDEO_KINDS, '#t': ['equinox'], limit: 500 }],
-    ...SEARCH_TERMS.map((term) => [SEARCH_RELAYS, { kinds: [1], search: term, limit: 200 }]),
   ];
   if (signer) queries.push([settings.relays, { kinds: [1, ...VIDEO_KINDS], authors: [signer.pubkey], limit: 300 }]);
   let remaining = queries.length;
@@ -222,7 +221,7 @@ document.addEventListener('visibilitychange', () => {
 
 dock.setOpener((item) => { if (view().name !== 'detail' || view().active !== item) go('detail', { item, active: item }); });
 
-const NAV = [['home', '◐', 'Home'], ['search', '⌕', 'Search'], ['publish', '＋', 'Publish'], ['mylist', '★', 'My list'], ['settings', '☰', 'Settings']];
+const NAV = [['home', '◐', 'Home'], ['search', '⌕', 'Search'], ['publish', '＋', 'Publish'], ['mylist', '★', 'Favorites'], ['settings', '☰', 'Settings']];
 
 // Só as telas de listagem são redesenhadas quando chegam eventos, para
 // não reiniciar o vídeo nem apagar o que está sendo digitado.
@@ -337,7 +336,6 @@ async function loadAuthor(pubkey, onProgress) {
     [readRelays(), { kinds: VIDEO_KINDS, '#t': ['equinox'], limit: 500, ...own }],
     [readRelays(), { kinds: [1], '#t': [STREMSTR_TAG], limit: 500, ...own }],
     [readRelays(), { kinds: [1], limit: 500, ...own }],
-    ...SEARCH_TERMS.map((term) => [SEARCH_RELAYS, { kinds: [1], search: term, limit: 200, ...own }]),
   ];
   const target = catalog;
   await Promise.all(queries.map(async ([relays, filter]) => {
@@ -456,6 +454,17 @@ const cachedShelf = (name) => (shelves[`${name}:${settings.showNsfw}:${settings.
 // Seções do Início por país de origem (aparecem só se houver títulos com o país informado).
 const COUNTRY_SECTIONS = { BR: 'From Brazil', US: 'From the USA', JP: 'From Japan', ES: 'From Spain', GB: 'From the United Kingdom',
   IT: 'From Italy', PT: 'From Portugal', AR: 'From Argentina', MX: 'From Mexico', DE: 'From Germany', BE: 'From Belgium', AU: 'From Australia', FR: 'From France', KR: 'From South Korea', CN: 'From China' };
+/** Códigos de país em ordem alfabética pelo nome no idioma do app. */
+const countryCodes = () => Object.keys(COUNTRIES).sort((x, y) => t(COUNTRIES[x]).localeCompare(t(COUNTRIES[y]), uiLanguage()));
+/** Hashtags de um título (sem as marcas internas do app), como botões "#nome" que abrem a busca. */
+const SYSTEM_TAGS = new Set(['equinox', STREMSTR_TAG]);
+function hashtagPills(item) {
+  const shown = [...new Set((item.tags || []).filter((tag) => !SYSTEM_TAGS.has(tag) && tag !== item.format && tag !== item.style))];
+  if (!shown.length) return null;
+  return h('div', { class: 'hashtags' }, shown.map((tag) => h('button', {
+    type: 'button', class: 'hashtag', onclick: () => { stack = [{ name: 'home' }, { name: 'search', query: `#${tag}` }]; render(); window.scrollTo(0, 0); },
+  }, `#${tag}`)));
+}
 const ARCHIVE_TABS = { internet: 'Internet', classicos: 'Classics' };
 
 // ---------- Telas ----------
@@ -646,7 +655,7 @@ const screens = {
       // Em "Tudo": cada título uma vez, no tipo (se tiver) ou no formato; no fim, as seções por país de origem.
       else {
         page.append(...Object.entries(CATEGORIES).map(([key, label]) => row(t(label), categorized.filter((i) => i.category === key))).filter(Boolean));
-        page.append(...Object.entries(COUNTRY_SECTIONS).map(([code, label]) => row(t(label), categorized.filter((i) => i.country === code))).filter(Boolean));
+        page.append(...countryCodes().filter((code) => COUNTRY_SECTIONS[code]).map((code) => row(t(COUNTRY_SECTIONS[code]), categorized.filter((i) => i.country === code))).filter(Boolean));
       }
     }
     return page;
@@ -660,7 +669,7 @@ const screens = {
     const showText = () => {
       const q = (state.query || '').trim();
       const found = q ? groupSeries(visible({ query: q })) : [];
-      results.replaceChildren(!q ? h('p', { class: 'muted' }, t('Search by title, series or #tag. Find people by npub, @name or name@domain, and titles by note ID, nevent or naddr.'))
+      results.replaceChildren(!q ? h('p', { class: 'muted' }, t('Search by title, series, synopsis, language, country or #tag. Find people by npub, @name or name@domain, and titles by note ID, nevent or naddr.'))
         : found.length ? grid(found) : h('p', { class: 'muted' }, t('No results in the videos loaded from the relays.')));
       if (settings.language) results.append(h('p', { class: 'muted' }, languageNotice()));
     };
@@ -668,7 +677,7 @@ const screens = {
       clearTimeout(timer);
       const mine = ++generation;
       const query = classifyQuery(state.query);
-      archive.hidden = query.type !== 'text';
+      archive.hidden = query.type !== 'text' || (state.query || '').trim().startsWith('#');
       state.textMode = query.type === 'text';
       if (query.type === 'secret') {
         state.query = '';
@@ -786,8 +795,8 @@ const screens = {
       if (inList) list.unshift({ key: savedKey, item: { ...active, episodes: null } });
       save(listKey(), list);
       listChanged();
-      listButton.textContent = t(inList ? '★ In my list' : '☆ My list');
-    } }, t(inList ? '★ In my list' : '☆ My list'));
+      listButton.textContent = t(inList ? '★ Favorited' : '☆ Favorite');
+    } }, t(inList ? '★ Favorited' : '☆ Favorite'));
 
     let author = h('p', { class: 'muted' });
     const support = h('div');
@@ -877,6 +886,7 @@ const screens = {
       mainRow, support,
       copies.length ? h('div', { class: 'actions copies' }, copies) : null,
       actions.length ? h('div', { class: 'actions' }, actions) : null,
+      hashtagPills(active),
       active.summary || active.free ? h('div', { class: 'description' },
         active.free ? freeSeal() : null,
         active.summary ? h('p', { class: 'summary' }, rich(active.summary)) : null) : null,
@@ -935,7 +945,7 @@ const screens = {
     // País de origem; um código que o app não lista (de outro cliente) continua escolhível ao editar.
     const known = form.country && !Object.hasOwn(COUNTRIES, form.country) ? { [form.country]: form.country } : {};
     form.country ||= '';
-    const country = field(t('Country of origin (optional)'), 'country', h('select', {}, h('option', { value: '' }, t('None')), ...options({ ...COUNTRIES, ...known })));
+    const country = field(t('Country of origin (optional)'), 'country', h('select', {}, h('option', { value: '' }, t('None')), ...options({ ...Object.fromEntries(countryCodes().map((code) => [code, COUNTRIES[code]])), ...known })));
     // Nome da série e episódio só fazem sentido no formato série.
     category.addEventListener('input', () => { episodeBox.hidden = form.category !== 'serie'; });
     episodeBox.hidden = form.category !== 'serie';
@@ -1002,7 +1012,7 @@ const screens = {
     const saved = (entry) => {
       const node = card(entry.item);
       node.classList.add('saved');
-      node.append(h('button', { type: 'button', class: 'card-remove', 'aria-label': t('Remove from my list'), title: t('Remove from my list'), onclick: () => remove(entry) }, icon('close')));
+      node.append(h('button', { type: 'button', class: 'card-remove', 'aria-label': t('Remove from Favorites'), title: t('Remove from Favorites'), onclick: () => remove(entry) }, icon('close')));
       return node;
     };
     const publishButton = signer ? h('div', { class: 'actions' },
@@ -1019,8 +1029,8 @@ const screens = {
         }).catch((error) => { if (view() === state) note.textContent = error.message; });
       }
     } else note.textContent = t('Sign in to also keep your list on Nostr, private and restored on any device.');
-    return h('div', null, h('header', { class: 'top' }, h('h1', null, t('My list'))),
-      entries.length ? h('div', { class: 'grid' }, entries.map(saved)) : h('p', { class: 'muted' }, t('Tap “☆ My list” on a title to keep it here.')),
+    return h('div', null, h('header', { class: 'top' }, h('h1', null, t('Favorites'))),
+      entries.length ? h('div', { class: 'grid' }, entries.map(saved)) : h('p', { class: 'muted' }, t('Tap “☆ Favorite” on a title to keep it here.')),
       note, publishButton,
       signer ? h('p', { class: 'muted' }, t('“Publish on Nostr” also creates a public copy of this list that anyone can see. It does not follow later changes: publish again to update it.')) : null);
   },
@@ -1071,7 +1081,7 @@ const screens = {
       h('h2', null, t('Content')),
       uiLanguageSelect(),
       languageSelect(),
-      h('p', { class: 'muted' }, t('“All languages” shows everything. With a language selected, you see titles marked with it or as Universal, and titles that mention it in their text. The others are hidden, except in My list.')),
+      h('p', { class: 'muted' }, t('“All languages” shows everything. With a language selected, you see titles marked with it or as Universal, and titles that mention it in their text. The others are hidden, except in Favorites.')),
       toggle('showNsfw', t('Show content marked as adult (18+)')),
       settings.muted.size ? h('button', { class: 'btn ghost', onclick: () => { settings.muted.clear(); save('muted', []); render(); } }, t('Unmute {count} author(s)', { count: settings.muted.size })) : null,
       h('h2', null, 'Relays'),

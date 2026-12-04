@@ -1,7 +1,7 @@
 // Conversão entre eventos NIP-71 e os itens do catálogo.
 // As convenções próprias do Equinox estão documentadas em docs/PROTOCOL.md.
 import { parseSource, safeHttpsUrl } from './sources.js';
-import { STREMSTR_TAG, markerCategory, stremstrMedia, postTitle } from './selection.js';
+import { STREMSTR_TAG, stremstrMedia, postTitle } from './selection.js';
 import { languageTags, readLanguage, LANGUAGE_NAMESPACES } from './languages.js';
 import { t } from './i18n.js';
 
@@ -41,17 +41,17 @@ const first = (ev, name) => ev.tags.find((t) => t[0] === name)?.[1];
 const all = (ev, name) => ev.tags.filter((t) => t[0] === name);
 const clip = (s, n) => String(s || '').slice(0, n);
 const toInt = (v) => (/^\d{1,5}$/.test(v || '') ? Number(v) : null);
-const hashtagsOf = (ev) => all(ev, 't').map((t) => clip(t[1], 50).toLowerCase()).filter(Boolean);
+// "nome" e "#nome" são a mesma hashtag: guardada e lida sem o #.
+const hashtagsOf = (ev) => all(ev, 't').map((t) => clip(String(t[1] || '').replace(/^#+/, ''), 50).toLowerCase()).filter(Boolean);
 // O mesmo filtro adulto vale para vídeos NIP-71 e para posts.
 const isAdult = (ev, hashtags) => ev.tags.some((t) => t[0] === 'content-warning') || hashtags.some((t) => NSFW_TAGS.has(t));
 
-/** Post de texto (kind 1): entra pela regra do Stremstr ou por um marcador entre colchetes. */
+/** Post de texto (kind 1): só entra pela regra do Stremstr (#kinostr com imagem e vídeo). */
 function parsePost(ev) {
   const hashtags = hashtagsOf(ev);
-  const marker = markerCategory(ev.content);
   const media = stremstrMedia(ev.content);
   const stremstr = hashtags.includes(STREMSTR_TAG) && Boolean(media.image && media.video);
-  if (!stremstr && !marker) return null;
+  if (!stremstr) return null;
   const sources = [];
   // O vídeo que o Stremstr escolheria vem primeiro; os demais links são alternativas.
   for (const raw of [media.video, ...media.urls]) {
@@ -59,7 +59,7 @@ function parsePost(ev) {
     if (source && !sources.some((s) => s.url === source.url)) sources.push(source);
   }
   if (!sources.length) return null;
-  const kinds = classify(hashtags, marker);
+  const kinds = classify(hashtags);
   // Sem nenhuma indicação, um post é tratado como filme.
   if (!kinds.format && !kinds.style) Object.assign(kinds, { format: 'filme', category: 'filme' });
   const { title, summary } = postTitle(ev.content);

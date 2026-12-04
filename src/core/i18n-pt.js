@@ -30,7 +30,7 @@ export const PT = {
   'The TV refused the video. Many DLNA devices only accept http links, not https.': 'A TV recusou o vídeo. Muitos aparelhos DLNA só aceitam links http, não https.',
   'Casting to {name}': 'Transmitindo para {name}',
   // Navegação e geral
-  'Home': 'Início', 'Search': 'Buscar', 'Publish': 'Publicar', 'My list': 'Minha lista', 'Settings': 'Ajustes',
+  'Home': 'Início', 'Search': 'Buscar', 'Publish': 'Publicar', 'Favorites': 'Favoritos', 'Settings': 'Ajustes',
   'Back': 'Voltar', 'Refresh': 'Atualizar', 'Refreshing…': 'Atualizando…', 'Load more': 'Carregar mais', 'Try again': 'Tentar de novo',
   'Could not copy.': 'Não consegui copiar.', 'Untitled': 'Sem título',
 
@@ -114,7 +114,7 @@ export const PT = {
   'Type what to search for.': 'Digite o que procurar.', 'Also search the Internet Archive': 'Buscar também no Internet Archive',
 
   // Página do vídeo e player
-  '★ In my list': '★ Na minha lista', '☆ My list': '☆ Minha lista',
+  '★ Favorited': '★ Favoritado', '☆ Favorite': '☆ Favoritar',
   'Published by {name}': 'Publicado por {name}', 'Source: Internet Archive': 'Fonte: Internet Archive',
   'naddr copied.': 'naddr copiado.', 'Copy naddr': 'Copiar naddr', 'Link copied.': 'Link copiado.', 'Copy link': 'Copiar link',
   'Edit': 'Editar', 'Tap again to delete': 'Toque de novo para excluir', 'Delete post': 'Excluir publicação',
@@ -156,14 +156,14 @@ export const PT = {
   'Season and episode must be numbers.': 'Temporada e episódio devem ser números.',
   'There is a newer version of this post. Go back, open it again and edit.': 'Há uma versão mais nova desta publicação. Volte, abra-a de novo e edite.',
 
-  // Minha lista
-  'Publish on Nostr': 'Publicar no Nostr', 'Remove from my list': 'Retirar da minha lista',
+  // Favoritos
+  'Publish on Nostr': 'Publicar no Nostr', 'Remove from Favorites': 'Retirar dos favoritos',
   'Your list is saved privately on Nostr and restored here automatically.': 'Sua lista é salva em privado no Nostr e restaurada aqui automaticamente.',
   'Restoring your list from Nostr…': 'Restaurando sua lista do Nostr…',
   'Sign in to also keep your list on Nostr, private and restored on any device.': 'Entre numa conta para guardar também a sua lista no Nostr, em privado e restaurada em qualquer aparelho.',
   '“Publish on Nostr” also creates a public copy of this list that anyone can see. It does not follow later changes: publish again to update it.': '“Publicar no Nostr” cria também uma cópia pública desta lista, que qualquer pessoa pode ver. Ela não acompanha mudanças feitas depois: publique de novo para atualizá-la.',
   'List published on Nostr.': 'Lista publicada no Nostr.',
-  'Tap “☆ My list” on a title to keep it here.': 'Toque em “☆ Minha lista” num título para guardá-lo aqui.',
+  'Tap “☆ Favorite” on a title to keep it here.': 'Toque em “☆ Favoritar” num título para guardá-lo aqui.',
   'The copy on Nostr is public: anyone can see what you saved.': 'A cópia no Nostr é pública: qualquer pessoa pode ver o que você salvou.',
   'The list is empty. Nothing was sent.': 'A lista está vazia. Nada foi enviado.', 'My Equinox list': 'Minha lista no Equinox',
   'List saved to Nostr.': 'Lista salva no Nostr.', 'Looking for your list…': 'Procurando sua lista…', 'No list found.': 'Nenhuma lista encontrada.',
@@ -174,8 +174,8 @@ export const PT = {
   'Account': 'Conta', 'Signed in with: {method}': 'Login: {method}', 'Browsing without signing in.': 'Navegando sem login.',
   'Edit account': 'Editar conta',
   'Content': 'Conteúdo',
-  '“All languages” shows everything. With a language selected, you see titles marked with it or as Universal, and titles that mention it in their text. The others are hidden, except in My list.':
-    '“Geral” mostra tudo. Ao escolher um idioma, aparecem os títulos marcados nesse idioma ou como Universal e os que o citam no texto. Os demais ficam ocultos, menos na Minha lista.',
+  '“All languages” shows everything. With a language selected, you see titles marked with it or as Universal, and titles that mention it in their text. The others are hidden, except in Favorites.':
+    '“Geral” mostra tudo. Ao escolher um idioma, aparecem os títulos marcados nesse idioma ou como Universal e os que o citam no texto. Os demais ficam ocultos, menos em Favoritos.',
   'Show content marked as adult (18+)': 'Mostrar conteúdo marcado como adulto (18+)',
   'Unmute {count} author(s)': 'Reativar {count} autor(es) silenciado(s)',
   'Besides these, reading uses the Stremstr relays ({stremstr}) and search relays ({search}).': 'Além destes, a leitura usa os relays do Stremstr ({stremstr}) e de busca ({search}).',
@@ -221,8 +221,8 @@ export const PT = {
   'Write something first.': 'Escreva algo primeiro.', 'The comment is too long.': 'O comentário é longo demais.',
 
   // Busca
-  'Search by title, series or #tag. Find people by npub, @name or name@domain, and titles by note ID, nevent or naddr.':
-    'Busque por título, série ou #hashtag. Encontre pessoas por npub, @nome ou nome@dominio, e títulos pelo ID da nota, nevent ou naddr.',
+  'Search by title, series, synopsis, language, country or #tag. Find people by npub, @name or name@domain, and titles by note ID, nevent or naddr.':
+    'Busque por título, série, sinopse, idioma, país ou #hashtag (com # só nas hashtags). Encontre pessoas por npub, @nome ou nome@dominio, e títulos pelo ID da nota, nevent ou naddr.',
   'Title, #tag, npub, @name or note ID': 'Título, #tag, npub, @nome ou ID',
   'That looks like a private key. It was not searched anywhere. Never paste it here.': 'Isso parece uma chave privada. Ela não foi pesquisada em lugar nenhum. Nunca cole a chave aqui.',
   'This code is incomplete or invalid.': 'Este código está incompleto ou é inválido.',

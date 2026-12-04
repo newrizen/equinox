@@ -17,7 +17,7 @@ Cliente **Nostr** para Android no formato de plataforma de **filmes, séries e a
 - Séries com temporadas e episódios agrupados por autor
 - Seção **Documentários** (Nostr e Internet Archive) e seções **Internet** e **Clássicos**, com busca ao vivo no Internet Archive
 - Envio dos seus vídeos e imagens ao pomf2.lain.la (fora do Nostr) ou a um servidor de mídia do Nostr ([detalhes](docs/PROTOCOL.md#envio-de-arquivos))
-- Seleção do Nostr: regra do [Stremstr](https://github.com/silencesoft/stremstr), marcadores entre colchetes e publicações do Equinox ([detalhes](docs/PROTOCOL.md#seleção-do-catálogo))
+- Seleção do Nostr: regra do [Stremstr](https://github.com/silencesoft/stremstr) e publicações do Equinox ([detalhes](docs/PROTOCOL.md#seleção-do-catálogo))
 - Seções do Início por país de origem (Brasil e EUA), escolhido ao publicar
 - Comentários, sinopses e biografias com links clicáveis, @pessoas (npub) e janelas de títulos (naddr)
 - Miniplayer: o vídeo segue tocando ao navegar pelo app (faixa pequena ou janela que se move e se redimensiona) e, no Android, em janela flutuante, com tocar/pausar, ao sair dele
@@ -28,7 +28,7 @@ Cliente **Nostr** para Android no formato de plataforma de **filmes, séries e a
 - Filtro por idioma em Ajustes ("Geral" mostra tudo) ([regras](docs/PROTOCOL.md#filtro-por-idioma))
 - Edição das próprias publicações e cópia do `naddr` ou do link
 - Continuar de onde parou em arquivos de vídeo diretos (não vale para players incorporados)
-- Minha lista salva em **privado** no Nostr (NIP-51 + NIP-44, restaurada sozinha) e cópia pública opcional
+- Favoritos salvos em **privado** no Nostr (NIP-51 + NIP-44, restaurada sozinha) e cópia pública opcional
 - Publicação e exclusão de títulos (NIP-71 e NIP-09)
 - Selo opcional de conteúdo autoral, de domínio público ou licença livre (declarado por quem publica, sem verificação)
 - Conteúdo adulto marcado fica oculto por padrão; silenciar autor e denunciar (NIP-56)

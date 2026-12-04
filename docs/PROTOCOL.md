@@ -19,10 +19,9 @@
 Entram:
 
 1. **Regra do Stremstr 0.3.7:** kind 1 com a tag `kinostr`, contendo uma URL de imagem (`jpg`, `jpeg`, `png`, `gif`) **e** um vídeo (`mp4`, `webm`, `youtube.com/watch?v=` ou `youtu.be`). O Equinox só carrega links `https`.
-2. **Marcadores:** kind 1 cujo texto contenha `[filme`, `[anime`, `[animacao`, `[serie`, `[documentario`, `[documentary`, `[curta]`, `[curta-metragem]` ou `[short film]` (os três últimos exigem o colchete fechado; sem diferenciar acentos e maiúsculas), com um vídeo de fonte aceita. A descoberta usa busca NIP-50, então a cobertura depende dos relays de busca. A busca por autor logado cobre também os próprios posts recentes.
-3. **Publicações do Equinox:** NIP-71 com a tag `equinox`. Outros vídeos NIP-71 não entram.
+2. **Publicações do Equinox:** NIP-71 com a tag `equinox`. Outros vídeos NIP-71 não entram.
 
-Em posts, a categoria vem do marcador; sem ele, das hashtags; sem nenhuma, é Filme. O filtro adulto (`content-warning` ou hashtag adulta) vale para tudo.
+Em posts, a categoria vem das hashtags; sem nenhuma, é Filme. Textos entre colchetes (`[filme]` etc.) não selecionam mais nada desde a 1.6.5. O filtro adulto (`content-warning` ou hashtag adulta) vale para tudo.
 
 ### Internet Archive
 
@@ -34,7 +33,7 @@ Cada título tem um **formato** (Filme, Série ou Curta-metragem) e, opcionalmen
 
 - Formato, nesta ordem: `serie`/`series`, `curta`/`shortfilm`, `filme`/`movie`. Tipo: `documentario`/`documentary`, `anime`, `animacao`. A lista de sinônimos está em `src/core/video-event.js`.
 - Nas abas, o título aparece no formato e no tipo. Em "Tudo", aparece uma vez: no tipo, se tiver, senão no formato.
-- Nos posts de texto, o marcador entre colchetes tem prioridade no grupo dele. Sem formato nem tipo, é Filme.
+- Nos posts de texto, a categoria vem das hashtags. Sem formato nem tipo, é Filme.
 - Publicações antigas só com o tipo (por exemplo, apenas `anime`) continuam na aba do tipo. Ao editar, o formulário sugere Série se houver série ou episódio, senão Filme.
 - Nome da série, temporada e episódio só são gravados no formato Série.
 
@@ -81,7 +80,7 @@ Rótulo NIP-32. Idiomas da lista usam o código ISO 639-1:
 
 Para português, os termos são `portugues`, `português`, `pt` e `br`, sempre como palavra inteira. Endereços de sites e e-mails são ignorados, assim como `pt` usado como "parte" (`Pt. 2`) e `br` em `BR-Rip`. Nos outros idiomas valem os nomes do idioma; siglas ambíguas (`en`, `es`, `de`, `it`) só entre colchetes ou parênteses, ou no formato `en-US`. As listas estão em `src/core/language-filter.js`.
 
-No Internet Archive, a consulta usa o campo `language` (incluindo `zxx`, sem conteúdo linguístico, tratado como Universal) e os termos no título e no assunto. "Minha lista" não é filtrada.
+No Internet Archive, a consulta usa o campo `language` (incluindo `zxx`, sem conteúdo linguístico, tratado como Universal) e os termos no título e no assunto. "Favoritos" não é filtrado.
 
 ## Perfil e doações
 
@@ -178,3 +177,7 @@ Na leitura, o app também aceita a tag `url`, tags `r` e, se nada disso existir,
   ]
 }
 ```
+
+## Hashtags e busca
+
+`nome` e `#nome` no campo de hashtags (e em tags `t` de outros clientes) são a mesma hashtag: gravada em minúsculas e sem o `#` (`["t","nome"]`) e exibida como `#nome` na página do título. Na busca, `#nome` casa só com hashtags (início da hashtag); as demais palavras casam com título, série, hashtags, a sinopse inteira, o idioma e o país do título (nomes em inglês e no idioma do app). Todas as palavras precisam aparecer.

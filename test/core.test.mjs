@@ -314,14 +314,13 @@ test('regra do Stremstr: #kinostr exige imagem E vídeo', () => {
   assert.equal(parseVideoEvent(post(`X ${IMG} https://v.example/a.mp4`, [...KINO, ['t', 'anime']])).category, 'anime');
 });
 
-test('marcadores entre colchetes entram sem exigir hashtag ou imagem', () => {
-  const cases = { '[Filme] A': 'filme', '[ANIME] B': 'anime', '[Animação] C': 'animacao', '[animacao] D': 'animacao', '[Série] E': 'serie', '[series] F': 'serie', '[Filme: G]': 'filme' };
-  for (const [text, category] of Object.entries(cases)) {
-    assert.equal(parseVideoEvent(post(`${text}\nhttps://youtu.be/${YT}`))?.category, category, text);
+test('marcadores entre colchetes não selecionam mais nada', () => {
+  for (const text of ['[Filme] A', '[ANIME] B', '[Série] E', '[curta] F', '[documentario] G']) {
+    assert.equal(parseVideoEvent(post(`${text}\nhttps://youtu.be/${YT}`)), null, text);
   }
-  assert.equal(parseVideoEvent(post(`[Filme] Matrix (1999) https://youtu.be/${YT}`)).title, 'Matrix (1999)');
-  assert.equal(parseVideoEvent(post('[filme] sem vídeo')), null);
-  assert.equal(parseVideoEvent(post(`filme anime serie https://youtu.be/${YT}`)), null);
+  assert.equal(parseVideoEvent(post(`${'[filme] A'} ${IMG} https://youtu.be/${YT}`)), null, 'sem #kinostr, o colchete não basta');
+  // Com a regra do Stremstr, o texto entre colchetes é só texto.
+  assert.equal(parseVideoEvent(post(`[Filme] Matrix\n${IMG} https://youtu.be/${YT}`, KINO)).title, '[Filme] Matrix');
 });
 
 test('catálogo: posts selecionados e publicações do Equinox; outros NIP-71 ficam fora', () => {
@@ -329,10 +328,11 @@ test('catálogo: posts selecionados e publicações do Equinox; outros NIP-71 fi
   const foreign = sign({ kind: 21, created_at: 1, content: '', tags: [['title', 'Alheio'], ['t', 'movie'], ['imeta', 'url https://a.example/v.mp4']] });
   assert.equal(c.addEvent(foreign), false);
   assert.equal(c.addEvent(video()), true);
-  const p1 = post(`[filme] P https://youtu.be/${YT}`);
+  const media = ` ${IMG} https://youtu.be/${YT}`;
+  const p1 = post(`P${media}`, KINO);
   assert.equal(c.addEvent(p1), true);
-  assert.equal(c.addEvent(post(`[filme] Q https://youtu.be/${YT}`, [['content-warning', 'x']])), true);
-  assert.equal(c.addEvent(post(`[filme] R https://youtu.be/${YT}`, [['t', 'nsfw']])), true);
+  assert.equal(c.addEvent(post(`Q${media}`, [...KINO, ['content-warning', 'x']])), true);
+  assert.equal(c.addEvent(post(`R${media}`, [...KINO, ['t', 'nsfw']])), true);
   assert.deepEqual(c.list().map((i) => i.title).sort(), ['P', 'T']);
   assert.equal(c.list({ showNsfw: true }).length, 4);
   c.addEvent(sign({ kind: 5, created_at: 99, content: '', tags: [['e', p1.id]] }));
@@ -390,4 +390,37 @@ test('filtro de idioma no Internet Archive', () => {
   assert.match(query.get('q'), /language:\(por OR pt OR "pt-br"/);
   assert.ok(query.getAll('fl[]').includes('language'));
   assert.doesNotMatch(new URL(archiveSearchUrl('internet')).searchParams.get('q'), /language:/);
+});
+
+test('hashtags: "nome" e "#nome" viram a mesma "#nome" e a busca com # filtra só elas', () => {
+  const make = (extra, d) => sign(buildVideoEvent({ title: 'Obra', category: 'filme', links: 'https://youtu.be/dQw4w9WgXcQ', ...extra }, 100, d));
+  const a = parseVideoEvent(make({ hashtags: 'Nome #outra, #Terceira' }, 'a'));
+  assert.deepEqual(a.tags.filter((x) => !['filme', 'equinox'].includes(x)), ['nome', 'outra', 'terceira']);
+  // Evento de outro cliente com "#nome" no valor da tag t.
+  const foreign = parseVideoEvent({ ...make({}, 'b'), tags: [...make({}, 'b').tags, ['t', '#Estrangeira']] });
+  assert.ok(foreign.tags.includes('estrangeira'));
+  const c = new Catalog();
+  c.addEvent(make({ title: 'Com tag', hashtags: 'praia' }, 'c1'));
+  c.addEvent(make({ title: 'Praia no título' }, 'c2'));
+  const titles = (q) => c.list({ query: q }).map((i) => i.title).sort();
+  assert.deepEqual(titles('#praia'), ['Com tag']);
+  assert.deepEqual(titles('#PRAIA'), ['Com tag']);
+  assert.deepEqual(titles('praia'), ['Com tag', 'Praia no título']);
+  assert.deepEqual(titles('#inexistente'), []);
+});
+
+test('busca: sinopse inteira, idioma e país do título', () => {
+  setUiLanguage('pt');
+  const make = (extra, d) => sign(buildVideoEvent({ title: 'Obra', category: 'filme', links: 'https://youtu.be/dQw4w9WgXcQ', ...extra }, 100, d));
+  const c = new Catalog();
+  c.addEvent(make({ title: 'Um', summary: `${'Texto longo. '.repeat(60)}no fim fala de um farol esquecido.`, language: 'ja', country: 'JP' }, 'u1'));
+  c.addEvent(make({ title: 'Dois', language: 'pt', country: 'BR' }, 'u2'));
+  const titles = (q) => c.list({ query: q }).map((i) => i.title).sort();
+  assert.deepEqual(titles('farol esquecido'), ['Um'], 'fim da sinopse');
+  assert.deepEqual(titles('japonês'), ['Um'], 'nome do idioma no idioma do app');
+  assert.deepEqual(titles('japanese'), ['Um']);
+  assert.deepEqual(titles('Japão'), ['Um']);
+  assert.deepEqual(titles('portuguese brasil'), ['Dois']);
+  assert.deepEqual(titles('farol japão'), ['Um']);
+  assert.deepEqual(titles('farol brasil'), []);
 });

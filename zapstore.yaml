@@ -13,7 +13,7 @@ description: |
 
   - Login com Amber (NIP-55) ou nsec, e modo visitante
   - Publicação de títulos, comentários e reações
-  - Minha lista privada e sincronizada no Nostr, com cópia pública opcional
+  - Favoritos privados e sincronizados no Nostr, com cópia pública opcional
   - Miniplayer e janela flutuante
   - Transmissão para Chromecast e TVs DLNA
   - Sem rastreadores e sem anúncios

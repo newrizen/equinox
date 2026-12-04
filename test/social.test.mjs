@@ -11,7 +11,7 @@ const [ana, bia, caio] = [1, 2, 3].map(() => { const sk = generateSecretKey(); r
 const sign = (template, who) => finalizeEvent({ ...template }, who.sk);
 const note = (who, content, tags = [], at = 100) => sign({ kind: 1, created_at: at, content, tags }, who);
 const video = parseVideoEvent(sign(buildVideoEvent({ title: 'V', category: 'filme', links: 'https://youtu.be/dQw4w9WgXcQ' }, 100, 'v1'), ana));
-const post = parseVideoEvent(note(ana, '[filme] P https://youtu.be/dQw4w9WgXcQ'));
+const post = parseVideoEvent(note(ana, 'P https://i.example/c.jpg https://youtu.be/dQw4w9WgXcQ', [['t', 'kinostr']]));
 const names = (list) => list.map((tag) => tag[0]).join('');
 
 test('reação: tags do NIP-25, inclusive "a" em títulos editáveis', () => {
@@ -84,7 +84,7 @@ test('conversa: menções, citações e assuntos alheios ficam de fora', () => {
 
 test('post que já é resposta: mostra só as respostas a ele, em qualquer profundidade', () => {
   const root = note(caio, 'raiz');
-  const mid = parseVideoEvent(note(ana, '[filme] https://youtu.be/dQw4w9WgXcQ', [['e', root.id, '', 'root', caio.pk]]));
+  const mid = parseVideoEvent(note(ana, 'M https://i.example/c.jpg https://youtu.be/dQw4w9WgXcQ', [['t', 'kinostr'], ['e', root.id, '', 'root', caio.pk]]));
   const child = sign(buildComment(mid, 'filho', 10), bia);
   assert.deepEqual(child.tags.filter((t) => t[0] === 'e').map((t) => [t[1], t[3]]), [[root.id, 'root'], [mid.id, 'reply']]);
   const grandchild = sign(buildComment(mid, 'neto', 11, child), caio);
