@@ -1,5 +1,10 @@
 # Mudanças
 
+## 1.6.6
+
+- **Publicar série com vários episódios:** ao escolher "Série", aparece o campo "Links dos episódios (um por linha, em ordem)". Cada linha vira um episódio (numerado a partir do campo Episódio, ou do 1, na temporada informada), com o título "Título · Episódio N". O campo "Links do vídeo" pode ficar vazio e não é usado quando a lista é preenchida. Todos os links são validados antes de enviar; no máximo 100 por vez.
+- Não incluído: suporte ao site tomatobrasil.cc e o nome "AnimesBR" (veja a conversa: o site não pôde ser analisado).
+
 ## 1.6.5
 
 - **Filtros por colchete removidos:** textos como `[filme]`, `[serie]` ou `[curta]` não selecionam mais posts, e as buscas NIP-50 por essas palavras saíram do Início e das páginas de autor. Continuam valendo os posts com `#kinostr` (imagem e vídeo) e as publicações do Equinox. (A detecção de idioma ainda reconhece siglas como `[en]` no texto; avise se quiser tirá-la também.)

@@ -833,6 +833,30 @@ with sync_playwright() as p:
     exif = b"Exif\x00\x00MM\x00*\x00\x00\x00\x08\x00\x00\x00\x00\x00\x00SEGREDO-GPS"
     photo.write_bytes(raw[:2] + b"\xff\xe1" + (len(exif) + 2).to_bytes(2, "big") + exif + raw[2:])
 
+    # Lista de episódios: um link por linha vira um episódio, mesmo com "Links do vídeo" vazio.
+    published.clear()
+    context, page = start(browser)
+    page.get_by_label("Chave privada nsec").fill(fx["nsec"]); page.get_by_role("button", name="Entrar com nsec").click()
+    nav(page, "Publicar")
+    episodes_box = page.get_by_label("Links dos episódios (um por linha, em ordem)")
+    expect(episodes_box).to_be_hidden()
+    page.get_by_label("Categoria").select_option(label="Série")
+    expect(episodes_box).to_be_visible()
+    page.get_by_label("Título").fill("Aventuras do Mar")
+    page.get_by_label("Nome da série (repita igual em todos os episódios)").fill("Aventuras do Mar")
+    page.get_by_label("Temporada").fill("2"); page.get_by_label("Episódio", exact=True).fill("5")
+    episodes_box.fill("https://youtu.be/dQw4w9WgXcQ\nhttps://youtu.be/9bZkp7q19f0\nhttps://vimeo.com/76979871/abc123def4")
+    expect(page.get_by_label("Links do vídeo")).to_have_value("")
+    page.locator("form button[type=submit]").click()
+    expect(page.locator("#toast")).to_contain_text("3 episódios publicados")
+    got = sorted({e["id"]: e for e in published if e["kind"] == 34235}.values(), key=lambda e: int(next(t[1] for t in e["tags"] if t[0] == "episode")))
+    assert [next(t[1] for t in e["tags"] if t[0] == "episode") for e in got] == ["5", "6", "7"], got
+    assert all(["series", "Aventuras do Mar"] in e["tags"] and ["season", "2"] in e["tags"] for e in got)
+    assert len({next(t[1] for t in e["tags"] if t[0] == "d") for e in got}) == 3 and got[0]["tags"][0][0] == "d"
+    assert any("Episódio 5" in next(t[1] for t in e["tags"] if t[0] == "title") for e in got)
+    context.close()
+    ok("publicar série: uma lista de links vira episódios numerados, com 'Links do vídeo' vazio")
+
     published.clear()
     context, page = start(browser)
     page.get_by_label("Chave privada nsec").fill(fx["nsec"]); page.get_by_role("button", name="Entrar com nsec").click()

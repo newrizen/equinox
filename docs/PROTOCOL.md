@@ -178,6 +178,10 @@ Na leitura, o app também aceita a tag `url`, tags `r` e, se nada disso existir,
 }
 ```
 
+## Várias séries de uma vez
+
+No Publicar, com a categoria Série, a lista de episódios gera um evento 34235 por linha (`d` aleatório, `series`, `season`, `episode` numerado em sequência, título "Título · Episódio N"). Cada evento é independente e pode ser editado depois como qualquer outro.
+
 ## Hashtags e busca
 
 `nome` e `#nome` no campo de hashtags (e em tags `t` de outros clientes) são a mesma hashtag: gravada em minúsculas e sem o `#` (`["t","nome"]`) e exibida como `#nome` na página do título. Na busca, `#nome` casa só com hashtags (início da hashtag); as demais palavras casam com título, série, hashtags, a sinopse inteira, o idioma e o país do título (nomes em inglês e no idioma do app). Todas as palavras precisam aparecer.

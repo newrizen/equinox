@@ -465,6 +465,39 @@ function hashtagPills(item) {
     type: 'button', class: 'hashtag', onclick: () => { stack = [{ name: 'home' }, { name: 'search', query: `#${tag}` }]; render(); window.scrollTo(0, 0); },
   }, `#${tag}`)));
 }
+/** Publica uma lista de links como episódios consecutivos da mesma série. */
+async function publishEpisodes(form, lines, state) {
+  if (lines.length > 100) throw new Error(t('At most 100 episodes at a time.'));
+  const series = (form.series || form.title || '').trim();
+  const first = Number.parseInt(form.episode, 10);
+  const start = Number.isFinite(first) && first >= 0 ? first : 1;
+  const stamp = now();
+  // Monta tudo antes de enviar: um link inválido aparece com o número do episódio e nada é publicado pela metade.
+  const templates = lines.map((link, index) => {
+    const number = start + index;
+    try {
+      return buildVideoEvent({ ...form, series, title: `${form.title || series} · ${t('Episode')} ${number}`, episode: String(number), links: link }, stamp);
+    } catch (error) { throw new Error(`${t('Episode')} ${number}: ${error.message}`); }
+  });
+  let done = 0;
+  let head = null;
+  try {
+    for (const template of templates) {
+      const { event } = await publish(template);
+      catalog.addEvent(event);
+      head ||= event;
+      done += 1;
+    }
+  } catch (error) {
+    throw new Error(done ? t('{done} of {total} episodes were published before an error: {message}', { done, total: templates.length, message: error.message }) : error.message);
+  }
+  toast(t('{count} episodes published.', { count: done }));
+  state.form = null;
+  if (view() !== state) return;
+  stack = [{ name: 'home' }];
+  const saved = parseVideoEvent(head);
+  go('detail', { item: saved, active: saved });
+}
 const ARCHIVE_TABS = { internet: 'Internet', classicos: 'Classics' };
 
 // ---------- Telas ----------
@@ -937,7 +970,10 @@ const screens = {
     languageNameField.hidden = form.language !== 'other';
     const episodeBox = h('div', null,
       field(t('Series name (use the same on every episode)'), 'series', h('input', {})),
-      h('div', { class: 'pair' }, field(t('Season'), 'season', h('input', { inputmode: 'numeric' })), field(t('Episode'), 'episode', h('input', { inputmode: 'numeric' }))));
+      h('div', { class: 'pair' }, field(t('Season'), 'season', h('input', { inputmode: 'numeric' })), field(t('Episode'), 'episode', h('input', { inputmode: 'numeric' }))),
+      // Vários episódios de uma vez: cada linha vira um episódio (não depende do campo "Links do vídeo").
+      editing ? null : field(t('Episode links (one per line, in order)'), 'episodes', h('textarea', { rows: '5', placeholder: 'https://…' })),
+      editing ? null : h('p', { class: 'muted' }, t('Each line becomes one episode, numbered from the Episode field (or 1). With this list, the “Video links” field is not used.')));
     const options = (list) => Object.entries(list).map(([k, v]) => h('option', { value: k }, t(v)));
     form.style ||= '';
     const category = field(t('Category'), 'category', h('select', {}, options(FORMAT_SINGULAR)));
@@ -979,6 +1015,8 @@ const screens = {
         submit.disabled = true;
         try {
           if (editing) await assertLatest(editing);
+          const lines = !editing && form.category === 'serie' ? (form.episodes || '').split(/\s+/).filter(Boolean) : [];
+          if (lines.length) { await publishEpisodes(form, lines, state); return; }
           const { event, ok } = await publish(buildVideoEvent(form, now(), undefined, editing));
           catalog.addEvent(event);
           const saved = parseVideoEvent(event);

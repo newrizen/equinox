@@ -157,6 +157,11 @@ export const PT = {
   'There is a newer version of this post. Go back, open it again and edit.': 'Há uma versão mais nova desta publicação. Volte, abra-a de novo e edite.',
 
   // Favoritos
+  'Episode links (one per line, in order)': 'Links dos episódios (um por linha, em ordem)',
+  'Each line becomes one episode, numbered from the Episode field (or 1). With this list, the “Video links” field is not used.': 'Cada linha vira um episódio, numerado a partir do campo Episódio (ou do 1). Com esta lista, o campo “Links do vídeo” não é usado.',
+  'At most 100 episodes at a time.': 'No máximo 100 episódios de cada vez.',
+  '{done} of {total} episodes were published before an error: {message}': '{done} de {total} episódios foram publicados antes de um erro: {message}',
+  '{count} episodes published.': '{count} episódios publicados.',
   'Publish on Nostr': 'Publicar no Nostr', 'Remove from Favorites': 'Retirar dos favoritos',
   'Your list is saved privately on Nostr and restored here automatically.': 'Sua lista é salva em privado no Nostr e restaurada aqui automaticamente.',
   'Restoring your list from Nostr…': 'Restaurando sua lista do Nostr…',
