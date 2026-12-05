@@ -1,5 +1,13 @@
 # Mudanças
 
+## 1.6.9
+
+- **Excluir um post agora também o tira do Equinox.** Além do pedido NIP-09 (kind 5), o app publica antes um evento de substituição vazio (mesmo `d`, sem conteúdo) por cima do post, porque muitos relays ignoram o kind 5. Vale para posts do Equinox (endereçáveis); posts kind 1 do Stremstr só ganham o pedido de exclusão. Com o Amber, excluir pede duas aprovações.
+- **Primal** passou para logo abaixo do pomf2 na lista de servidores de mídia.
+- **Editar um episódio individual** ficou enxuto: Título, Temporada/Episódio, Links do vídeo, depois estilo, país e idioma. Saem categoria, fonte, link oficial, capa, sinopse e hashtags. Na lista de episódios o botão mostra "T1E2 · Título", sem o "Episódio N" repetido.
+- **Início: "Produções por país"** é uma seção retrátil (toque no título para recolher/abrir).
+- **Início: "Categorias"**, retrátil, com uma linha por hashtag que tenha ao menos dois títulos. A ordem das hashtags muda a cada vez que o app abre, mas não ao atualizar o Início nem ao voltar do segundo plano.
+
 ## 1.6.8
 
 - **Corrigido: links embaralhados e duplicados na lista de episódios.** O editor tratava como "outras fontes em comum" endereços que eram episódios de outros itens, e cada salvamento os copiava para todos. Agora só entram fontes realmente em comum, a lista usa só o primeiro endereço de cada linha como episódio, e episódios afetados pelo erro antigo são limpos ao salvar a série de novo.

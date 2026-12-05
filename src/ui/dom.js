@@ -21,6 +21,7 @@ const ICONS = {
   copy: { line: 'M9 9h10a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9a1 1 0 0 1-1-1V10a1 1 0 0 1 1-1z M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1' },
   pause: { fill: 'M6.5 4.5h4v15h-4z M13.5 4.5h4v15h-4z' },
   play: { fill: 'M7 4.5l13 7.5-13 7.5z' },
+  chevron: { line: 'M6 9l6 6 6-6' },
   expand: { line: 'M14 4h6v6 M20 4l-7 7 M10 20H4v-6 M4 20l7-7' },
   shrink: { line: 'M20 10h-6V4 M14 10l7-7 M4 14h6v6 M10 14l-7 7' },
   edit: { line: 'M4 20h4L19 9l-4-4L4 16v4z M13.5 6.5l4 4' },

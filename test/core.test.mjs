@@ -392,6 +392,15 @@ test('filtro de idioma no Internet Archive', () => {
   assert.doesNotMatch(new URL(archiveSearchUrl('internet')).searchParams.get('q'), /language:/);
 });
 
+test('registro vazio de exclusão não é um título e some do catálogo', () => {
+  const mk = (extra) => sign(buildVideoEvent({ title: 'Obra', category: 'filme', links: 'https://youtu.be/dQw4w9WgXcQ', ...extra }, 100, 'dd'));
+  const tomb = { kind: 34235, created_at: 200, pubkey: mk({}).pubkey, tags: [['d', 'dd'], ['alt', 'Deleted video post']], content: '', id: 'x'.repeat(64), sig: 's' };
+  assert.equal(parseVideoEvent(tomb), null);
+  const c = new Catalog();
+  assert.equal(c.addEvent(mk({})), true);
+  assert.equal(c.addEvent(tomb), false);
+});
+
 test('hashtags: "nome" e "#nome" viram a mesma "#nome" e a busca com # filtra só elas', () => {
   const make = (extra, d) => sign(buildVideoEvent({ title: 'Obra', category: 'filme', links: 'https://youtu.be/dQw4w9WgXcQ', ...extra }, 100, d));
   const a = parseVideoEvent(make({ hashtags: 'Nome #outra, #Terceira' }, 'a'));

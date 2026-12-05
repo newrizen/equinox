@@ -63,8 +63,8 @@ test('categorias: formato e tipo separados, curtas e publicações antigas', () 
   assert.equal(formFromEvent(old([['episode', '3']])).category, 'serie');
 });
 
-test('envio: pomf2 primeiro, LiberMedia antes de "outro servidor"', () => {
-  assert.deepEqual(MEDIA_SERVERS.map((s) => s.id), ['pomf2', 'blossom.band', 'primal', 'nostrcheck', 'nostrmedia', 'libermedia', 'custom']);
+test('envio: pomf2 primeiro, Primal logo depois, LiberMedia antes de "outro servidor"', () => {
+  assert.deepEqual(MEDIA_SERVERS.map((s) => s.id), ['pomf2', 'primal', 'blossom.band', 'nostrcheck', 'nostrmedia', 'libermedia', 'custom']);
 });
 
 test('envio: Pomf não assina nada e manda o arquivo com nome genérico', async () => {

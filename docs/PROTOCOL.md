@@ -95,7 +95,8 @@ Existem só para títulos publicados no Nostr (não para os do Internet Archive)
 - **Vídeos NIP-71:** comentários e respostas são kind 1111 (NIP-22), com a raiz em `A`/`E`, `K` e `P` e o pai em `a`/`e`, `k` e `p`. Respostas kind 1 feitas por outros apps também aparecem.
 - **Posts de texto (kind 1):** a resposta é um kind 1 com marcadores `root`/`reply` (NIP-10), como o NIP-22 exige. Ela aparece como resposta comum em outros apps. A notificação (`p`) vai para o autor e até 19 participantes já marcados.
 - **Reações:** kind 7 com `e`, `p`, `k` e, em eventos endereçáveis, `a`. `+` e vazio contam como 👍; `-` como 👎. Vale uma contagem por pessoa e emoji. Emojis personalizados (NIP-30) são exibidos.
-- **Retirar ou excluir:** kind 5 (NIP-09). É um pedido, que nem todo relay cumpre.
+- **Retirar ou excluir:** primeiro um evento de substituição vazio (mesmo kind e `d`, tags `d` e `alt`, conteúdo vazio, `created_at` maior), que o Equinox não indexa; depois kind 5 (NIP-09) com `e`, `a` e `k`. O kind 5 é um pedido, que nem todo relay cumpre; a substituição só vale para posts endereçáveis.
+- **Categorias no Início:** uma linha por hashtag com pelo menos dois títulos (fora as de categoria e `equinox`), em ordem embaralhada por abertura do app.
 
 Autores silenciados ficam ocultos, junto com as respostas aos comentários deles. Comentários marcados com `content-warning` seguem o filtro adulto. A lista é consultada de novo a cada 20 segundos enquanto o título está aberto.
 

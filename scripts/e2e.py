@@ -131,7 +131,7 @@ with sync_playwright() as p:
 
     card(page, "Série Teste")
     expect(page.locator("iframe")).to_have_attribute("src", "https://www.youtube.com/embed/dQw4w9WgXcQ?playsinline=1&rel=0")
-    page.get_by_role("button", name="T1 E2 · Segundo").click()
+    page.get_by_role("button", name="T1E2 · Segundo").click()
     expect(page.locator("iframe")).to_have_attribute("src", "https://odysee.com/$/embed/@canal:a/video:b")
     assert "allow-top-navigation" not in page.locator("iframe").get_attribute("sandbox")
     ok("YouTube, Odysee, troca de episódio e iframe em sandbox")
@@ -226,14 +226,23 @@ with sync_playwright() as p:
     # Seções por país de origem no Início (os botões de cima não mudam).
     chips = page.locator(".chips").first.all_inner_texts()[0]
     expect(page.get_by_role("heading", name="Produções do Brasil")).to_be_visible(); expect(page.get_by_role("heading", name="Produções dos EUA")).to_be_visible()
-    expect(page.locator("section", has=page.get_by_role("heading", name="Produções do Brasil")).locator(".card")).to_have_text(re.compile("Filme do Arquivo"))
-    expect(page.locator("section", has=page.get_by_role("heading", name="Produções dos EUA")).locator(".card")).to_have_text(re.compile("Anime Direto"))
+    expect(page.locator("section:not(.fold)", has=page.get_by_role("heading", name="Produções do Brasil")).locator(".card")).to_have_text(re.compile("Filme do Arquivo"))
+    expect(page.locator("section:not(.fold)", has=page.get_by_role("heading", name="Produções dos EUA")).locator(".card")).to_have_text(re.compile("Anime Direto"))
     assert page.locator(".chips").first.locator(".chip").all_inner_texts()[:2] == ["Tudo", "Filmes"] and "Brasil" not in chips
     page.locator(".chip", has_text="Filmes").first.click()
     expect(page.get_by_role("heading", name="Produções do Brasil")).to_have_count(0)
     page.locator(".chip", has_text="Tudo").first.click()
     heads = page.locator("main h2").all_inner_texts()
-    assert heads[-2:] == ["Produções do Brasil", "Produções dos EUA"] and heads[:4] == ["Filmes", "Séries", "Anime", "Animação"], heads
+    assert heads[:4] == ["Filmes", "Séries", "Anime", "Animação"] and heads[4:8] == ["Produções por país", "Produções do Brasil", "Produções dos EUA", "Categorias"], heads
+    assert sorted(heads[8:]) == ["#aventura", "#mar"], heads  # só hashtags com pelo menos dois títulos
+    order = heads[8:]
+    page.locator(".chip", has_text="Filmes").first.click(); page.locator(".chip", has_text="Tudo").first.click()
+    assert page.locator("main h2").all_inner_texts()[8:] == order, "a ordem das hashtags não muda ao navegar"
+    toggle = page.get_by_role("button", name="Produções por país")
+    toggle.evaluate("(e) => e.click()"); expect(page.get_by_role("heading", name="Produções do Brasil")).to_be_hidden()
+    toggle.evaluate("(e) => e.click()"); expect(page.get_by_role("heading", name="Produções do Brasil")).to_be_visible()
+    page.get_by_role("button", name="Categorias").evaluate("(e) => e.click()"); expect(page.get_by_role("heading", name="#mar")).to_be_hidden()
+    page.get_by_role("button", name="Categorias").evaluate("(e) => e.click()"); expect(page.get_by_role("heading", name="#mar")).to_be_visible()
     ok("início: seções Produções do Brasil e dos EUA, sem mexer nos botões")
 
     card(page, "Filme do Arquivo")
@@ -460,7 +469,11 @@ with sync_playwright() as p:
     page.get_by_role("button", name="Excluir publicação").click()
     page.get_by_role("button", name="Toque de novo para excluir").click()
     expect(page.locator("#toast")).to_contain_text("exclusão enviado")
-    assert published[-1]["kind"] == 5; ok("exclusão NIP-09")
+    assert published[-1]["kind"] == 5
+    # Antes do pedido, o título é trocado por um registro vazio no mesmo endereço (some do índice do Equinox).
+    tombstones = [e for e in published if e["kind"] == 34235 and [t[0] for t in e["tags"]] == ["d", "alt"]]
+    assert tombstones and tombstones[-1]["content"] == "" and ["d", next(t[1] for t in tombstones[-1]["tags"] if t[0] == "d")] in published[-1]["tags"] or any(t[0] == "a" for t in published[-1]["tags"])
+    ok("exclusão NIP-09 com registro vazio no lugar")
 
     nav(page, "Ajustes"); page.screenshot(path=SHOTS / "5-ajustes.png")
     # Botões de conta: "Minha página" e "Editar conta" lado a lado, iguais e ocupando a linha; os outros também.
@@ -947,9 +960,9 @@ with sync_playwright() as p:
     for label in ("Vimeo", "Dailymotion", "OK.ru"):
         expect(page.locator(".detected")).to_contain_text(label)
 
-    # pomf2 é o primeiro e o padrão, com o aviso; LiberMedia fica antes de "Outro servidor".
+    # pomf2 é o primeiro e o padrão, com o aviso; Primal vem logo após o pomf2; LiberMedia fica antes de "Outro servidor".
     server = page.get_by_label("Servidor de mídia")
-    expect(server.locator("option")).to_have_text(["pomf2.lain.la", "blossom.band (nostr.build)", "Primal", "nostrcheck.me", "Nostrmedia", "LiberMedia", "Outro servidor"])
+    expect(server.locator("option")).to_have_text(["pomf2.lain.la", "Primal", "blossom.band (nostr.build)", "nostrcheck.me", "Nostrmedia", "LiberMedia", "Outro servidor"])
     expect(server).to_have_value("pomf2")
     expect(page.locator(".upload-panel p.notice").first).to_contain_text("Não exagere nos envios. O limite é de 1 GB por arquivo.")
     video_input = page.locator('input[data-upload="video"]')

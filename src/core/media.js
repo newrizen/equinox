@@ -21,9 +21,9 @@ export const HTTP_AUTH_KIND = 27235;
 export const MEDIA_SERVERS = [
   { id: 'pomf2', name: 'pomf2.lain.la', url: 'https://pomf2.lain.la', protocol: 'pomf', maxBytes: 1024 ** 3, warn: true,
     note: 'Please do not overdo uploads. The limit is 1 GB per file. This is not a Nostr server, so it is more likely to go offline.' },
+  { id: 'primal', name: 'Primal', url: 'https://blossom.primal.net', protocol: 'blossom', note: 'Limits are set by the provider.' },
   { id: 'blossom.band', name: 'blossom.band (nostr.build)', url: 'https://blossom.band', protocol: 'blossom',
     note: 'Its page announces free uploads of up to 20 MiB per file; larger files need a plan. Files with GPS data are rejected.' },
-  { id: 'primal', name: 'Primal', url: 'https://blossom.primal.net', protocol: 'blossom', note: 'Limits are set by the provider.' },
   { id: 'nostrcheck', name: 'nostrcheck.me', url: 'https://cdn.nostrcheck.me', protocol: 'blossom', note: 'Limits are set by the provider.' },
   { id: 'nostrmedia', name: 'Nostrmedia', url: 'https://nostrmedia.com', protocol: 'blossom',
     note: 'Requires a paid plan. Direct uploads go up to 125 MB.' },

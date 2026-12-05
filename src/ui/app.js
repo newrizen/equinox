@@ -13,7 +13,7 @@ import { createUploadPanel } from './uploader.js';
 import { userServers, SERVER_LIST_KIND } from '../core/media.js';
 import { classifyQuery, resolveNip05, profileMatches } from '../core/lookup.js';
 import { normalizeStore, upsertAccount, removeAccount, findAccount } from '../core/accounts.js';
-import { VIDEO_KINDS, CATEGORIES, COUNTRIES, FORMAT_SINGULAR, STYLE_SINGULAR, buildVideoEvent, parseVideoEvent, formFromEvent, isEditable, isSelected } from '../core/video-event.js';
+import { VIDEO_KINDS, CATEGORY_TAGS, CATEGORIES, COUNTRIES, FORMAT_SINGULAR, STYLE_SINGULAR, buildVideoEvent, parseVideoEvent, formFromEvent, isEditable, isSelected } from '../core/video-event.js';
 import { planEpisodes, blocksFromItems, commonExtras, baseTitle, MAX_EPISODES } from '../core/episodes.js';
 import { LANGUAGES, languageText } from '../core/languages.js';
 import { FILTER_LANGUAGES, matchesLanguage } from '../core/language-filter.js';
@@ -419,6 +419,36 @@ const freeSeal = () => h('button', {
 }, h('span', { 'aria-hidden': 'true' }, '✓'));
 
 const grid = (items) => h('div', { class: 'grid' }, items.map(card));
+// Seções que abrem e fecham ao tocar no título; a escolha fica guardada.
+function fold(id, title, children) {
+  const folds = load('homeFolds', {});
+  const body = h('div', { class: 'fold-body', hidden: folds[id] === false }, children);
+  const toggle = h('button', { type: 'button', class: 'fold-toggle', 'aria-expanded': String(folds[id] !== false) }, h('span', null, title), icon('chevron'));
+  toggle.addEventListener('click', () => {
+    const open = body.hidden;
+    body.hidden = !open;
+    toggle.setAttribute('aria-expanded', String(open));
+    save('homeFolds', { ...load('homeFolds', {}), [id]: open });
+  });
+  return h('section', { class: 'fold' }, h('h2', null, toggle), body);
+}
+
+// A ordem das hashtags muda a cada abertura do app, mas não ao atualizar o Início nem ao voltar do segundo plano.
+const TAG_SEED = Math.floor(Math.random() * 2 ** 32);
+const tagRank = (tag) => { let x = TAG_SEED; for (const ch of tag) x = Math.imul(x ^ ch.charCodeAt(0), 2654435761) >>> 0; return x; };
+const HIDDEN_TAGS = new Set(['equinox', STREMSTR_TAG, ...Object.values(CATEGORY_TAGS).flat()]);
+
+/** Uma fileira por hashtag que tenha ao menos dois títulos. */
+function hashtagRows(items) {
+  const groups = new Map();
+  for (const item of items) for (const tag of new Set(item.tags || [])) {
+    if (HIDDEN_TAGS.has(tag)) continue;
+    if (!groups.has(tag)) groups.set(tag, []);
+    groups.get(tag).push(item);
+  }
+  return [...groups].filter(([, list]) => list.length >= 2).sort((x, y) => tagRank(x[0]) - tagRank(y[0])).map(([tag, list]) => row(`#${tag}`, list));
+}
+
 const row = (title, items) => items.length ? h('section', null, h('h2', null, title), h('div', { class: 'row' }, items.slice(0, 20).map(card))) : null;
 const header = (title) => h('header', { class: 'top' }, h('button', { class: 'icon', 'aria-label': t('Back'), onclick: back }, '‹'), h('h1', null, title));
 
@@ -466,6 +496,24 @@ function hashtagPills(item) {
     type: 'button', class: 'hashtag', onclick: () => { stack = [{ name: 'home' }, { name: 'search', query: `#${tag}` }]; render(); window.scrollTo(0, 0); },
   }, `#${tag}`)));
 }
+/**
+ * Exclui publicações próprias: primeiro troca cada título por um registro vazio (mesmo endereço, sem título nem fonte),
+ * para que relays que ignoram o pedido de exclusão deixem de listá-lo no Equinox; depois envia o pedido NIP-09.
+ */
+async function retireEvents(events) {
+  for (const ev of events) {
+    if (ev.kind < 30000 || ev.kind >= 40000) continue; // só endereçáveis podem ser substituídos
+    const d = ev.tags.find((tag) => tag[0] === 'd')?.[1];
+    if (d === undefined) continue;
+    await publish({ kind: ev.kind, created_at: Math.max(now(), ev.created_at + 1), tags: [['d', d], ['alt', 'Deleted video post']], content: '' });
+  }
+  const tags = [...events.map((ev) => ['e', ev.id]),
+    ...events.filter((ev) => ev.kind >= 30000 && ev.kind < 40000).map((ev) => ['a', `${ev.kind}:${ev.pubkey}:${ev.tags.find((tag) => tag[0] === 'd')?.[1] || ''}`]),
+    ['k', String(events[0].kind)]];
+  const { event } = await publish({ kind: 5, created_at: now(), tags, content: '' });
+  catalog.addEvent(event);
+}
+
 /** Campos do conjunto que só valem para um episódio existente se a pessoa os mudou. */
 const SET_FIELDS = ['series', 'style', 'country', 'language', 'languageName', 'hashtags', 'summary', 'nsfw', 'free', 'image', 'originUrl', 'officialUrl'];
 
@@ -546,9 +594,7 @@ async function publishEpisodes(form, base, existing, state, { byNumber = false, 
       done += 1;
     }
     if (leftover.length) {
-      const tags = [...leftover.map((ev) => ['e', ev.id]), ...leftover.map((ev) => ['a', `${ev.kind}:${ev.pubkey}:${ev.tags.find((x) => x[0] === 'd')?.[1] || ''}`]), ['k', String(leftover[0].kind)]];
-      const { event } = await publish({ kind: 5, created_at: now(), tags, content: '' });
-      catalog.addEvent(event);
+      await retireEvents(leftover);
     }
   } catch (error) {
     throw new Error(done ? t('{done} of {total} episodes were published before an error: {message}', { done, total: changed.length, message: error.message }) : error.message);
@@ -750,7 +796,10 @@ const screens = {
       // Em "Tudo": cada título uma vez, no tipo (se tiver) ou no formato; no fim, as seções por país de origem.
       else {
         page.append(...Object.entries(CATEGORIES).map(([key, label]) => row(t(label), categorized.filter((i) => i.category === key))).filter(Boolean));
-        page.append(...countryCodes().filter((code) => COUNTRY_SECTIONS[code]).map((code) => row(t(COUNTRY_SECTIONS[code]), categorized.filter((i) => i.country === code))).filter(Boolean));
+        const byCountry = countryCodes().filter((code) => COUNTRY_SECTIONS[code]).map((code) => row(t(COUNTRY_SECTIONS[code]), categorized.filter((i) => i.country === code))).filter(Boolean);
+        if (byCountry.length) page.append(fold('country', t('Productions by country'), byCountry));
+        const byTag = hashtagRows(categorized);
+        if (byTag.length) page.append(fold('hashtags', t('Categories'), byTag));
       }
     }
     return page;
@@ -948,11 +997,8 @@ const screens = {
       actions.push(h('button', { class: 'btn ghost', onclick: async (e) => {
         const button = e.currentTarget;
         if (button.dataset.armed !== '1') { button.dataset.armed = '1'; button.textContent = t('Tap again to delete'); return; }
-        const tags = [['e', active.id], ['k', String(active.kind)]];
-        if (active.address) tags.push(['a', active.address]);
         try {
-          const { event } = await publish({ kind: 5, created_at: now(), tags, content: '' });
-          catalog.addEvent(event);
+          await retireEvents([active.event]);
           toast(t('Deletion request sent. Not every relay is required to delete.'));
           back();
         } catch (error) { toast(error.message); }
@@ -983,7 +1029,7 @@ const screens = {
     const episodeList = episodes.length > 1 ? h('section', { class: 'files episodes' }, h('h3', null, t('Episodes ({count})', { count: episodes.length })), episodes.map((ep) => {
       const open = h('button', {
         class: 'file', 'aria-pressed': String(ep.id === active.id), onclick: () => { state.active = ep; render(); window.scrollTo(0, 0); },
-      }, `T${ep.season ?? 1}${ep.episode === null ? '' : ` E${ep.episode}`} · ${ep.title}`);
+      }, `T${ep.season ?? 1}${ep.episode === null ? '' : `E${ep.episode}`} · ${ep.title.replace(/ · [^·]+ \d+$/, '')}`);
       const mine = ep.event && signer?.pubkey === ep.pubkey && isEditable(ep);
       if (!mine) return open;
       const pencil = h('button', { type: 'button', class: 'btn ghost episode-edit', 'aria-label': t('Edit episode {title}', { title: ep.title }), title: t('Edit this episode'), onclick: () => go('publish', { editing: ep.event }) }, icon('edit'));
@@ -1011,6 +1057,8 @@ const screens = {
     const editing = state.editing || null;
     const existing = (state.editingSet || []).map((ev) => ({ ev, item: parseVideoEvent(ev) })).sort((x, y) => compareEpisodes(x.item, y.item)).map((x) => x.ev);
     const wholeSeries = existing.length > 0;
+    // Um episódio só (✎ da lista): formulário enxuto, sem categoria, fontes, capa, sinopse e hashtags.
+    const episodeEdit = Boolean(editing && parseVideoEvent(editing)?.series);
     const form = (state.form ||= wholeSeries ? setForm(existing) : editing ? formFromEvent(editing) : { category: 'filme', language: '', blocks: [newBlock()] });
     state.base ||= snapshot(form);
     const field = (label, name, el) => {
@@ -1069,10 +1117,12 @@ const screens = {
       state.confirmed = 0;
     };
     countLeftover();
+    const seriesNameField = field(t('Series name (use the same on every episode)'), 'series', h('input', {}));
+    const numbersPair = h('div', { class: 'pair' }, field(t('Season'), 'season', h('input', { inputmode: 'numeric' })), field(t('Episode'), 'episode', h('input', { inputmode: 'numeric' })));
     const episodeBox = h('div', null,
-      field(t('Series name (use the same on every episode)'), 'series', h('input', {})),
+      seriesNameField,
       editing
-        ? h('div', { class: 'pair' }, field(t('Season'), 'season', h('input', { inputmode: 'numeric' })), field(t('Episode'), 'episode', h('input', { inputmode: 'numeric' })))
+        ? numbersPair
         : h('div', null, blocksBox,
           h('button', { type: 'button', class: 'btn ghost wide', onclick: () => { form.blocks.push(newBlock(nextSeason())); paintBlocks(); } }, t('Add another season')),
           h('p', { class: 'muted' }, t('One link per line is one episode, numbered from “First episode”. The episode links always come first; the other video sources are added after them.')),
@@ -1108,8 +1158,8 @@ const screens = {
           const lines = (draft.links || '').split(/\s+/).filter(Boolean);
           draft.links = [...new Set([...lines, result.url])].join('\n');
         }) },
-        { id: 'cover', kind: 'image', label: t('Upload cover image'), done: finished((draft, result) => { draft.image = result.url; }) },
-      ] });
+        episodeEdit ? null : { id: 'cover', kind: 'image', label: t('Upload cover image'), done: finished((draft, result) => { draft.image = result.url; }) },
+      ].filter(Boolean) });
     }
     return h('div', null, editing || wholeSeries ? header(t(wholeSeries ? 'Edit series' : 'Edit post')) : h('header', { class: 'top' }, h('h1', null, t('Publish'))),
       h('p', { class: 'muted' }, t('Paste links from YouTube, Vimeo, Dailymotion, OK.ru, Odysee, Internet Archive, pomf or https video files, or upload your own to a media server.')),
@@ -1146,10 +1196,12 @@ const screens = {
           go('detail', { item: saved, active: saved });
         } catch (error) { toast(error.message); } finally { submit.disabled = false; }
       } },
-      field(t('Title'), 'title', h('input', { maxlength: '200' })), wholeSeries ? null : category, style, country, episodeBox, language, languageNameField, links, detected, originField, officialField,
-      field(t('Cover (https link, optional)'), 'image', h('input', { type: 'url' })),
-      field(t('Synopsis'), 'summary', h('textarea', { rows: '4' })),
-      field('Hashtags', 'hashtags', h('input', { placeholder: t('action scifi') })),
+      field(t('Title'), 'title', h('input', { maxlength: '200' })),
+      ...(episodeEdit ? [numbersPair, links, detected, seriesNameField, style, country, language, languageNameField] : [
+        wholeSeries ? null : category, style, country, episodeBox, language, languageNameField, links, detected, originField, officialField,
+        field(t('Cover (https link, optional)'), 'image', h('input', { type: 'url' })),
+        field(t('Synopsis'), 'summary', h('textarea', { rows: '4' })),
+        field('Hashtags', 'hashtags', h('input', { placeholder: t('action scifi') }))]),
       h('label', { class: 'check' }, nsfw, t('Adult or sensitive content')),
       h('label', { class: 'check' }, free, freeLabel()),
       submit));

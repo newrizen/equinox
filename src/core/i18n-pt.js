@@ -171,6 +171,7 @@ export const PT = {
   'Add at least one episode link.': 'Coloque pelo menos um link de episódio.',
   'Nothing changed.': 'Nada mudou.', '{count} episodes saved.': '{count} episódios salvos.',
   'Edit series': 'Editar série', 'Edit episode {title}': 'Editar o episódio {title}', 'Edit this episode': 'Editar só este episódio',
+  'Productions by country': 'Produções por país', 'Categories': 'Categorias',
   'Publish on Nostr': 'Publicar no Nostr', 'Remove from Favorites': 'Retirar dos favoritos',
   'Your list is saved privately on Nostr and restored here automatically.': 'Sua lista é salva em privado no Nostr e restaurada aqui automaticamente.',
   'Restoring your list from Nostr…': 'Restaurando sua lista do Nostr…',

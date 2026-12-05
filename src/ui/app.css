@@ -210,3 +210,10 @@ body.pip #app, body.pip #nav, body.pip #toast { display:none; }
 
 /* Séries: uma caixa por temporada */
 .season-block { border:1px solid var(--line); border-radius:12px; padding:10px; margin:10px 0; min-width:0; }
+
+/* Início: seções que abrem e fecham */
+.fold-toggle { display:flex; align-items:center; justify-content:space-between; gap:8px; width:100%; background:none; border:0; padding:0; margin:0; color:inherit; font:inherit; text-align:left; cursor:pointer; }
+.fold-toggle .ico { width:20px; height:20px; transition:transform .15s; }
+.fold-toggle[aria-expanded="false"] .ico { transform:rotate(-90deg); }
+.fold-body[hidden] { display:none; }
+.fold-body > section:first-child h2 { margin-top:8px; }
