@@ -1,5 +1,11 @@
 # Mudanças
 
+## 1.7.0
+
+- **Novo logo**, sempre redondo: o app usa um disco (PNG com cantos transparentes) no cabeçalho e no login, e o ícone adaptativo do Android é um disco com fundo transparente dentro da zona segura, então não vira quadrado em nenhum launcher. `scripts/make-icons.py` gera os tamanhos a partir de `src/ui/logo.png`.
+- **Excluir post, de verdade:** o registro vazio que substitui o post agora leva a tag `t=equinox`, então os relays o devolvem nas buscas do catálogo. O catálogo passou a entender esse registro (some o post e recusa cópias antigas vindas de outros relays), e o post excluído é bloqueado neste aparelho, mesmo que algum relay ainda o tenha.
+- **Categorias do Início:** com um idioma aplicado, some a seção de hashtag cujos títulos têm todos outro idioma declarado.
+
 ## 1.6.9
 
 - **Excluir um post agora também o tira do Equinox.** Além do pedido NIP-09 (kind 5), o app publica antes um evento de substituição vazio (mesmo `d`, sem conteúdo) por cima do post, porque muitos relays ignoram o kind 5. Vale para posts do Equinox (endereçáveis); posts kind 1 do Stremstr só ganham o pedido de exclusão. Com o Amber, excluir pede duas aprovações.

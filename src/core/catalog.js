@@ -5,21 +5,41 @@ import { COUNTRIES } from './video-event.js';
 import { LANGUAGES } from './languages.js';
 import { t } from './i18n.js';
 
+// Posts que o próprio usuário excluiu neste aparelho: nunca voltam, mesmo que algum relay ainda os tenha.
+const blocked = new Set();
+export const blockPosts = (keys) => keys.forEach((k) => k && blocked.add(k));
+export const blockedPosts = () => [...blocked];
+
 export class Catalog {
   constructor() {
     this.items = new Map(); // chave: endereço (kinds 34235/6) ou id
     this.deletions = [];
+    this.tombstones = new Map(); // endereço -> created_at do registro vazio que substituiu o post
   }
 
   addEvent(ev) {
     if (ev?.kind === 5) { this.addDeletion(ev); return false; }
     const item = parseVideoEvent(ev);
+    if (!item && ev?.kind >= 30000 && ev.kind < 40000 && !ev.content) {
+      const d = ev.tags?.find((x) => x[0] === 'd')?.[1];
+      if (d !== undefined) this.addTombstone(`${ev.kind}:${ev.pubkey}:${d}`, ev.created_at);
+      return false;
+    }
     if (!item || !isSelected(item) || this.deletions.some((d) => isDeletedBy(item, d))) return false;
+    if (blocked.has(item.id) || (item.address && blocked.has(item.address))) return false;
     const key = item.address || item.id;
+    if (item.address && (this.tombstones.get(item.address) ?? -1) >= item.createdAt) return false;
     const current = this.items.get(key);
     if (current && current.createdAt >= item.createdAt) return false;
     this.items.set(key, item);
     return true;
+  }
+
+  addTombstone(address, createdAt) {
+    if ((this.tombstones.get(address) ?? -1) >= createdAt) return;
+    this.tombstones.set(address, createdAt);
+    const item = this.items.get(address);
+    if (item && item.createdAt <= createdAt) this.items.delete(address);
   }
 
   addDeletion(ev) {

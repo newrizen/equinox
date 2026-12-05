@@ -55,7 +55,7 @@ public class MainActivity extends Activity {
         ASSETS.put("/index.html", "text/html");
         ASSETS.put("/app.js", "text/javascript");
         ASSETS.put("/app.css", "text/css");
-        ASSETS.put("/logo.svg", "image/svg+xml");
+        ASSETS.put("/logo.png", "image/png");
     }
 
     private FrameLayout root;

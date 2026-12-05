@@ -1,16 +1,16 @@
-"""Gera os PNGs do ícone a partir de src/ui/logo.svg (só precisa rodar se o logo mudar)."""
+"""Gera os ícones do app a partir de src/ui/logo.png (disco redondo em PNG). Só precisa rodar se o logo mudar.
+O ícone adaptativo usa um disco que cabe na zona segura (72dp de 108dp), com fundo transparente: assim
+o ícone é sempre redondo, qualquer que seja a máscara do launcher."""
 from pathlib import Path
-from playwright.sync_api import sync_playwright
+from PIL import Image
 
-svg = Path("src/ui/logo.svg").read_text()
-with sync_playwright() as p:
-    page = p.chromium.launch().new_page()
-    for density, scale in {"mdpi": 1, "hdpi": 1.5, "xhdpi": 2, "xxhdpi": 3, "xxxhdpi": 4}.items():
-        # (arquivo, lado em dp, escala do desenho, fundo)
-        for name, dp, zoom, bg in (("ic_launcher", 48, 1.15, "#0b0c16"), ("ic_foreground", 108, 0.82, "transparent")):
-            size = round(dp * scale)
-            page.set_viewport_size({"width": size, "height": size})
-            page.set_content(f"<style>html,body{{margin:0;background:{bg};overflow:hidden}}svg{{display:block;width:{size}px;height:{size}px;transform:scale({zoom})}}</style>{svg}")
-            out = Path(f"android/res/mipmap-{density}/{name}.png")
-            out.parent.mkdir(parents=True, exist_ok=True)
-            page.screenshot(path=str(out), omit_background=True)
+logo = Image.open("src/ui/logo.png").convert("RGBA")
+for density, scale in {"mdpi": 1, "hdpi": 1.5, "xhdpi": 2, "xxhdpi": 3, "xxxhdpi": 4}.items():
+    out = Path(f"android/res/mipmap-{density}")
+    out.mkdir(parents=True, exist_ok=True)
+    legacy = round(48 * scale)
+    logo.resize((legacy, legacy), Image.LANCZOS).save(out / "ic_launcher.png", optimize=True)
+    canvas, disc = round(108 * scale), round(70 * scale)
+    fg = Image.new("RGBA", (canvas, canvas), (0, 0, 0, 0))
+    fg.paste(logo.resize((disc, disc), Image.LANCZOS), ((canvas - disc) // 2,) * 2)
+    fg.save(out / "ic_foreground.png", optimize=True)

@@ -5,7 +5,7 @@ import { privateListTemplate, publicListTemplate, readPrivateList, listRefs, mat
 import { bridge } from './native.js';
 import { load, save } from './store.js';
 import { dock } from './dock.js';
-import { Catalog, groupSeries, keyOf, seriesKey, compareEpisodes } from '../core/catalog.js';
+import { Catalog, blockPosts, blockedPosts, groupSeries, keyOf, seriesKey, compareEpisodes } from '../core/catalog.js';
 import { createProfileStore, avatar, picture } from './profiles.js';
 import { createSocial } from './social.js';
 import { richText } from './richtext.js';
@@ -13,7 +13,7 @@ import { createUploadPanel } from './uploader.js';
 import { userServers, SERVER_LIST_KIND } from '../core/media.js';
 import { classifyQuery, resolveNip05, profileMatches } from '../core/lookup.js';
 import { normalizeStore, upsertAccount, removeAccount, findAccount } from '../core/accounts.js';
-import { VIDEO_KINDS, CATEGORY_TAGS, CATEGORIES, COUNTRIES, FORMAT_SINGULAR, STYLE_SINGULAR, buildVideoEvent, parseVideoEvent, formFromEvent, isEditable, isSelected } from '../core/video-event.js';
+import { VIDEO_KINDS, CATEGORY_TAGS, CATEGORIES, COUNTRIES, FORMAT_SINGULAR, STYLE_SINGULAR, buildVideoEvent, parseVideoEvent, formFromEvent, isEditable, isSelected, addressOf } from '../core/video-event.js';
 import { planEpisodes, blocksFromItems, commonExtras, baseTitle, MAX_EPISODES } from '../core/episodes.js';
 import { LANGUAGES, languageText } from '../core/languages.js';
 import { FILTER_LANGUAGES, matchesLanguage } from '../core/language-filter.js';
@@ -32,6 +32,7 @@ const nav = document.getElementById('nav');
 const pool = new SimplePool();
 pool.trackRelays = true; // para saber quais relays têm cada título (dicas do naddr)
 const acceptedBy = new Map();
+blockPosts(load('deletedPosts', []));
 let catalog = new Catalog();
 const profiles = createProfileStore((filter) => pool.querySync(readRelays(), filter, { maxWait: 4000 }));
 let accounts = { accounts: [], active: null };
@@ -446,7 +447,9 @@ function hashtagRows(items) {
     if (!groups.has(tag)) groups.set(tag, []);
     groups.get(tag).push(item);
   }
-  return [...groups].filter(([, list]) => list.length >= 2).sort((x, y) => tagRank(x[0]) - tagRank(y[0])).map(([tag, list]) => row(`#${tag}`, list));
+  // Com um idioma aplicado, some a seção cujos títulos têm todos outro idioma declarado.
+  const other = (i) => settings.language && i.language && !['universal', 'other', settings.language].includes(i.language) && !(i.spoken || []).includes(settings.language);
+  return [...groups].filter(([, list]) => list.length >= 2 && !list.every(other)).sort((x, y) => tagRank(x[0]) - tagRank(y[0])).map(([tag, list]) => row(`#${tag}`, list));
 }
 
 const row = (title, items) => items.length ? h('section', null, h('h2', null, title), h('div', { class: 'row' }, items.slice(0, 20).map(card))) : null;
@@ -505,8 +508,11 @@ async function retireEvents(events) {
     if (ev.kind < 30000 || ev.kind >= 40000) continue; // só endereçáveis podem ser substituídos
     const d = ev.tags.find((tag) => tag[0] === 'd')?.[1];
     if (d === undefined) continue;
-    await publish({ kind: ev.kind, created_at: Math.max(now(), ev.created_at + 1), tags: [['d', d], ['alt', 'Deleted video post']], content: '' });
+    await publish({ kind: ev.kind, created_at: Math.max(now(), ev.created_at + 1), tags: [['d', d], ['t', 'equinox'], ['alt', 'Deleted video post']], content: '' });
   }
+  blockPosts(events.flatMap((ev) => [ev.id, addressOf(ev)]));
+  save('deletedPosts', blockedPosts().slice(-2000));
+  for (const ev of events) { const a = addressOf(ev); catalog.items.delete(a || ev.id); }
   const tags = [...events.map((ev) => ['e', ev.id]),
     ...events.filter((ev) => ev.kind >= 30000 && ev.kind < 40000).map((ev) => ['a', `${ev.kind}:${ev.pubkey}:${ev.tags.find((tag) => tag[0] === 'd')?.[1] || ''}`]),
     ['k', String(events[0].kind)]];
@@ -625,7 +631,7 @@ const screens = {
     const amberButton = h('button', { class: 'btn primary wide', onclick: () => loginWithAmber(amberButton) }, t('Sign in with Amber'));
     return h('div', { class: 'login' },
       state.adding ? header(t('Add account')) : null,
-      h('img', { src: 'logo.svg', alt: '', class: 'logo' }),
+      h('img', { src: 'logo.png', alt: '', class: 'logo' }),
       h('h1', null, 'Equinox'),
       h('p', null, t('Movies, series and anime on Nostr.')),
       amberButton,
@@ -750,7 +756,7 @@ const screens = {
     const page = h('div', null, h('header', { class: 'top brand' },
       // A logo e o nome são um botão só: tocar atualiza a página.
       h('h1', { class: 'brand-name' }, h('button', { type: 'button', class: 'brand-btn', title: t('Refresh'), onclick: refreshHome },
-        h('img', { src: 'logo.svg', alt: '' }), h('span', null, 'Equinox'))),
+        h('img', { src: 'logo.png', alt: '' }), h('span', null, 'Equinox'))),
       h('button', { class: 'icon', 'aria-label': t('Refresh'), onclick: refreshHome }, '↻'),
       signer ? h('button', { class: 'icon', 'aria-label': t('Switch account'), onclick: () => go('accounts') }, authorAvatar(signer.pubkey, '')) : null), chips);
     if (settings.language) page.append(h('p', { class: 'muted' }, languageNotice()));

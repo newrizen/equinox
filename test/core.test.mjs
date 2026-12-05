@@ -6,7 +6,7 @@ import { parseSource, pickArchiveFiles } from '../src/core/sources.js';
 import { COUNTRIES, buildVideoEvent, parseVideoEvent, formFromEvent } from '../src/core/video-event.js';
 import { languageText } from '../src/core/languages.js';
 import { naddrFor, shareLink } from '../src/core/share.js';
-import { Catalog, groupSeries } from '../src/core/catalog.js';
+import { Catalog, groupSeries, blockPosts } from '../src/core/catalog.js';
 import { AmberSigner, LocalSigner, decodeNsec, normalizePubkey } from '../src/core/signers.js';
 import { normalizeRelay } from '../src/core/relays.js';
 import { archiveSearchUrl, archiveDocToItem } from '../src/core/archive-search.js';
@@ -399,6 +399,21 @@ test('registro vazio de exclusão não é um título e some do catálogo', () =>
   const c = new Catalog();
   assert.equal(c.addEvent(mk({})), true);
   assert.equal(c.addEvent(tomb), false);
+});
+
+test('o registro vazio tira o post que já estava no catálogo e impede a volta de cópias antigas', () => {
+  const old = sign(buildVideoEvent({ title: 'Obra', category: 'filme', links: 'https://youtu.be/dQw4w9WgXcQ' }, 100, 'tt'));
+  const tomb = { kind: 34235, created_at: 200, pubkey: old.pubkey, tags: [['d', 'tt'], ['t', 'equinox']], content: '', id: 'y'.repeat(64), sig: 's' };
+  const c = new Catalog();
+  c.addEvent(old); assert.equal(c.items.size, 1);
+  c.addEvent(tomb); assert.equal(c.items.size, 0);
+  assert.equal(c.addEvent(old), false, 'cópia antiga vinda de outro relay não volta');
+});
+
+test('post bloqueado neste aparelho não entra no catálogo', () => {
+  const ev = sign(buildVideoEvent({ title: 'Obra', category: 'filme', links: 'https://youtu.be/dQw4w9WgXcQ' }, 100, 'bb'));
+  blockPosts([ev.id]);
+  assert.equal(new Catalog().addEvent(ev), false);
 });
 
 test('hashtags: "nome" e "#nome" viram a mesma "#nome" e a busca com # filtra só elas', () => {
