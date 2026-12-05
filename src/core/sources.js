@@ -12,6 +12,7 @@ export const SOURCE_LABELS = {
   okru: 'OK.ru',
   archive: 'Internet Archive',
   pomf: 'pomf',
+  anondrop: 'AnonDrop',
   nostr: 'Nostr',
 };
 
@@ -165,11 +166,13 @@ export function parseSource(raw, hint = {}) {
     if (result !== undefined) return result;
   }
   const isPomf = url.hostname === 'pomf2.lain.la';
+  const isAnon = url.hostname === 'anondrop.net' || url.hostname.endsWith('.anondrop.net');
   const extMime = mimeFromPath(url.pathname);
   // Servidores Blossom podem servir o arquivo sem extensão: aí vale o mime do imeta.
-  const mime = extMime || (isVideoMime(hint.mime) ? hint.mime : '');
+  // Links do AnonDrop não têm extensão fixa: sem mime no imeta, o player tenta como mp4.
+  const mime = extMime || (isVideoMime(hint.mime) ? hint.mime : '') || (isAnon && url.pathname.length > 1 && !/\.(jpe?g|png|gif|webp)$/i.test(url.pathname) ? 'video/mp4' : '');
   if (!mime) return null;
-  return { type: isPomf ? 'pomf' : 'nostr', player: 'video', url: url.href, src: url.href, mime, thumb: '' };
+  return { type: isPomf ? 'pomf' : isAnon ? 'anondrop' : 'nostr', player: 'video', url: url.href, src: url.href, mime, thumb: '' };
 }
 
 /** Escolhe os arquivos tocáveis da resposta de https://archive.org/metadata/{id} */

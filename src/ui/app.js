@@ -1168,7 +1168,7 @@ const screens = {
       ].filter(Boolean) });
     }
     return h('div', null, editing || wholeSeries ? header(t(wholeSeries ? 'Edit series' : 'Edit post')) : h('header', { class: 'top' }, h('h1', null, t('Publish'))),
-      h('p', { class: 'muted' }, t('Paste links from YouTube, Vimeo, Dailymotion, OK.ru, Odysee, Internet Archive, pomf or https video files, or upload your own to a media server.')),
+      h('p', { class: 'muted' }, t('Paste links from YouTube, Vimeo, Dailymotion, OK.ru, Odysee, Internet Archive, pomf, AnonDrop or https video files, or upload your own to a media server.')),
       state.uploader,
       h('form', { onsubmit: async (e) => {
         e.preventDefault();

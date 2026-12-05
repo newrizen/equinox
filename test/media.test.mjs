@@ -63,8 +63,8 @@ test('categorias: formato e tipo separados, curtas e publicações antigas', () 
   assert.equal(formFromEvent(old([['episode', '3']])).category, 'serie');
 });
 
-test('envio: pomf2 primeiro, Primal logo depois, LiberMedia antes de "outro servidor"', () => {
-  assert.deepEqual(MEDIA_SERVERS.map((s) => s.id), ['pomf2', 'primal', 'blossom.band', 'nostrcheck', 'nostrmedia', 'libermedia', 'custom']);
+test('envio: AnonDrop primeiro, depois pomf2, Primal logo depois, LiberMedia antes de "outro servidor"', () => {
+  assert.deepEqual(MEDIA_SERVERS.map((s) => s.id), ['anondrop', 'pomf2', 'primal', 'blossom.band', 'nostrcheck', 'nostrmedia', 'libermedia', 'custom']);
 });
 
 test('envio: Pomf não assina nada e manda o arquivo com nome genérico', async () => {
@@ -95,7 +95,7 @@ test('upload: arquivo enviado sem extensão continua tocável e leva hash e tama
 });
 
 test('upload: servidores, tipos de arquivo e hash em pedaços', async () => {
-  assert.equal(MEDIA_SERVERS[0].id, 'pomf2');
+  assert.equal(MEDIA_SERVERS[0].id, 'anondrop');
   assert.ok(MEDIA_SERVERS.every((s) => s.id === 'custom' || s.url.startsWith('https://')));
   assert.equal(normalizeServer('midia.example/caminho?x=1'), 'https://midia.example');
   for (const bad of ['', 'http://midia.example', 'javascript:alert(1)', 'localhost', 'https://usuario:senha@midia.example']) assert.equal(normalizeServer(bad), null, bad);
@@ -212,4 +212,17 @@ test('upload: cancelar interrompe antes da assinatura', async () => {
   controller.abort();
   await assert.rejects(uploadMedia({ file, mime: 'video/mp4', server: { url: 'https://midia.example', protocol: 'blossom' }, signal: controller.signal,
     sign: async () => assert.fail('não deveria assinar'), send: async () => assert.fail('não deveria enviar') }), (e) => e.cancelled === true);
+});
+
+test('envio: AnonDrop não assina, manda o campo "file" e aceita respostas em JSON ou texto', async () => {
+  const sent = [];
+  const server = findServer('anondrop');
+  const run = (reply) => uploadMedia({ file: Object.assign(new Blob([new Uint8Array([1, 2, 3])]), { name: 'capa.PNG' }), mime: 'image/png', server,
+    sign: async () => assert.fail('não deveria assinar'), send: async (request) => { sent.push(request); return reply; } });
+  const a = await run({ status: 200, text: JSON.stringify({ success: true, data: { file: { url: 'https://gcc.anondrop.net/abc/capa.png' } } }) });
+  assert.equal(a.url, 'https://gcc.anondrop.net/abc/capa.png');
+  assert.equal((await run({ status: 200, text: 'https://gcc.anondrop.net/xyz\n' })).url, 'https://gcc.anondrop.net/xyz');
+  assert.deepEqual([sent[0].method, sent[0].url, sent[0].fileField, sent[0].fileName], ['POST', 'https://gcc.anondrop.net/upload', 'file', 'equinox.png']);
+  await assert.rejects(run({ status: 200, text: 'ok' }), /Unreadable|https/);
+  await assert.rejects(run({ status: 200, text: 'http://gcc.anondrop.net/x' }), /Unreadable|https/);
 });

@@ -1,5 +1,11 @@
 # Mudanças
 
+## 1.7.1
+
+- **AnonDrop (gcc.anondrop.net)** é o primeiro servidor da lista de envio, com aviso de que não é do Nostr, é de terceiros, guarda arquivos gratuitos só enquanto são usados e verifica os envios. Serve para o vídeo e para a imagem de capa. O envio é `POST /upload` (campo `file`, sem conta nem assinatura) e a resposta é lida em JSON ou texto. **O formato de resposta não está documentado e não pôde ser testado; se falhar, "Detalhes técnicos" mostra o que o servidor respondeu.**
+- Links do `anondrop.net` são aceitos na lista de vídeos e tocados como vídeo mesmo sem extensão (a imagem não entra como vídeo). Aparecem como "AnonDrop".
+- O AnonDrop passa a ser o servidor padrão quando a pessoa não escolheu outro.
+
 ## 1.7.0
 
 - **Novo logo**, sempre redondo: o app usa um disco (PNG com cantos transparentes) no cabeçalho e no login, e o ícone adaptativo do Android é um disco com fundo transparente dentro da zona segura, então não vira quadrado em nenhum launcher. `scripts/make-icons.py` gera os tamanhos a partir de `src/ui/logo.png`.

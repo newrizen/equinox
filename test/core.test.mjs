@@ -181,6 +181,15 @@ test('busca no Archive não deixa o usuário injetar operadores', () => {
 
 const edit = (prev, changes, now = 5000) => sign(buildVideoEvent({ ...formFromEvent(prev), ...changes }, now, undefined, prev));
 
+test('links do AnonDrop tocam como vídeo mesmo sem extensão; imagem não', () => {
+  assert.equal(parseSource('https://gcc.anondrop.net/abc123').type, 'anondrop');
+  assert.equal(parseSource('https://gcc.anondrop.net/abc123').mime, 'video/mp4');
+  assert.equal(parseSource('https://gcc.anondrop.net/abc/filme.webm').mime, 'video/webm');
+  assert.equal(parseSource('https://gcc.anondrop.net/abc/capa.png'), null);
+  assert.equal(parseSource('https://gcc.anondrop.net/'), null);
+  assert.equal(parseSource('https://notanondrop.net/abc'), null);
+});
+
 test('rótulo pomf', async () => {
   const { SOURCE_LABELS } = await import('../src/core/sources.js');
   assert.equal(SOURCE_LABELS.pomf, 'pomf');

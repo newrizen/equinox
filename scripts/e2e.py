@@ -66,6 +66,9 @@ def route(r):
         return r.fulfill(body=images["capa" if "capa" in url else "foto"], content_type="image/png", headers=cors)
     if url.startswith("https://autor.example/.well-known/nostr.json"):
         return r.fulfill(json={"names": {"autor": fx["author"]["pubkey"]}}, headers=cors)
+    if url == "https://gcc.anondrop.net/upload":
+        uploads.append({"headers": r.request.headers, "body": r.request.post_data_buffer, "method": r.request.method})
+        return r.fulfill(json={"url": "https://gcc.anondrop.net/f/enviado123"}, headers=cors)
     if url == "https://pomf2.lain.la/upload.php":
         uploads.append({"headers": r.request.headers, "body": r.request.post_data_buffer, "method": r.request.method})
         return r.fulfill(json={"success": True, "files": [{"url": "https://pomf2.lain.la/f/enviado.webm"}]}, headers=cors)
@@ -960,12 +963,24 @@ with sync_playwright() as p:
     for label in ("Vimeo", "Dailymotion", "OK.ru"):
         expect(page.locator(".detected")).to_contain_text(label)
 
-    # pomf2 é o primeiro e o padrão, com o aviso; Primal vem logo após o pomf2; LiberMedia fica antes de "Outro servidor".
+    # AnonDrop é o primeiro e o padrão, com o aviso; pomf2 vem em seguida; Primal vem logo após o pomf2; LiberMedia fica antes de "Outro servidor".
     server = page.get_by_label("Servidor de mídia")
-    expect(server.locator("option")).to_have_text(["pomf2.lain.la", "Primal", "blossom.band (nostr.build)", "nostrcheck.me", "Nostrmedia", "LiberMedia", "Outro servidor"])
-    expect(server).to_have_value("pomf2")
-    expect(page.locator(".upload-panel p.notice").first).to_contain_text("Não exagere nos envios. O limite é de 1 GB por arquivo.")
+    expect(server.locator("option")).to_have_text(["gcc.anondrop.net (AnonDrop)", "pomf2.lain.la", "Primal", "blossom.band (nostr.build)", "nostrcheck.me", "Nostrmedia", "LiberMedia", "Outro servidor"])
+    expect(server).to_have_value("anondrop")
+    expect(page.locator(".upload-panel p.notice").first).to_contain_text("não é um servidor do Nostr e pertence a terceiros")
     video_input = page.locator('input[data-upload="video"]')
+    video_input.set_input_files(str(clip))
+    page.get_by_role("button", name="Enviar arquivo").click()
+    expect(page.get_by_label("Links do vídeo")).to_have_value(re.compile("https://gcc.anondrop.net/f/enviado123"), timeout=15000)
+    sent_anon = uploads[-1]
+    assert sent_anon["method"] == "POST" and "authorization" not in sent_anon["headers"]
+    if sent_anon["body"] is not None:
+        assert b'name="file"; filename="equinox.webm"' in sent_anon["body"]
+    ok("AnonDrop primeiro, com aviso e envio sem assinatura")
+    uploads.clear()
+    page.get_by_label("Links do vídeo").fill("")
+    server.select_option("pomf2")
+    expect(page.locator(".upload-panel p.notice").first).to_contain_text("Não exagere nos envios. O limite é de 1 GB por arquivo.")
     video_input.set_input_files(str(clip))
     expect(page.locator(".upload-status")).to_contain_text("não é um servidor do Nostr")
     page.screenshot(path=SHOTS / "29-pomf-aviso.png", full_page=True)
@@ -1012,7 +1027,7 @@ with sync_playwright() as p:
     if body is not None:
         assert body[:2] == b"\xff\xd8" and b"SEGREDO-GPS" not in body, "metadados da foto não foram removidos"
     assert uploads[-1]["headers"]["x-sha-256"] != hashlib.sha256(photo.read_bytes()).hexdigest()
-    expect(page.get_by_text("Envios recentes (3)")).to_be_visible()
+    expect(page.get_by_text("Envios recentes (4)")).to_be_visible()
     page.screenshot(path=SHOTS / "25-envio.png", full_page=True)
     ok("LiberMedia com saída pelo site; envio Blossom de vídeo e capa sem metadados" + (" (corpo conferido)" if body else " (hash conferido)"))
 
@@ -1090,7 +1105,7 @@ with sync_playwright() as p:
     server = page.get_by_label("Servidor de mídia")
     expect(server).to_have_value("list:https://midia.minha.example", timeout=15000)
     expect(page.locator(".upload-panel")).to_contain_text("Da sua lista de servidores")
-    expect(server.locator("option").first).to_have_text("pomf2.lain.la")
+    expect(server.locator("option").first).to_have_text("gcc.anondrop.net (AnonDrop)")
     expect(server.locator("option").nth(1)).to_have_text("midia.minha.example")
     expect(server.locator("option").nth(-2)).to_have_text("LiberMedia")
     page.locator('button[data-upload="video"]').click()

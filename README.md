@@ -16,7 +16,7 @@ Cliente **Nostr** para Android no formato de plataforma de **filmes, séries e a
 - Início com destaque e fileiras de Filmes, Séries, Curtas, Anime, Animação e Documentários; foto e nome no cartão abrem o perfil de quem publicou
 - Séries com temporadas e episódios agrupados por autor
 - Seção **Documentários** (Nostr e Internet Archive) e seções **Internet** e **Clássicos**, com busca ao vivo no Internet Archive
-- Envio dos seus vídeos e imagens ao pomf2.lain.la (fora do Nostr) ou a um servidor de mídia do Nostr ([detalhes](docs/PROTOCOL.md#envio-de-arquivos))
+- Envio dos seus vídeos e imagens ao AnonDrop ou pomf2.lain.la (fora do Nostr) ou a um servidor de mídia do Nostr ([detalhes](docs/PROTOCOL.md#envio-de-arquivos))
 - Seleção do Nostr: regra do [Stremstr](https://github.com/silencesoft/stremstr) e publicações do Equinox ([detalhes](docs/PROTOCOL.md#seleção-do-catálogo))
 - Seções do Início por país de origem (Brasil e EUA), escolhido ao publicar
 - Comentários, sinopses e biografias com links clicáveis, @pessoas (npub) e janelas de títulos (naddr)
@@ -48,6 +48,7 @@ Cliente **Nostr** para Android no formato de plataforma de **filmes, séries e a
 | OK.ru | Player incorporado; vídeos privados ou bloqueados não tocam |
 | Internet Archive | `<video>` com o arquivo escolhido pela API de metadados; player incorporado como reserva |
 | pomf (pomf2.lain.la) | `<video>` com o link direto |
+| AnonDrop (anondrop.net) | `<video>` com o link direto |
 | Nostr (nostr.build, Blossom etc.) | `<video>` com link https direto; HLS via hls.js quando necessário |
 
 Formatos que tocam dependem do WebView do aparelho. MP4 (H.264/AAC) e WebM são as escolhas seguras. MKV, MOV e OGV podem falhar.

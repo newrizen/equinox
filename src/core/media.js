@@ -19,6 +19,8 @@ export const HTTP_AUTH_KIND = 27235;
 // "auto": o app pergunta ao servidor qual protocolo ele aceita.
 // As notas repetem o que cada serviço anunciava quando a versão foi feita; podem mudar.
 export const MEDIA_SERVERS = [
+  { id: 'anondrop', name: 'gcc.anondrop.net (AnonDrop)', url: 'https://gcc.anondrop.net', protocol: 'anondrop', warn: true,
+    note: 'AnonDrop is not a Nostr server and is run by a third party. Free files stay only while they are being used, so videos nobody watches may disappear, and uploads are scanned for malicious content. Equinox could not confirm the upload format with the service; if it fails, upload on the AnonDrop website and paste the link here.' },
   { id: 'pomf2', name: 'pomf2.lain.la', url: 'https://pomf2.lain.la', protocol: 'pomf', maxBytes: 1024 ** 3, warn: true,
     note: 'Please do not overdo uploads. The limit is 1 GB per file. This is not a Nostr server, so it is more likely to go offline.' },
   { id: 'primal', name: 'Primal', url: 'https://blossom.primal.net', protocol: 'blossom', note: 'Limits are set by the provider.' },
@@ -187,6 +189,25 @@ export function readPomf(text) {
   return { url: publicUrl(data?.files?.[0]?.url), sha256: '' };
 }
 
+/** AnonDrop: a resposta não é documentada. Aceita JSON (url, link, file…) ou texto com o endereço https. */
+export function readAnondrop(text) {
+  const raw = String(text || '').trim();
+  let found = '';
+  try {
+    const walk = (value, depth = 0) => {
+      if (found || depth > 4 || value == null) return;
+      if (typeof value === 'string') { if (/^https:\/\//i.test(value.trim())) found = value.trim(); return; }
+      if (typeof value !== 'object') return;
+      for (const key of ['url', 'link', 'direct', 'direct_url', 'download', 'download_url', 'file', 'files', 'data', 'result']) walk(value[key], depth + 1);
+      for (const item of Array.isArray(value) ? value : Object.values(value)) walk(item, depth + 1);
+    };
+    walk(JSON.parse(raw));
+  } catch { /* texto puro */ }
+  if (!found) found = /https:\/\/[^\s"'<>]+/.exec(raw)?.[0] || '';
+  if (!found) throw new Error(t('Unreadable reply from the media server.'));
+  return { url: publicUrl(found), sha256: '' };
+}
+
 const EXTENSIONS = {
   'image/jpeg': 'jpg', 'image/png': 'png', 'image/gif': 'gif', 'image/webp': 'webp',
   'video/mp4': 'mp4', 'video/webm': 'webm', 'video/quicktime': 'mov', 'video/x-matroska': 'mkv', 'video/3gpp': '3gp',
@@ -283,6 +304,15 @@ export async function uploadMedia({ file, mime, server, sign, send, hasher = (on
         onProgress: (fraction) => (fraction >= 1 ? onStage('processing') : onStage('uploading', fraction)) });
       if (!ok(reply)) throw refusal(reply);
       return { url: readPomf(reply.text).url, mime, sha256: '', size, protocol };
+    }
+    // AnonDrop também não é do Nostr: envio anônimo, sem assinatura.
+    if (protocol === 'anondrop') {
+      onStage('uploading', 0);
+      const reply = await call({ method: 'POST', url: `${server.url}/upload`, headers: {}, file, mime, fields: {},
+        fileField: 'file', fileName: neutralName(file.name, mime),
+        onProgress: (fraction) => (fraction >= 1 ? onStage('processing') : onStage('uploading', fraction)) });
+      if (!ok(reply)) throw refusal(reply);
+      return { url: readAnondrop(reply.text).url, mime, sha256: '', size, protocol };
     }
     onStage('signing');
     const template = protocol === 'nip96' ? httpAuth(apiUrl, 'POST', hash, clock()) : blossomAuth(hash, server.url, clock());

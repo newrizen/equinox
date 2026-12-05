@@ -118,18 +118,21 @@ A página de usuário mostra os títulos dele que fazem parte da seleção e que
 
 | Servidor | Protocolo |
 |---|---|
-| pomf2.lain.la (primeiro da lista) | Pomf |
+| gcc.anondrop.net (primeiro da lista) | AnonDrop |
+| pomf2.lain.la | Pomf |
 | Servidores da sua lista (kind 10063) | Blossom |
 | blossom.band, Primal, nostrcheck.me, Nostrmedia | Blossom |
 | LiberMedia | automático |
 | Outro (endereço `https` digitado) | automático |
+
+**gcc.anondrop.net não é um servidor do Nostr.** O envio é `POST /upload`, multipart, campo `file`, sem chave, assinatura nem autorização (o que a página pública descreve). O formato da resposta não é documentado: o app aceita JSON com um endereço `https` (`url`, `link`, `file`, `data`…) ou texto com o endereço. O vídeo publicado não leva a tag `x`. Links `anondrop.net` sem extensão tocam como `video/mp4` na ausência do mime no `imeta`. Não foi possível testar contra o serviço real.
 
 **pomf2.lain.la não é um servidor do Nostr.** O envio é `POST /upload.php`, multipart, campo `files[]`, sem assinatura nem autorização; a resposta é `{success, files:[{url}]}`. O app recusa arquivos acima de 1 GiB e avisa para não exagerar nos envios. O arquivo vai com um nome genérico (`equinox.mp4`, por exemplo). O vídeo publicado não leva a tag `x`, porque o servidor não confirma o SHA-256. O formato foi tirado da documentação do software Pomf e de ferramentas de terceiros.
 
 No Android, o arquivo é lido, resumido (SHA-256) e enviado pelo código nativo (`MediaTransport.java`). Assim o envio não depende de CORS, e o app recebe o código HTTP e o motivo da recusa. Em caso de erro, "Detalhes técnicos" mostra cada pedido e resposta, sem o cabeçalho de autorização.
 
 - **Modo automático:** primeiro Blossom (`HEAD /upload`); o NIP-96 só é procurado se o servidor não responder como Blossom. Se nenhum responder, nada é assinado nem enviado. O envio do site do LiberMedia (`/api/upload`, com sessão própria) **não** é usado; o suporte do LiberMedia aos protocolos abertos não foi confirmado.
-- **Lista do usuário (BUD-03, NIP-B7):** os servidores do `kind:10063` aparecem logo depois do pomf2. Sem uma escolha anterior, o primeiro da lista do usuário vem selecionado; sem lista, o pomf2. O Equinox não cria nem altera essa lista.
+- **Lista do usuário (BUD-03, NIP-B7):** os servidores do `kind:10063` aparecem logo depois do primeiro item (AnonDrop). Sem uma escolha anterior, o primeiro da lista do usuário vem selecionado; sem lista, o AnonDrop. O Equinox não cria nem altera essa lista.
 - **Pré-checagem (BUD-06):** `HEAD /upload` com hash, tipo e tamanho. Respostas 402, 403, 413 e 415 encerram o envio antes de o arquivo sair do aparelho.
 - **Autorização (BUD-11):** kind 24242 limitada ao hash, ao servidor e a uma hora. **Desvio consciente:** a especificação exige base64url, mas há servidores em uso que só leem o base64 comum (no código do servidor do Primal, por exemplo). O app testa o base64 comum e, se recusado, o base64url.
 - **Envio (BUD-02):** `PUT /upload` com `Content-Type`, `Content-Length` e `X-SHA-256`.
