@@ -25,6 +25,8 @@ import { STREMSTR_TAG, STREMSTR_RELAYS, SEARCH_RELAYS } from '../core/selection.
 import { ARCHIVE_SHELVES, archiveSearchUrl, archiveDocToItem } from '../core/archive-search.js';
 import { t, setUiLanguage, uiLanguage, UI_LANGUAGES } from '../core/i18n.js';
 import { buildProfileEvent, profileForm, parseProfile, latestEvent, lightningTarget } from '../core/profile.js';
+import { readCachedEvents, writeCachedEvents, clearCachedEvents } from './cache.js';
+import { buildDirectMessage, dmRelaysFrom, DM_RELAYS_KIND, MAX_SUGGESTION } from '../core/dm.js';
 import { REPO_URL, EQUINOX_DONATION, EQUINOX_NPUB, EQUINOX_LIBERMEDIA, AMBER_RELEASES_URL, AMBER_FDROID_URL } from '../core/links.js';
 
 const root = document.getElementById('app');
@@ -57,6 +59,22 @@ let social = null;
 let subscriptions = [];
 let loading = false;
 let renderTimer = null;
+let cacheTimer = null;
+
+// Guarda os títulos para a próxima abertura; depois de uma pausa, para não gravar a cada evento.
+function scheduleCacheSave() {
+  clearTimeout(cacheTimer);
+  cacheTimer = setTimeout(() => writeCachedEvents([...catalog.items.values()].map((i) => i.event).filter(Boolean)), 4000);
+}
+
+// Primeira abertura da sessão: mostra o que estava guardado enquanto os relays respondem.
+async function restoreCache(target) {
+  const events = await readCachedEvents();
+  if (!events.length || target !== catalog) return;
+  let added = 0;
+  for (const ev of events) if (catalog.addEvent(ev)) added += 1;
+  if (added) scheduleRender();
+}
 
 // ---------- Rede ----------
 
@@ -75,11 +93,11 @@ function startFeed() {
     let done = false;
     subscriptions.push(pool.subscribeMany(relays, filter, {
       maxWait: 7000,
-      onevent: (ev) => { if (catalog.addEvent(ev)) scheduleRender(); },
+      onevent: (ev) => { if (catalog.addEvent(ev)) { scheduleRender(); scheduleCacheSave(); } },
       oneose: () => {
         if (done) return;
         done = true;
-        if (--remaining === 0) { loading = false; loadDeletions(); scheduleRender(); }
+        if (--remaining === 0) { loading = false; loadDeletions(); scheduleRender(); scheduleCacheSave(); }
       },
     }));
   }
@@ -94,6 +112,7 @@ async function loadDeletions() {
   const events = await pool.querySync(readRelays(), { kinds: [5], authors, limit: 500 }, { maxWait: 6000 });
   events.forEach((ev) => catalog.addEvent(ev));
   scheduleRender();
+  scheduleCacheSave(); // grava já sem os títulos excluídos
 }
 
 async function publish(template) {
@@ -132,6 +151,38 @@ const displayName = (profile, pubkey) => String(profile.display_name || profile.
   || `${nip19.npubEncode(pubkey).slice(0, 12)}…`;
 
 /** "Doar ao Equinox" e o perfil do Equinox no LiberMedia, lado a lado e do mesmo tamanho. */
+/** "Enviar sugestão": mensagem direta (NIP-17) para o perfil do Equinox. */
+function suggestionBox() {
+  const to = nip19.decode(EQUINOX_NPUB).data;
+  const input = h('textarea', { maxlength: String(MAX_SUGGESTION), rows: '5', 'aria-label': t('Your suggestion'), placeholder: t('Write your suggestion for Equinox') });
+  const send = h('button', { class: 'btn primary', type: 'submit' }, t('Send message'));
+  const panel = h('form', { class: 'suggest-panel', hidden: true, onsubmit: async (e) => {
+    e.preventDefault();
+    if (!signer) { toast(t('Sign in with nsec or Amber to send a message.')); return; }
+    if (!input.value.trim()) { toast(t('Write a message first.')); return; }
+    send.disabled = true;
+    send.textContent = t('Sending...');
+    try {
+      const listed = await pool.querySync([...new Set([...settings.relays, ...DEFAULT_RELAYS])], { kinds: [DM_RELAYS_KIND], authors: [to] }, { maxWait: 4000 }).catch(() => []);
+      const relays = dmRelaysFrom(listed, to, [...new Set([...DEFAULT_RELAYS.slice(0, 3), ...settings.relays])]);
+      const wrap = await buildDirectMessage({ signer, to, text: input.value, now: now() });
+      const results = await Promise.allSettled(pool.publish(relays, wrap, { maxWait: 8000 }));
+      if (!results.some((r) => r.status === 'fulfilled' && !/^(connection failure|connection skipped|duplicate url)/.test(r.value))) throw new Error(t('No relay accepted the message. Try again.'));
+      input.value = '';
+      panel.hidden = true;
+      button.setAttribute('aria-expanded', 'false');
+      toast(t('Message sent. Thank you!'));
+    } catch (error) { toast(error.message); } finally { send.disabled = false; send.textContent = t('Send message'); }
+  } }, input, send,
+  h('p', { class: 'muted' }, t('Sent as a private direct message to the Equinox profile. Not an anonymous message: it carries your account.')));
+  const button = h('button', { class: 'btn ghost wide', 'aria-expanded': 'false', onclick: () => {
+    panel.hidden = !panel.hidden;
+    button.setAttribute('aria-expanded', String(!panel.hidden));
+    if (!panel.hidden) input.focus();
+  } }, t('Send suggestion'));
+  return h('div', null, button, panel);
+}
+
 function equinoxSupport() {
   const { button, panel } = donationParts(EQUINOX_DONATION, t('Donate to Equinox'));
   const pubkey = nip19.decode(EQUINOX_NPUB).data;
@@ -1003,11 +1054,21 @@ const screens = {
       actions.push(h('button', { class: 'btn ghost', onclick: async (e) => {
         const button = e.currentTarget;
         if (button.dataset.armed !== '1') { button.dataset.armed = '1'; button.textContent = t('Tap again to delete'); return; }
+        if (button.disabled) return;
+        button.disabled = true;
+        button.dataset.armed = '0';
+        button.classList.add('deleting');
+        button.textContent = t('Deleting...');
         try {
           await retireEvents([active.event]);
           toast(t('Deletion request sent. Not every relay is required to delete.'));
           back();
-        } catch (error) { toast(error.message); }
+        } catch (error) {
+          toast(error.message);
+          button.disabled = false;
+          button.classList.remove('deleting');
+          button.textContent = t('Delete post');
+        }
       } }, t('Delete post')));
     } else if (active.pubkey) {
       actions.push(h('button', { class: 'btn ghost', onclick: () => {
@@ -1173,6 +1234,8 @@ const screens = {
       h('form', { onsubmit: async (e) => {
         e.preventDefault();
         submit.disabled = true;
+        const idle = submit.textContent;
+        submit.textContent = t(editing || wholeSeries ? 'Saving...' : 'Publishing...');
         try {
           if (editing) await assertLatest(editing);
           if (seriesMode() && form.blocks[0]) { form.season = form.blocks[0].season; form.episode = form.blocks[0].first; }
@@ -1200,7 +1263,7 @@ const screens = {
           if (view() !== state) return;
           stack = [{ name: 'home' }];
           go('detail', { item: saved, active: saved });
-        } catch (error) { toast(error.message); } finally { submit.disabled = false; }
+        } catch (error) { toast(error.message); } finally { submit.disabled = false; submit.textContent = idle; }
       } },
       field(t('Title'), 'title', h('input', { maxlength: '200' })),
       ...(episodeEdit ? [numbersPair, links, detected, seriesNameField, style, country, language, languageNameField] : [
@@ -1285,6 +1348,7 @@ const screens = {
       settings.relays = relays;
       save('relays', relays);
       catalog = new Catalog();
+      clearCachedEvents(); // outros relays, outros títulos
       startFeed();
       render();
     };
@@ -1314,6 +1378,7 @@ const screens = {
       h('h2', null, t('About')),
       h('p', { class: 'muted' }, t('Equinox {version}, free software under GPL-3.0-or-later. The app does not host videos and has no server of its own: content comes from the relays and sources you access.', { version: __APP_VERSION__ })),
       equinoxSupport(),
+      suggestionBox(),
       h('button', { class: 'btn ghost wide repo', onclick: () => bridge.openExternal(REPO_URL) }, t('Source code on GitHub')),
       h('p', { class: 'muted repo-url' }, REPO_URL));
   },
@@ -1480,6 +1545,7 @@ function activate(next) {
   migrateList();
   catalog = new Catalog();
   stack = [{ name: 'home' }];
+  restoreCache(catalog);
   startFeed();
   render();
   window.scrollTo(0, 0);

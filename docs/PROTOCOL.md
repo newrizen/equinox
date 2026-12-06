@@ -189,3 +189,11 @@ No Publicar, com a categoria Série, cada caixa de temporada ("Essa temporada", 
 ## Hashtags e busca
 
 `nome` e `#nome` no campo de hashtags (e em tags `t` de outros clientes) são a mesma hashtag: gravada em minúsculas e sem o `#` (`["t","nome"]`) e exibida como `#nome` na página do título. Na busca, `#nome` casa só com hashtags (início da hashtag); as demais palavras casam com título, série, hashtags, a sinopse inteira, o idioma e o país do título (nomes em inglês e no idioma do app). Todas as palavras precisam aparecer.
+
+## Sugestões por mensagem direta (NIP-17)
+
+"Enviar sugestão" (Ajustes) monta um rumor kind 14 (`p` = perfil do Equinox), o fecha num selo kind 13 (NIP-44, assinado pela pessoa; no Amber, `nip44_encrypt` com a chave do Equinox como par) e o embrulha num gift wrap kind 1059 (NIP-44, chave descartável, datas embaralhadas até 2 dias no passado). O embrulho vai para os relays kind 10050 do Equinox, ou para os relays padrão se não houver lista. Não há cópia para o remetente.
+
+## Cache de títulos
+
+Os eventos do catálogo (até 1500, os mais recentes) são gravados em IndexedDB (`equinox-cache`) 4 s depois do último evento novo e restaurados na abertura, antes da resposta dos relays. Exclusões (kind 5 e registros vazios) continuam vindo da rede, e posts excluídos neste aparelho ficam bloqueados.

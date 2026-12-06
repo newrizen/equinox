@@ -1,5 +1,13 @@
 # Mudanças
 
+## 1.7.2
+
+- **Excluir:** "Toque de novo para excluir" ficou com texto laranja sobre fundo cinza; ao confirmar, o botão passa a mostrar "Excluindo..." em vermelho até terminar.
+- **Publicar:** o botão mostra "Publicando..." enquanto envia (e "Salvando..." ao editar).
+- **Reações:** o emoji tocado reage na hora (aumenta e fica translúcido até os relays responderem) e o emoji que você já usou aparece marcado no seletor.
+- **Ajustes → "Enviar sugestão":** botão largo, acima de "Código-fonte no GitHub", que abre uma caixa de texto e envia a mensagem como DM privada (NIP-17) ao perfil do Equinox, para os relays de mensagem dele (kind 10050). A mensagem leva a sua conta; não é anônima. Com o Amber, pede duas aprovações.
+- **Cache de títulos:** os títulos vistos (até 1500) ficam guardados no aparelho (IndexedDB). Ao abrir, o app mostra o que já tinha e atualiza pelos relays em segundo plano; trocar de relays limpa o cache.
+
 ## 1.7.1
 
 - **AnonDrop (gcc.anondrop.net)** é o primeiro servidor da lista de envio, com aviso de que não é do Nostr, é de terceiros, guarda arquivos gratuitos só enquanto são usados e verifica os envios. Serve para o vídeo e para a imagem de capa. O envio é `POST /upload` (campo `file`, sem conta nem assinatura) e a resposta é lida em JSON ou texto. **O formato de resposta não está documentado e não pôde ser testado; se falhar, "Detalhes técnicos" mostra o que o servidor respondeu.**

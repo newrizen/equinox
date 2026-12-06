@@ -4,6 +4,7 @@ Não substitui o teste em aparelho: não exercita o código Java (o envio é tes
 Uso: npm run web && npm run test:ui   (requer playwright e ffmpeg)
 """
 import json, re, subprocess, tempfile, time
+EQUINOX_PUB = "e7e6402672d6aee4f99cc11312f30cac80265696fd71fec535141659b2d7d1ba"
 from pathlib import Path
 from playwright.sync_api import sync_playwright, expect
 
@@ -470,11 +471,13 @@ with sync_playwright() as p:
     expect(page.get_by_text("Meu Curta", exact=True)).to_have_count(0)
     card(page, "Meu Curta Editado")
     page.get_by_role("button", name="Excluir publicação").click()
-    page.get_by_role("button", name="Toque de novo para excluir").click()
+    armed = page.get_by_role("button", name="Toque de novo para excluir")
+    assert armed.evaluate("(e) => getComputedStyle(e).color") == "rgb(232, 144, 12)", "texto laranja"
+    armed.click()
     expect(page.locator("#toast")).to_contain_text("exclusão enviado")
     assert published[-1]["kind"] == 5
     # Antes do pedido, o título é trocado por um registro vazio no mesmo endereço (some do índice do Equinox).
-    tombstones = [e for e in published if e["kind"] == 34235 and [t[0] for t in e["tags"]] == ["d", "alt"]]
+    tombstones = [e for e in published if e["kind"] == 34235 and [t[0] for t in e["tags"]] == ["d", "t", "alt"]]
     assert tombstones and tombstones[-1]["content"] == "" and ["d", next(t[1] for t in tombstones[-1]["tags"] if t[0] == "d")] in published[-1]["tags"] or any(t[0] == "a" for t in published[-1]["tags"])
     ok("exclusão NIP-09 com registro vazio no lugar")
 
@@ -683,11 +686,16 @@ with sync_playwright() as p:
     ok("comentário e bio: links clicáveis, npub como @nome e naddr como janela")
 
     post_bar.get_by_role("button", name="Reagir").click()
-    post_bar.get_by_role("button", name="👍", exact=True).click()
+    emoji_button = post_bar.get_by_role("button", name="👍", exact=True)
+    expect(emoji_button).to_have_attribute("aria-pressed", "false")
+    emoji_button.click()
     mine = post_bar.locator('.reaction[aria-pressed="true"]')
     expect(mine).to_have_text(["👍 1"])
     like = published[-1]
     assert like["kind"] == 7 and like["content"] == "👍" and {t[0] for t in like["tags"]} >= {"e", "a", "p", "k"} and node("verify", json.dumps(like))
+    post_bar.get_by_role("button", name="Reagir").click()
+    expect(post_bar.get_by_role("button", name="👍", exact=True)).to_have_attribute("aria-pressed", "true")
+    post_bar.get_by_role("button", name="Reagir").click()
     mine.click(); expect(mine).to_have_count(0)
     assert published[-1]["kind"] == 5 and ["e", like["id"]] in published[-1]["tags"]
     post_bar.get_by_role("button", name="Reagir").click()
@@ -798,6 +806,24 @@ with sync_playwright() as p:
     page.get_by_role("button", name="Sair e retirar").click()
     page.get_by_role("button", name="Toque de novo para sair").click()
     nav(page, "Ajustes"); expect(page.get_by_text("Login: nsec")).to_be_visible()
+    # Sugestão por mensagem direta (NIP-17): o embrulho kind 1059 sai para o perfil do Equinox.
+    suggest = page.get_by_role("button", name="Enviar sugestão")
+    assert abs(suggest.bounding_box()["width"] - page.get_by_role("button", name="Código-fonte no GitHub").bounding_box()["width"]) < 2
+    suggest.click()
+    page.get_by_label("Sua sugestão").fill("Adorei o app, sugiro legendas.")
+    page.get_by_role("button", name="Enviar mensagem").click()
+    expect(page.locator("#toast")).to_contain_text("Mensagem enviada")
+    wraps = [e for e in published if e["kind"] == 1059]
+    assert wraps and wraps[-1]["tags"] == [["p", EQUINOX_PUB]] and "Adorei" not in json.dumps(wraps[-1])
+    ok("sugestão enviada como mensagem direta criptografada")
+    page.wait_for_timeout(4600)
+    cached = page.evaluate("""() => new Promise((resolve) => {
+        const open = indexedDB.open('equinox-cache', 1);
+        open.onsuccess = () => { const get = open.result.transaction('kv').objectStore('kv').get('events'); get.onsuccess = () => resolve(get.result ? get.result.events.length : 0); };
+        open.onerror = () => resolve(-1);
+      })""")
+    assert cached > 0, "os títulos deveriam estar no cache local"
+    ok(f"cache local guardou {cached} títulos para a próxima abertura")
     stored = json.loads(page.evaluate("sessionStorage.getItem('s')"))
     assert [a["pubkey"] for a in stored["accounts"]] == [fx["second"]["pubkey"]]
     page.get_by_role("button", name="Editar conta").click()

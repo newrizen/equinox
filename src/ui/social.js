@@ -57,10 +57,11 @@ export function createSocial(item, ctx) {
     } }, `☺ ${t('React')}`);
     let busy = false;
 
-    async function send(emoji) {
+    async function send(emoji, source) {
       if (!ctx.me()) { ctx.requireLogin(); return; }
       if (busy) return;
       busy = true;
+      source?.classList.add('busy'); // o toque aparece na hora, antes de a resposta dos relays chegar
       try {
         const current = summarizeReactions(liveEvents(), subject, { me: ctx.me() }).find((g) => g.key === emoji);
         if (current?.mine.length) {
@@ -74,11 +75,11 @@ export function createSocial(item, ctx) {
         picker.hidden = true;
         toggle.setAttribute('aria-expanded', 'false');
         render();
-      } catch (error) { toast(error.message); } finally { busy = false; }
+      } catch (error) { toast(error.message); } finally { busy = false; source?.classList.remove('busy'); }
     }
 
     const other = h('input', { maxlength: '16', 'aria-label': t('Other emoji'), placeholder: t('Other emoji') });
-    picker.append(...QUICK_REACTIONS.map((emoji) => h('button', { type: 'button', class: 'emoji', onclick: () => send(emoji) }, emoji)),
+    picker.append(...QUICK_REACTIONS.map((emoji) => h('button', { type: 'button', class: 'emoji', onclick: (e) => send(emoji, e.currentTarget) }, emoji)),
       h('form', { class: 'pair', onsubmit: (e) => { e.preventDefault(); const value = other.value.trim(); if (value) { send(value); other.value = ''; } } },
         other, h('button', { class: 'btn', type: 'submit' }, t('Send'))));
 
@@ -90,13 +91,15 @@ export function createSocial(item, ctx) {
         const signature = JSON.stringify(groups.map((g) => [g.key, g.count, g.mine.length]));
         if (signature === drawn) return;
         drawn = signature;
+        const mineKeys = new Set(groups.filter((g) => g.mine.length).map((g) => g.key));
+        picker.querySelectorAll('.emoji').forEach((button) => button.setAttribute('aria-pressed', String(mineKeys.has(button.textContent))));
         chips.replaceChildren(...groups.map((group) => {
           // Emojis personalizados de outros apps são só exibidos; os próprios podem ser retirados.
           const fixed = Boolean(group.image && !group.mine.length);
           return h('button', {
             type: 'button', class: 'chip reaction', 'aria-pressed': String(group.mine.length > 0), disabled: fixed,
             'aria-label': t('{emoji}: {count}', { emoji: group.key, count: group.count }),
-            onclick: () => send(group.key),
+            onclick: (e) => send(group.key, e.currentTarget),
           }, group.image ? h('img', { src: group.image, alt: group.key, referrerpolicy: 'no-referrer' }) : group.key, ` ${group.count}`);
         }));
       },

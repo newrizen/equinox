@@ -39,11 +39,11 @@ export class LocalSigner {
     return finalizeEvent({ ...template }, this.#secret);
   }
   /** NIP-44 da pessoa para ela mesma (usado nas listas privadas). */
-  async nip44Encrypt(text) {
-    return nip44.v2.encrypt(text, nip44.v2.utils.getConversationKey(this.#secret, this.pubkey));
+  async nip44Encrypt(text, peer = this.pubkey) {
+    return nip44.v2.encrypt(text, nip44.v2.utils.getConversationKey(this.#secret, peer));
   }
-  async nip44Decrypt(text) {
-    return nip44.v2.decrypt(text, nip44.v2.utils.getConversationKey(this.#secret, this.pubkey));
+  async nip44Decrypt(text, peer = this.pubkey) {
+    return nip44.v2.decrypt(text, nip44.v2.utils.getConversationKey(this.#secret, peer));
   }
 }
 
@@ -68,12 +68,12 @@ export class AmberSigner {
     if (!same || !verifyEvent(signed)) throw new Error(t('The signature returned by the signer does not match.'));
     return signed;
   }
-  /** NIP-44 pelo signer (NIP-55 `nip44_encrypt`/`nip44_decrypt`), sempre com a própria chave como par. */
-  async #crypt(type, text) {
-    const response = await this.bridge.crypt(type, String(text), this.pubkey, this.pubkey, this.packageName);
+  /** NIP-44 pelo signer (NIP-55 `nip44_encrypt`/`nip44_decrypt`); sem `peer`, a própria chave é o par. */
+  async #crypt(type, text, peer = this.pubkey) {
+    const response = await this.bridge.crypt(type, String(text), normalizePubkey(peer), this.pubkey, this.packageName);
     if (typeof response?.result !== 'string' || !response.result) throw new Error(t('The signer did not return the result.'));
     return response.result;
   }
-  nip44Encrypt(text) { return this.#crypt('nip44_encrypt', text); }
-  nip44Decrypt(text) { return this.#crypt('nip44_decrypt', text); }
+  nip44Encrypt(text, peer) { return this.#crypt('nip44_encrypt', text, peer); }
+  nip44Decrypt(text, peer) { return this.#crypt('nip44_decrypt', text, peer); }
 }

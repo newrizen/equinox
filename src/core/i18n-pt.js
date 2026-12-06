@@ -96,6 +96,12 @@ export const PT = {
   'Check the recipient in your wallet before paying. The payment happens in your wallet; Equinox takes no fee.': 'Confira o destinatário na carteira antes de pagar. O pagamento é feito na sua carteira; o Equinox não cobra taxa.',
   'Donate bitcoin to the publisher': 'Doar bitcoin para quem publicou',
   'No Lightning address was found in the publisher’s profile, so bitcoin donations are unavailable.': 'Não encontrei endereço Lightning no perfil de quem publicou, então a doação em bitcoin não está disponível.',
+  'Deleting...': 'Excluindo...', 'Publishing...': 'Publicando...', 'Saving...': 'Salvando...',
+  'Send suggestion': 'Enviar sugestão', 'Your suggestion': 'Sua sugestão', 'Write your suggestion for Equinox': 'Escreva sua sugestão para o Equinox',
+  'Send message': 'Enviar mensagem', 'Sending...': 'Enviando...', 'Sign in with nsec or Amber to send a message.': 'Entre com nsec ou Amber para enviar uma mensagem.',
+  'Write a message first.': 'Escreva uma mensagem primeiro.', 'No relay accepted the message. Try again.': 'Nenhum relay aceitou a mensagem. Tente de novo.',
+  'Message sent. Thank you!': 'Mensagem enviada. Obrigado!',
+  'Sent as a private direct message to the Equinox profile. Not an anonymous message: it carries your account.': 'Enviada como mensagem direta privada ao perfil do Equinox. Não é anônima: ela leva a sua conta.',
   'Donate to Equinox': 'Doar ao Equinox', 'Open the Equinox profile on LiberMedia': 'Abrir o perfil do Equinox no LiberMedia', 'Source code on GitHub': 'Código-fonte no GitHub',
 
   // Início e busca
