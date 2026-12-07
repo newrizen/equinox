@@ -233,3 +233,9 @@ body.pip #app, body.pip #nav, body.pip #toast { display:none; }
 /* 1.7.3: troca do destaque */
 .hero { transition:opacity .25s; }
 .hero.swap { opacity:0; }
+
+/* 1.7.4: valor do pagamento e carteira NWC */
+.amounts { display:flex; flex-wrap:wrap; gap:8px; margin:8px 0; }
+.donate-panel input[type=number] { width:100%; margin-bottom:8px; }
+.zap-status { min-height:1.4em; }
+.nwc input { flex:1; }

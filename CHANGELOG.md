@@ -1,5 +1,11 @@
 # Mudanças
 
+## 1.7.4
+
+- **Pagamentos com valor à escolha.** Antes o app entregava só o endereço Lightning à carteira, e a Wallet of Satoshi ficava com 1 sat. Agora o painel de doação tem os valores 21, 100, 500, 1000 e 5000 sats e um campo para outro valor. O app gera a fatura (LNURL-pay) no valor pedido, confere que a fatura tem esse valor e a abre na carteira (`lightning:<fatura>`), ou copia a fatura se não houver carteira. Quem está logado envia também a zap request (NIP-57), como o Amethyst, para o pagamento aparecer como zap. Se o serviço não puder ser consultado, cai no jeito antigo (endereço para a carteira).
+- **Nostr Wallet Connect (NWC, NIP-47)** em Ajustes → "Carteira Lightning (NWC)": cole o link `nostr+walletconnect://…` e os pagamentos saem pela carteira conectada, sem sair do Equinox e sem tela de confirmação (conecte uma carteira com limite de gastos). O link fica guardado criptografado, por conta. Suporta NIP-44 e NIP-04, conforme a carteira anuncia.
+- **Reações mais rápidas.** Publicar agora confirma assim que o primeiro relay aceita, em vez de esperar todos (um relay lento segurava a confirmação por até 8 s). Reações e comentários confirmam na hora; as demais publicações esperam até 1,2 s para contar os relays.
+
 ## 1.7.3
 
 - **Publicar:** o aviso "Cole links…" e o envio de arquivos ficam logo acima da capa, e a capa logo acima dos links do vídeo. Na edição de um episódio (sem capa), o aviso e o envio ficam logo acima dos links.

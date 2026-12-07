@@ -144,5 +144,15 @@ test('contas: migra o formato antigo, não duplica e escolhe a próxima ao sair'
   assert.equal(removeAccount(store, ana.pk).active, bia.pk);
   const damaged = normalizeStore({ active: 'x', accounts: [null, { method: 'nsec', nsec: 'ruim' }, store.accounts[1]] }, pubkeyOf);
   assert.deepEqual([damaged.accounts.length, damaged.active], [1, bia.pk]);
-  assert.deepEqual(normalizeStore(null, pubkeyOf), { accounts: [], active: null });
+  assert.deepEqual(normalizeStore(null, pubkeyOf), { accounts: [], active: null, nwc: {} });
+});
+
+test('contas: o link NWC fica com a conta, sai com ela e some se a conta não existe', () => {
+  const ana = { pk: 'a'.repeat(64) };
+  const pubkeyOf = () => ana.pk;
+  const store = normalizeStore({ accounts: [{ method: 'nsec', nsec: 'x' }], active: ana.pk, nwc: { [ana.pk]: 'nostr+walletconnect://x', ['b'.repeat(64)]: 'nostr+walletconnect://y', [ana.pk + '1']: 5 } }, pubkeyOf);
+  assert.deepEqual(store.nwc, { [ana.pk]: 'nostr+walletconnect://x' });
+  const other = upsertAccount(store, { method: 'amber', pubkey: 'c'.repeat(64), packageName: 'p' });
+  assert.equal(other.nwc[ana.pk], 'nostr+walletconnect://x', 'entrar noutra conta não apaga a carteira da primeira');
+  assert.deepEqual(removeAccount(other, ana.pk).nwc, {});
 });

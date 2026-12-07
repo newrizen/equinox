@@ -3,7 +3,7 @@
 Não substitui o teste em aparelho: não exercita o código Java (o envio é testado em test/transport.test.mjs) nem os players reais.
 Uso: npm run web && npm run test:ui   (requer playwright e ffmpeg)
 """
-import json, re, subprocess, tempfile, time
+import json, urllib.parse, re, subprocess, tempfile, time
 EQUINOX_PUB = "e7e6402672d6aee4f99cc11312f30cac80265696fd71fec535141659b2d7d1ba"
 from pathlib import Path
 from playwright.sync_api import sync_playwright, expect
@@ -21,7 +21,7 @@ fx = node("fixtures")
 clip = Path(tempfile.mkdtemp()) / "clip.webm"
 subprocess.run(["ffmpeg", "-loglevel", "error", "-f", "lavfi", "-i", "testsrc=size=320x180:rate=10",
                 "-t", "3", "-c:v", "libvpx", str(clip)], check=True)
-published, requested, errors, sent, uploads = [], [], [], [], []
+published, requested, errors, sent, uploads, lnurl_calls = [], [], [], [], [], []
 images = {}
 for key, spec in {"capa": "gradients=s=600x200:c0=0x40306f:c1=0xffb347", "foto": "color=c=0x2a9d8f:s=96x96"}.items():
     out = clip.parent / f"{key}.png"
@@ -67,6 +67,12 @@ def route(r):
         return r.fulfill(body=images["capa" if "capa" in url else "foto"], content_type="image/png", headers=cors)
     if url.startswith("https://autor.example/.well-known/nostr.json"):
         return r.fulfill(json={"names": {"autor": fx["author"]["pubkey"]}}, headers=cors)
+    if url == "https://libernet.app/.well-known/lnurlp/equinox":
+        return r.fulfill(json={"tag": "payRequest", "callback": "https://libernet.app/cb", "minSendable": 1000, "maxSendable": 100000000, "allowsNostr": True, "nostrPubkey": "a" * 64}, headers=cors)
+    if url.startswith("https://libernet.app/cb?"):
+        query = urllib.parse.parse_qs(urllib.parse.urlparse(url).query)
+        lnurl_calls.append(query)
+        return r.fulfill(json={"pr": f"lnbc{int(query['amount'][0]) // 100}n1" + "q" * 60}, headers=cors)
     if url == "https://gcc.anondrop.net/upload":
         uploads.append({"headers": r.request.headers, "body": r.request.post_data_buffer, "method": r.request.method})
         return r.fulfill(json={"url": "https://gcc.anondrop.net/f/enviado123"}, headers=cors)
@@ -573,11 +579,38 @@ with sync_playwright() as p:
     libermedia.click()
     assert page.evaluate("window.calls.at(-1)") == ["external", "https://media.libernet.app/perfil/npub1ulnyqfnj66hwf7vucyf39ucv4jqzv45kl4cla3f4zst9nvkh6xaqgce07u"]
     page.get_by_role("button", name="Doar ao Equinox").click()
-    page.get_by_role("button", name="Abrir carteira Lightning").click()
-    assert page.evaluate("window.calls.at(-1)") == ["lightning", "equinox@libernet.app"]
+    # Valor à escolha (antes só saía 1 sat): a fatura vem no valor pedido, com zap request assinada, e vai para a carteira.
+    page.get_by_role("button", name="500", exact=True).click()
+    expect(page.get_by_role("button", name="Pagar 500 sats")).to_be_visible()
+    page.get_by_role("button", name="Pagar 500 sats").click()
+    expect(page.locator(".zap-status")).to_contain_text("Fatura aberta na sua carteira")
+    invoice = "lnbc5000n1" + "q" * 60
+    assert page.evaluate("window.calls.at(-1)") == ["lightning", invoice]
+    asked = lnurl_calls[-1]
+    assert asked["amount"] == ["500000"]
+    zap = json.loads(asked["nostr"][0])
+    assert zap["kind"] == 9734 and ["amount", "500000"] in zap["tags"] and ["p", EQUINOX_PUB] in zap["tags"]
+    page.get_by_label("Outro valor (sats)").fill("1234")
+    expect(page.get_by_role("button", name="Pagar 1234 sats")).to_be_visible()
     page.evaluate("window.hasWallet = false")
-    page.get_by_role("button", name="Abrir carteira Lightning").click()
-    expect(page.locator("#toast")).to_contain_text("Nenhuma carteira Lightning")
+    page.get_by_role("button", name="Pagar 1234 sats").click()
+    expect(page.locator("#toast")).to_contain_text("Fatura copiada")
+    ok("doação com valor escolhido: fatura no valor pedido, zap request e entrega à carteira")
+    # Carteira NWC: conectar, guardar na conta, recusar link inválido e desconectar.
+    wallet_link = f"nostr+walletconnect://{'c' * 64}?relay=wss%3A%2F%2Fwallet.example&secret={'d' * 64}"
+    page.get_by_label("Link de conexão da carteira").fill("https://exemplo.com")
+    page.get_by_role("button", name="Conectar", exact=True).click()
+    expect(page.locator("#toast")).to_contain_text("não é um link do Nostr Wallet Connect")
+    page.get_by_label("Link de conexão da carteira").fill(wallet_link)
+    page.get_by_role("button", name="Conectar", exact=True).click()
+    expect(page.get_by_text("Carteira conectada: wallet.example")).to_be_visible()
+    assert "walletconnect" in page.evaluate("sessionStorage.getItem('s')")
+    page.reload(); nav(page, "Ajustes")
+    expect(page.get_by_text("Carteira conectada: wallet.example")).to_be_visible()
+    page.get_by_role("button", name="Desconectar carteira").click()
+    expect(page.get_by_label("Link de conexão da carteira")).to_be_visible()
+    assert "walletconnect" not in page.evaluate("sessionStorage.getItem('s')")
+    ok("carteira NWC: conecta, persiste na conta e desconecta")
     page.get_by_role("button", name="Código-fonte no GitHub").click()
     assert page.evaluate("window.calls.at(-1)") == ["external", "https://github.com/newrizen/equinox"]
     assert page.locator("#app > div > :last-child").inner_text() == "https://github.com/newrizen/equinox"

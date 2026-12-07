@@ -201,3 +201,11 @@ Os eventos do catálogo (até 1500, os mais recentes) são gravados em IndexedDB
 ## Início: destaque e recentes
 
 O destaque sorteia (semente por abertura do app) entre os títulos visíveis com capa, já filtrados por idioma e +18, e troca a cada 20 s sem redesenhar a tela. "Publicações Recentes" (só em "Tudo") lista até 20 títulos pela data de lançamento ou atualização mais recente (nas séries, a do episódio mais novo).
+
+## Pagamentos Lightning
+
+- **Valor e fatura:** `nome@domínio` → `GET https://domínio/.well-known/lnurlp/nome` (ou `lnurl1…` decodificado, só https). Limites vêm de `minSendable`/`maxSendable`. O callback recebe `amount` (msats) e, se o serviço tem `allowsNostr`, `nostr` com a zap request (kind 9734: `relays`, `amount`, `lnurl`, `p`). A fatura é recusada se o valor dela não for o pedido.
+- **Entrega:** sem NWC, `lightning:<fatura>` para a carteira instalada (ou copiar). Com NWC, o app paga sozinho.
+- **NWC (NIP-47):** o link guarda a chave da carteira, os relays e um segredo do cliente. O app lê o kind 13194 da carteira para saber se ela aceita `nip44_v2` (senão usa NIP-04), envia `pay_invoice` em kind 23194 e espera o kind 23195 (tag `e` = pedido) por até 60 s. Erro ou falta de resposta nunca é tratado como pago.
+- **Armazenamento:** o link NWC fica no armazenamento cifrado da sessão (junto das contas), um por conta, e some ao sair da conta.
+- **Publicação:** `publish` resolve no primeiro relay que aceitar; os demais seguem em segundo plano.

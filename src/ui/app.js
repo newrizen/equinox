@@ -24,6 +24,7 @@ import { SOURCE_LABELS, parseSource, safeHttpsUrl } from '../core/sources.js';
 import { STREMSTR_TAG, STREMSTR_RELAYS, SEARCH_RELAYS } from '../core/selection.js';
 import { ARCHIVE_SHELVES, archiveSearchUrl, archiveDocToItem } from '../core/archive-search.js';
 import { t, setUiLanguage, uiLanguage, UI_LANGUAGES } from '../core/i18n.js';
+import { AMOUNTS, fetchPayParams, buildZapRequest, requestInvoice, parseNwc, payWithNwc } from '../core/lightning.js';
 import { buildProfileEvent, profileForm, parseProfile, latestEvent, lightningTarget } from '../core/profile.js';
 import { readCachedEvents, writeCachedEvents, clearCachedEvents } from './cache.js';
 import { buildDirectMessage, dmRelaysFrom, DM_RELAYS_KIND, MAX_SUGGESTION } from '../core/dm.js';
@@ -37,7 +38,7 @@ const acceptedBy = new Map();
 blockPosts(load('deletedPosts', []));
 let catalog = new Catalog();
 const profiles = createProfileStore((filter) => pool.querySync(readRelays(), filter, { maxWait: 4000 }));
-let accounts = { accounts: [], active: null };
+let accounts = { accounts: [], active: null, nwc: {} };
 const settings = {
   relays: load('relays', DEFAULT_RELAYS),
   showNsfw: load('showNsfw', false),
@@ -115,15 +116,26 @@ async function loadDeletions() {
   scheduleCacheSave(); // grava já sem os títulos excluídos
 }
 
-async function publish(template) {
+async function publish(template, { grace = 1200 } = {}) {
   if (!signer) throw new Error(t('Sign in with nsec or Amber to publish.'));
   const event = await signer.signEvent(template);
-  const results = await Promise.allSettled(pool.publish(settings.relays, event, { maxWait: 8000 }));
+  // Confirma assim que o primeiro relay aceitar; os outros continuam em segundo plano e entram em `acceptedBy` quando responderem.
   // O pool resolve com texto de erro quando não consegue conectar.
-  const accepted = settings.relays.filter((_, i) => results[i]?.status === 'fulfilled' && !/^(connection failure|connection skipped|duplicate url)/.test(results[i].value));
-  const ok = accepted.length;
+  const accepted = [];
   acceptedBy.set(event.id, accepted);
-  if (!ok) throw new Error(t('No relay accepted the event. Check your relays and connection.'));
+  const relays = settings.relays;
+  const answers = pool.publish(relays, event, { maxWait: 8000 }).map((attempt, i) => attempt.then(
+    (reply) => { const good = !/^(connection failure|connection skipped|duplicate url)/.test(String(reply)); if (good) accepted.push(relays[i]); return good; },
+    () => false));
+  const first = await new Promise((resolve) => {
+    let pending = answers.length;
+    if (!pending) resolve(false);
+    answers.forEach((answer) => answer.then((good) => { if (good) resolve(true); else if (--pending === 0) resolve(false); }));
+  });
+  if (!first) throw new Error(t('No relay accepted the event. Check your relays and connection.'));
+  // Uma folga curta para contar os outros relays; reações e comentários passam grace 0 e confirmam já.
+  if (grace) await Promise.race([Promise.all(answers), new Promise((done) => setTimeout(done, grace))]);
+  const ok = accepted.length;
   return { event, ok };
 }
 
@@ -184,8 +196,8 @@ function suggestionBox() {
 }
 
 function equinoxSupport() {
-  const { button, panel } = donationParts(EQUINOX_DONATION, t('Donate to Equinox'));
   const pubkey = nip19.decode(EQUINOX_NPUB).data;
+  const { button, panel } = donationParts(EQUINOX_DONATION, t('Donate to Equinox'), pubkey);
   const name = h('span', { class: 'ellipsis' }, 'Equinox');
   profiles.get(pubkey).then((meta) => { const given = String(meta.display_name || meta.name || '').slice(0, 40); if (given) name.textContent = given; });
   const profile = h('button', { type: 'button', class: 'btn ghost profile-link', 'aria-label': t('Open the Equinox profile on LiberMedia'),
@@ -193,28 +205,118 @@ function equinoxSupport() {
   return h('div', { class: 'donate' }, h('div', { class: 'actions even' }, button, profile), panel);
 }
 
-/** Botão que abre as opções de doação: carteira instalada ou copiar o endereço. */
-function donation(target, label) {
-  const { button, panel } = donationParts(target, label);
+/** Botão que abre as opções de doação: valor, carteira instalada ou NWC, e copiar o endereço. */
+function donation(target, label, pubkey) {
+  const { button, panel } = donationParts(target, label, pubkey);
   return h('div', { class: 'donate' }, button, panel);
 }
 
+const nwcLink = () => (signer && accounts.nwc?.[signer.pubkey]) || '';
+const nwcConnection = () => { try { return nwcLink() ? parseNwc(nwcLink()) : null; } catch { return null; } };
+
+/** Gera a fatura no valor escolhido e a paga pela carteira NWC ou entrega à carteira instalada. */
+async function payTarget({ target, pubkey, sats, say }) {
+  let invoice;
+  try {
+    say(t('Creating the invoice…'));
+    const params = await fetchPayParams(target);
+    // Quem está logado envia também a zap request (NIP-57), que faz o pagamento aparecer como zap.
+    const zap = signer && pubkey && params.nostrPubkey
+      ? await buildZapRequest({ signer, recipient: pubkey, relays: settings.relays, msats: sats * 1000, lnurl: params.lnurl, now: now() }).catch(() => null)
+      : null;
+    invoice = await requestInvoice({ params, sats, zapRequest: zap });
+  } catch (error) {
+    if (!(error instanceof TypeError)) throw error;
+    // Sem conseguir falar com o serviço (rede ou CORS), a carteira instalada escolhe o valor.
+    if (!bridge.openLightning(target)) await copy(target, t('No Lightning wallet found. Address copied.'));
+    say(t('Could not create the invoice here, so the address was handed to your wallet.'));
+    return;
+  }
+  const connection = nwcConnection();
+  if (connection) {
+    say(t('Paying with your connected wallet…'));
+    await payWithNwc({ connection, invoice, pool });
+    say(`⚡ ${t('Paid! {sats} sats sent.', { sats })}`);
+    return;
+  }
+  if (bridge.openLightning(invoice)) { say(t('Invoice opened in your wallet. Confirm the payment there.')); return; }
+  await copy(invoice, t('No Lightning wallet found. Invoice copied.'));
+  say(t('No wallet opened. The invoice was copied: paste it in your wallet.'));
+}
+
 /** O botão e o painel separados, para o botão ficar numa linha de ações e o painel abaixo dela. */
-function donationParts(target, label) {
+function donationParts(target, label, pubkey = '') {
+  let sats = Number(load('zapAmount', 100)) || 100;
+  const custom = h('input', { type: 'number', inputmode: 'numeric', min: '1', step: '1', 'aria-label': t('Other amount (sats)'), placeholder: t('Other amount (sats)') });
+  const status = h('p', { class: 'muted zap-status', role: 'status' });
+  const pay = h('button', { class: 'btn primary', type: 'button' });
+  const chips = AMOUNTS.map((value) => h('button', { type: 'button', class: 'chip', 'aria-pressed': 'false', onclick: () => { custom.value = ''; choose(value); } }, String(value)));
+  function choose(value) {
+    sats = value;
+    chips.forEach((chip, i) => chip.setAttribute('aria-pressed', String(AMOUNTS[i] === value)));
+    pay.textContent = t('Pay {sats} sats', { sats: value });
+  }
+  custom.addEventListener('input', () => { const value = Math.floor(Number(custom.value)); if (value >= 1) choose(value); });
+  choose(sats);
+  pay.onclick = async () => {
+    if (!Number.isInteger(sats) || sats < 1) { toast(t('Choose an amount first.')); return; }
+    save('zapAmount', sats);
+    pay.disabled = true;
+    try { await payTarget({ target, pubkey, sats, say: (text) => { status.textContent = text; } }); }
+    catch (error) { status.textContent = error.message; }
+    finally { pay.disabled = false; }
+  };
   const panel = h('div', { class: 'donate-panel', hidden: true },
     h('p', { class: 'key' }, target),
-    h('div', { class: 'actions' },
-      h('button', { class: 'btn primary', onclick: async () => {
-        if (bridge.openLightning(target)) return;
-        await copy(target, t('No Lightning wallet found. Address copied.'));
-      } }, t('Open Lightning wallet')),
-      h('button', { class: 'btn ghost', onclick: () => copy(target, t('Address copied.')) }, t('Copy address'))),
-    h('p', { class: 'muted' }, t('Check the recipient in your wallet before paying. The payment happens in your wallet; Equinox takes no fee.')));
+    h('div', { class: 'amounts' }, chips),
+    custom,
+    h('div', { class: 'actions' }, pay,
+      h('button', { class: 'btn ghost', type: 'button', onclick: () => copy(target, t('Address copied.')) }, t('Copy address'))),
+    status,
+    h('p', { class: 'muted' }, nwcConnection()
+      ? t('Paying with the wallet you connected in Settings. Check the recipient above; Equinox takes no fee.')
+      : t('The invoice opens in your Lightning wallet, which asks you to confirm. Connect a wallet in Settings (NWC) to pay without leaving Equinox. Equinox takes no fee.')));
   const button = h('button', { class: 'btn', 'aria-expanded': 'false', onclick: () => {
     panel.hidden = !panel.hidden;
     button.setAttribute('aria-expanded', String(!panel.hidden));
   } }, `⚡ ${label}`);
   return { button, panel };
+}
+
+/** Ajustes: conectar uma carteira Lightning por Nostr Wallet Connect (NIP-47), como no Amethyst. */
+function nwcSettings() {
+  const box = h('div', { class: 'nwc' });
+  const draw = () => {
+    const connection = nwcConnection();
+    if (!signer) { box.replaceChildren(h('p', { class: 'muted' }, t('Sign in to connect a Lightning wallet (NWC).'))); return; }
+    if (connection) {
+      box.replaceChildren(
+        h('p', null, `✓ ${t('Wallet connected')}: ${new URL(connection.relays[0]).host}`),
+        h('p', { class: 'muted' }, t('Payments in Equinox now go through this wallet, with no confirmation screen. Only connect a wallet with a spending limit.')),
+        h('button', { class: 'btn ghost', type: 'button', onclick: () => { setNwc(''); draw(); toast(t('Wallet disconnected.')); } }, t('Disconnect wallet')));
+      return;
+    }
+    const input = h('input', { type: 'password', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', 'aria-label': t('Wallet connection link'), placeholder: 'nostr+walletconnect://…' });
+    box.replaceChildren(
+      h('form', { class: 'pair', onsubmit: (e) => {
+        e.preventDefault();
+        try { parseNwc(input.value); } catch (error) { toast(error.message); return; }
+        setNwc(input.value.trim());
+        input.value = '';
+        draw();
+        toast(t('Wallet connected.'));
+      } }, input, h('button', { class: 'btn', type: 'submit' }, t('Connect'))),
+      h('p', { class: 'muted' }, t('Paste the connection link from Alby Hub, Coinos, Rizful or another NWC wallet. If your wallet has no NWC (Wallet of Satoshi, for example), payments keep opening in it. The link is stored encrypted on this device.')));
+  };
+  draw();
+  return h('div', null, h('h2', null, t('Lightning wallet (NWC)')), box);
+}
+
+function setNwc(link) {
+  const nwc = { ...(accounts.nwc || {}) };
+  if (link) nwc[signer.pubkey] = link; else delete nwc[signer.pubkey];
+  accounts = { ...accounts, nwc };
+  persistAccounts();
 }
 
 // ---------- Navegação ----------
@@ -970,7 +1072,7 @@ const screens = {
             save('muted', [...settings.muted]);
             render();
           } }, t(settings.muted.has(pubkey) ? 'Unmute author' : 'Mute author'))),
-        target && !own ? donation(target, t('Donate bitcoin')) : '');
+        target && !own ? donation(target, t('Donate bitcoin'), pubkey) : '');
     };
     // Todos os títulos da pessoa, sem o filtro de idioma; o filtro adulto continua valendo.
     const list = () => {
@@ -1039,7 +1141,7 @@ const screens = {
         label.textContent = t('Published by {name}', { name: displayName(profile, active.pubkey) });
         const target = lightningTarget(profile);
         if (target) {
-          const { button, panel } = donationParts(target, t('Donate Bitcoin'));
+          const { button, panel } = donationParts(target, t('Donate Bitcoin'), active.pubkey);
           mainRow.append(button);
           support.replaceChildren(panel);
         } else support.replaceChildren(h('p', { class: 'muted' }, t('No Lightning address was found in the publisher’s profile, so bitcoin donations are unavailable.')));
@@ -1057,7 +1159,7 @@ const screens = {
     if (active.event) {
       social = createSocial(active, {
         query: (filter) => pool.querySync(commentRelays(active), filter, { maxWait: 4500 }),
-        publish: async (template) => (await publish(template)).event,
+        publish: async (template) => (await publish(template, { grace: 0 })).event,
         me: () => signer?.pubkey || null,
         profiles, name: displayName, openUser, rich,
         muted: settings.muted,
@@ -1408,6 +1510,7 @@ const screens = {
         if (!settings.relays.includes(url)) setRelays([...settings.relays, url]);
       } }, input, h('button', { class: 'btn', type: 'submit' }, t('Add'))),
       h('button', { class: 'btn ghost', onclick: () => setRelays([...DEFAULT_RELAYS]) }, t('Restore default relays')),
+      nwcSettings(),
       h('h2', null, t('About')),
       h('p', { class: 'muted' }, t('Equinox {version}, free software under GPL-3.0-or-later. The app does not host videos and has no server of its own: content comes from the relays and sources you access.', { version: __APP_VERSION__ })),
       equinoxSupport(),

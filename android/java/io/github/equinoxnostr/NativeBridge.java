@@ -32,7 +32,7 @@ final class NativeBridge {
     private static final String AMBER = "com.greenart7c3.nostrsigner";
     // Endereço Lightning (LUD-16) ou LNURL (LUD-06). Nada além disso vira um link "lightning:".
     private static final Pattern LIGHTNING = Pattern.compile(
-            "(?i)(lnurl1[0-9a-z]{20,2000}|[a-z0-9._+-]{1,64}@([a-z0-9-]+\\.)+[a-z]{2,63})");
+            "(?i)(lnurl1[0-9a-z]{20,2000}|ln(bc|tb|bcrt)[0-9a-z]{40,4000}|[a-z0-9._+-]{1,64}@([a-z0-9-]+\\.)+[a-z]{2,63})");
 
     private final MainActivity activity;
     private final byte[] token;
