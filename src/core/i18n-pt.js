@@ -102,6 +102,7 @@ export const PT = {
   'Write a message first.': 'Escreva uma mensagem primeiro.', 'No relay accepted the message. Try again.': 'Nenhum relay aceitou a mensagem. Tente de novo.',
   'Message sent. Thank you!': 'Mensagem enviada. Obrigado!',
   'Sent as a private direct message to the Equinox profile. Not an anonymous message: it carries your account.': 'Enviada como mensagem direta privada ao perfil do Equinox. Não é anônima: ela leva a sua conta.',
+  'Recent posts': 'Publicações Recentes',
   'Donate to Equinox': 'Doar ao Equinox', 'Open the Equinox profile on LiberMedia': 'Abrir o perfil do Equinox no LiberMedia', 'Source code on GitHub': 'Código-fonte no GitHub',
 
   // Início e busca

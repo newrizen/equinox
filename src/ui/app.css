@@ -229,3 +229,7 @@ body.pip #app, body.pip #nav, body.pip #toast { display:none; }
 .suggest-panel[hidden] { display:none; }
 .suggest-panel { margin-top:8px; display:grid; gap:8px; }
 .suggest-panel textarea { width:100%; min-height:110px; resize:vertical; }
+
+/* 1.7.3: troca do destaque */
+.hero { transition:opacity .25s; }
+.hero.swap { opacity:0; }

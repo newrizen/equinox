@@ -503,6 +503,37 @@ function hashtagRows(items) {
   return [...groups].filter(([, list]) => list.length >= 2 && !list.every(other)).sort((x, y) => tagRank(x[0]) - tagRank(y[0])).map(([tag, list]) => row(`#${tag}`, list));
 }
 
+// Destaque do Início: títulos em ordem embaralhada a cada abertura do app, trocando sozinho a cada 20 s.
+const HERO_SEED = Math.floor(Math.random() * 2 ** 32);
+const HERO_MS = 20000;
+let heroTimer = null;
+let heroTurn = 0;
+const heroRank = (item) => { let x = HERO_SEED; for (const ch of String(item.address || item.id)) x = Math.imul(x ^ ch.charCodeAt(0), 2654435761) >>> 0; return x; };
+const heroPool = (list) => [...(list.some((i) => i.image) ? list.filter((i) => i.image) : list)].sort((a, b) => heroRank(a) - heroRank(b));
+const updatedAt = (item) => Math.max(item.createdAt || 0, ...(item.episodes || []).map((e) => e.createdAt || 0));
+
+/** `pool()` devolve os títulos de agora (com os filtros de idioma e +18); o botão troca de título sem redesenhar a tela. */
+function heroButton(pool) {
+  clearInterval(heroTimer);
+  const button = h('button', { class: 'hero' });
+  const paint = () => {
+    const list = pool();
+    if (!list.length) return;
+    const item = list[heroTurn % list.length];
+    button.onclick = () => go('detail', { item });
+    button.replaceChildren(poster(item), h('span', { class: 'hero-text' }, h('small', null, t(CATEGORIES[item.category])), h('strong', null, item.title)));
+  };
+  paint();
+  heroTimer = setInterval(() => {
+    if (!button.isConnected) { clearInterval(heroTimer); return; }
+    if (document.hidden || pool().length < 2) return;
+    heroTurn += 1;
+    button.classList.add('swap');
+    setTimeout(() => { paint(); button.classList.remove('swap'); }, 250);
+  }, HERO_MS);
+  return button;
+}
+
 const row = (title, items) => items.length ? h('section', null, h('h2', null, title), h('div', { class: 'row' }, items.slice(0, 20).map(card))) : null;
 const header = (title) => h('header', { class: 'top' }, h('button', { class: 'icon', 'aria-label': t('Back'), onclick: back }, '‹'), h('h1', null, title));
 
@@ -846,12 +877,11 @@ const screens = {
         loading ? null : h('button', { class: 'btn primary', onclick: () => { state.category = 'classicos'; render(); } }, t('See the Classics')),
         loading ? null : h('button', { class: 'btn ghost', onclick: () => tab('publish') }, t('Publish the first one'))));
     } else {
-      const hero = categorized.find((i) => i.image) || categorized[0];
-      page.append(h('button', { class: 'hero', onclick: () => go('detail', { item: hero }) },
-        poster(hero), h('span', { class: 'hero-text' }, h('small', null, t(CATEGORIES[hero.category])), h('strong', null, hero.title))));
+      page.append(heroButton(() => heroPool(groupSeries(visible(selected ? { category: selected } : {})))));
       if (selected) page.append(grid(categorized));
       // Em "Tudo": cada título uma vez, no tipo (se tiver) ou no formato; no fim, as seções por país de origem.
       else {
+        page.append(row(t('Recent posts'), [...categorized].sort((a, b) => updatedAt(b) - updatedAt(a))));
         page.append(...Object.entries(CATEGORIES).map(([key, label]) => row(t(label), categorized.filter((i) => i.category === key))).filter(Boolean));
         const byCountry = countryCodes().filter((code) => COUNTRY_SECTIONS[code]).map((code) => row(t(COUNTRY_SECTIONS[code]), categorized.filter((i) => i.country === code))).filter(Boolean);
         if (byCountry.length) page.append(fold('country', t('Productions by country'), byCountry));
@@ -1209,6 +1239,7 @@ const screens = {
     const nsfw = h('input', { type: 'checkbox', checked: Boolean(form.nsfw), onchange: (e) => { form.nsfw = e.target.checked; } });
     const free = h('input', { type: 'checkbox', checked: Boolean(form.free), onchange: (e) => { form.free = e.target.checked; } });
     const submit = h('button', { class: 'btn primary wide', type: 'submit' }, t(editing || wholeSeries ? 'Save changes' : 'Publish'));
+    const sourcesIntro = h('p', { class: 'muted' }, t('Paste links from YouTube, Vimeo, Dailymotion, OK.ru, Odysee, Internet Archive, pomf, AnonDrop or https video files, or upload your own to a media server.'));
     preview();
     // O painel vive junto do rascunho: um redesenho não interrompe o envio em andamento.
     if (state.uploaderFor !== signer) {
@@ -1229,8 +1260,6 @@ const screens = {
       ].filter(Boolean) });
     }
     return h('div', null, editing || wholeSeries ? header(t(wholeSeries ? 'Edit series' : 'Edit post')) : h('header', { class: 'top' }, h('h1', null, t('Publish'))),
-      h('p', { class: 'muted' }, t('Paste links from YouTube, Vimeo, Dailymotion, OK.ru, Odysee, Internet Archive, pomf, AnonDrop or https video files, or upload your own to a media server.')),
-      state.uploader,
       h('form', { onsubmit: async (e) => {
         e.preventDefault();
         submit.disabled = true;
@@ -1266,9 +1295,13 @@ const screens = {
         } catch (error) { toast(error.message); } finally { submit.disabled = false; submit.textContent = idle; }
       } },
       field(t('Title'), 'title', h('input', { maxlength: '200' })),
-      ...(episodeEdit ? [numbersPair, links, detected, seriesNameField, style, country, language, languageNameField] : [
-        wholeSeries ? null : category, style, country, episodeBox, language, languageNameField, links, detected, originField, officialField,
+      // "Cole links…" e o envio de arquivos ficam logo acima da capa; sem capa (um episódio), logo acima dos links.
+      ...(episodeEdit ? [numbersPair, sourcesIntro, state.uploader, links, detected, language, languageNameField, seriesNameField, style, country] : [
+        wholeSeries ? null : category, style, country, wholeSeries ? language : null, wholeSeries ? languageNameField : null, episodeBox,
+        wholeSeries ? null : language, wholeSeries ? null : languageNameField,
+        sourcesIntro, state.uploader,
         field(t('Cover (https link, optional)'), 'image', h('input', { type: 'url' })),
+        links, detected, originField, officialField,
         field(t('Synopsis'), 'summary', h('textarea', { rows: '4' })),
         field('Hashtags', 'hashtags', h('input', { placeholder: t('action scifi') }))]),
       h('label', { class: 'check' }, nsfw, t('Adult or sensitive content')),

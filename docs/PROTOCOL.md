@@ -197,3 +197,7 @@ No Publicar, com a categoria Série, cada caixa de temporada ("Essa temporada", 
 ## Cache de títulos
 
 Os eventos do catálogo (até 1500, os mais recentes) são gravados em IndexedDB (`equinox-cache`) 4 s depois do último evento novo e restaurados na abertura, antes da resposta dos relays. Exclusões (kind 5 e registros vazios) continuam vindo da rede, e posts excluídos neste aparelho ficam bloqueados.
+
+## Início: destaque e recentes
+
+O destaque sorteia (semente por abertura do app) entre os títulos visíveis com capa, já filtrados por idioma e +18, e troca a cada 20 s sem redesenhar a tela. "Publicações Recentes" (só em "Tudo") lista até 20 títulos pela data de lançamento ou atualização mais recente (nas séries, a do episódio mais novo).

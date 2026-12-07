@@ -124,7 +124,7 @@ with sync_playwright() as p:
     box.fill("nsec1invalida"); page.get_by_role("button", name="Entrar com nsec").click()
     expect(page.locator("#toast")).to_contain_text("inválida"); ok("nsec inválida é recusada")
     box.fill(fx["nsec"]); page.get_by_role("button", name="Entrar com nsec").click()
-    expect(page.locator(".card", has_text="Série Teste")).to_contain_text("2 episódios")
+    expect(page.locator(".card", has_text="Série Teste").first).to_contain_text("2 episódios")
     expect(page.locator(".card", has_text="Anime Direto").first).to_be_visible()
     expect(page.get_by_text("ADULTO ESCONDIDO")).to_have_count(0)
     page.wait_for_timeout(600)
@@ -140,7 +140,7 @@ with sync_playwright() as p:
     assert "allow-top-navigation" not in page.locator("iframe").get_attribute("sandbox")
     ok("YouTube, Odysee, troca de episódio e iframe em sandbox")
     page.evaluate("window.__equinoxBack()")
-    expect(page.locator(".card", has_text="Série Teste")).to_be_visible(); ok("botão voltar")
+    expect(page.locator(".card", has_text="Série Teste").first).to_be_visible(); ok("botão voltar")
 
     card(page, "Espelho Nostr")
     expect(page.get_by_text("Publicado por Autor Teste")).to_be_visible()
@@ -227,6 +227,11 @@ with sync_playwright() as p:
     page.wait_for_timeout(300); expect(page.locator("#toast")).not_to_have_class(re.compile("show"))
     ok("início: nome em maiúsculas; logo, nome e puxar para baixo atualizam")
 
+    # Destaque: troca sozinho a cada 20 s entre títulos diferentes.
+    hero = page.locator(".hero strong"); first_hero = hero.inner_text()
+    page.wait_for_timeout(21500)
+    assert hero.inner_text() != first_hero, "o destaque deveria ter trocado"
+    ok("destaque do Início rotativo a cada 20 s")
     # Seções por país de origem no Início (os botões de cima não mudam).
     chips = page.locator(".chips").first.all_inner_texts()[0]
     expect(page.get_by_role("heading", name="Produções do Brasil")).to_be_visible(); expect(page.get_by_role("heading", name="Produções dos EUA")).to_be_visible()
@@ -237,11 +242,11 @@ with sync_playwright() as p:
     expect(page.get_by_role("heading", name="Produções do Brasil")).to_have_count(0)
     page.locator(".chip", has_text="Tudo").first.click()
     heads = page.locator("main h2").all_inner_texts()
-    assert heads[:4] == ["Filmes", "Séries", "Anime", "Animação"] and heads[4:8] == ["Produções por país", "Produções do Brasil", "Produções dos EUA", "Categorias"], heads
-    assert sorted(heads[8:]) == ["#aventura", "#mar"], heads  # só hashtags com pelo menos dois títulos
-    order = heads[8:]
+    assert heads[:5] == ["Publicações Recentes", "Filmes", "Séries", "Anime", "Animação"] and heads[5:9] == ["Produções por país", "Produções do Brasil", "Produções dos EUA", "Categorias"], heads
+    assert sorted(heads[9:]) == ["#aventura", "#mar"], heads  # só hashtags com pelo menos dois títulos
+    order = heads[9:]
     page.locator(".chip", has_text="Filmes").first.click(); page.locator(".chip", has_text="Tudo").first.click()
-    assert page.locator("main h2").all_inner_texts()[8:] == order, "a ordem das hashtags não muda ao navegar"
+    assert page.locator("main h2").all_inner_texts()[9:] == order, "a ordem das hashtags não muda ao navegar"
     toggle = page.get_by_role("button", name="Produções por país")
     toggle.evaluate("(e) => e.click()"); expect(page.get_by_role("heading", name="Produções do Brasil")).to_be_hidden()
     toggle.evaluate("(e) => e.click()"); expect(page.get_by_role("heading", name="Produções do Brasil")).to_be_visible()
@@ -343,8 +348,8 @@ with sync_playwright() as p:
     ok("miniplayer: players de terceiros viram janela de pelo menos 200 px")
 
     nav(page, "Início")
-    expect(page.locator(".card", has_text="Post Kinostr")).to_have_count(1)
-    expect(page.locator(".card", has_text="Post Marcado")).to_have_count(1)
+    expect(page.locator(".card", has_text="Post Kinostr").first).to_be_visible()
+    expect(page.locator(".card", has_text="Post Marcado").first).to_be_visible()
     for hidden in ("Kinostr sem imagem", "Post Adulto", "NIP-71 Alheio"):
         expect(page.get_by_text(hidden)).to_have_count(0)
     ok("seleção: #kinostr com imagem e vídeo, filtro adulto")
@@ -379,7 +384,7 @@ with sync_playwright() as p:
     choose_language("Português")
     expect(page.get_by_text("Filtro de idioma ativo: Português")).to_be_visible()
     for shown in ("Comédia PT-BR", "Mudo Universal"):
-        expect(page.locator(".card", has_text=shown)).to_have_count(1)
+        expect(page.locator(".card", has_text=shown).first).to_be_visible()
     for hidden in ("Série Teste", "Post Kinostr", "Anime Direto"):
         expect(page.locator(".card", has_text=hidden)).to_have_count(0)
     page.screenshot(path=SHOTS / "11-filtro-portugues.png")
@@ -389,13 +394,13 @@ with sync_playwright() as p:
     nav(page, "Favoritos"); expect(page.locator(".card", has_text="Anime Direto").first).to_be_visible()
     assert page.evaluate("Object.values(localStorage).includes(JSON.stringify('pt'))")
     choose_language("Geral")
-    expect(page.locator(".card", has_text="Série Teste")).to_have_count(1)
+    expect(page.locator(".card", has_text="Série Teste").first).to_have_count(1)
     page.get_by_role("button", name="Internet", exact=True).click()
     expect(page.locator(".card", has_text="Clássico do Acervo")).to_be_visible()
     ok("filtro por idioma: termos, universal, Internet Archive, Favoritos e volta ao Geral")
 
     nav(page, "Buscar"); page.get_by_label("Buscar", exact=True).fill("serie")
-    expect(page.locator(".card", has_text="Série Teste")).to_be_visible(); ok("busca sem acento")
+    expect(page.locator(".card", has_text="Série Teste").first).to_be_visible(); ok("busca sem acento")
 
     nav(page, "Publicar")
     page.get_by_label("Título").fill("Meu Curta")
@@ -467,7 +472,7 @@ with sync_playwright() as p:
     assert clipboard().startswith("naddr1")
     ok("edição no mesmo endereço, fonte preferida, troca de fontes, idioma e link original")
     page.evaluate("window.__equinoxBack()")
-    expect(page.locator(".card", has_text="Meu Curta Editado")).to_have_count(1)
+    expect(page.locator(".card", has_text="Meu Curta Editado").first).to_be_visible()
     expect(page.get_by_text("Meu Curta", exact=True)).to_have_count(0)
     card(page, "Meu Curta Editado")
     page.get_by_role("button", name="Excluir publicação").click()
@@ -636,8 +641,8 @@ with sync_playwright() as p:
         amber_init(page)
     context, page = start(browser)
     page.get_by_label("Chave privada nsec").fill(fx["nsec"]); page.get_by_role("button", name="Entrar com nsec").click()
-    expect(page.locator(".card", has_text="Espelho Nostr")).to_contain_text("Autor Teste")
-    expect(page.locator(".card", has_text="Espelho Nostr").locator(".avatar img")).to_have_count(1)
+    expect(page.locator(".card", has_text="Espelho Nostr").first).to_contain_text("Autor Teste")
+    expect(page.locator(".card", has_text="Espelho Nostr").first.locator(".avatar img")).to_have_count(1)
     mirrored = page.locator(".card", has_text="Espelho Nostr").first
     expect(mirrored.locator("small .dot")).to_have_text("·")
     # Foto e nome abrem o perfil; o resto do cartão abre o título.
@@ -743,8 +748,8 @@ with sync_playwright() as p:
     expect(page.locator(".profile-card .avatar img")).to_have_count(1)
     expect(page.get_by_text("✓ autor@autor.example")).to_be_visible()
     expect(page.get_by_text("Bio do autor.")).to_be_visible()
-    expect(page.locator(".card", has_text="Série Teste")).to_have_count(1)
-    expect(page.locator(".card", has_text="Post Kinostr")).to_have_count(1)
+    expect(page.locator(".card", has_text="Série Teste").first).to_have_count(1)
+    expect(page.locator(".card", has_text="Post Kinostr").first).to_be_visible()
     expect(page.locator(".card", has_text="Kinostr sem imagem")).to_have_count(0)
     expect(page.get_by_text("ADULTO ESCONDIDO")).to_have_count(0)
     expect(page.locator(".card", has_text="NIP-71 Alheio")).to_have_count(0)
@@ -764,7 +769,7 @@ with sync_playwright() as p:
     for query in (note_id, fx["mirror"]["id"], "nostr:" + note_id):
         search.fill("x"); search.fill(query)
         expect(page.get_by_role("heading", name="Título encontrado")).to_be_visible(timeout=10000)
-        expect(page.locator(".card", has_text="Espelho Nostr")).to_have_count(1)
+        expect(page.locator(".card", has_text="Espelho Nostr").first).to_be_visible()
     search.fill("0" * 64)
     expect(page.get_by_text("Nada foi encontrado com este ID")).to_be_visible(timeout=10000)
     before = len(sent); before_urls = len(requested)
@@ -1044,6 +1049,9 @@ with sync_playwright() as p:
     assert auth["kind"] == 24242 and ["x", sha] in auth["tags"] and ["server", "blossom.band"] in auth["tags"] and node("verify", json.dumps(auth))
     expect(page.get_by_label("Título")).to_have_value("Rios do Brasil")
     expect(page.locator(".detected .ok")).to_have_count(4)
+    ys = lambda loc: loc.first.bounding_box()["y"]
+    assert ys(page.get_by_text("Cole links do YouTube")) < ys(page.locator(".upload-panel")) < ys(page.get_by_label("Capa (link https, opcional)")) < ys(page.get_by_label("Links do vídeo (um por linha; o primeiro é o preferido)")), "ordem: aviso e envio, capa, links"
+    ok("publicar: aviso e envio de arquivos acima da capa, capa acima dos links")
 
     page.locator('input[data-upload="cover"]').set_input_files(str(photo))
     page.get_by_role("button", name="Enviar arquivo").click()
@@ -1077,7 +1085,7 @@ with sync_playwright() as p:
 
     nav(page, "Início"); page.get_by_role("button", name="Documentários", exact=True).click()
     expect(page.get_by_role("heading", name="No Nostr")).to_be_visible()
-    expect(page.locator(".card", has_text="Rios do Brasil")).to_be_visible()
+    expect(page.locator(".card", has_text="Rios do Brasil").first).to_be_visible()
     expect(page.get_by_role("heading", name="Internet Archive")).to_be_visible()
     expect(page.locator(".card", has_text="Clássico do Acervo")).to_be_visible()
     page.screenshot(path=SHOTS / "27-documentarios.png", full_page=True)

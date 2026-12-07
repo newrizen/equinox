@@ -1,5 +1,11 @@
 # Mudanças
 
+## 1.7.3
+
+- **Publicar:** o aviso "Cole links…" e o envio de arquivos ficam logo acima da capa, e a capa logo acima dos links do vídeo. Na edição de um episódio (sem capa), o aviso e o envio ficam logo acima dos links.
+- **Editar série (ou episódio):** o campo de idioma vem logo acima do nome da série.
+- **Início:** o destaque do topo agora troca sozinho a cada 20 s entre títulos diferentes, respeitando o filtro de idioma e o de conteúdo +18 (a ordem é embaralhada a cada abertura do app; atualizar o Início não a reinicia). Logo abaixo vem "Publicações Recentes", ordenada pelo lançamento ou atualização mais recente.
+
 ## 1.7.2
 
 - **Excluir:** "Toque de novo para excluir" ficou com texto laranja sobre fundo cinza; ao confirmar, o botão passa a mostrar "Excluindo..." em vermelho até terminar.
