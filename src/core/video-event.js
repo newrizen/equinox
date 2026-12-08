@@ -26,7 +26,7 @@ export const CATEGORY_TAGS = {
 
 // País de origem da obra (NIP-32: rótulo no espaço ISO-3166-1). Por enquanto o app só oferece estes dois.
 export const COUNTRIES = { BR: 'Brazil', US: 'United States', JP: 'Japan', ES: 'Spain', GB: 'United Kingdom',
-  IT: 'Italy', PT: 'Portugal', AR: 'Argentina', MX: 'Mexico', DE: 'Germany', BE: 'Belgium', AU: 'Australia', FR: 'France', KR: 'South Korea', CN: 'China' };
+  IT: 'Italy', PT: 'Portugal', AR: 'Argentina', MX: 'Mexico', DE: 'Germany', BE: 'Belgium', AU: 'Australia', FR: 'France', KR: 'South Korea', CN: 'China', DK: 'Denmark' };
 const COUNTRY_NAMESPACE = 'ISO-3166-1';
 const isCountryTag = (t) => (t[0] === 'L' && t[1] === COUNTRY_NAMESPACE) || (t[0] === 'l' && t[2] === COUNTRY_NAMESPACE);
 /** O código de país (duas letras maiúsculas) do evento, ou ''. */

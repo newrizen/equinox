@@ -6,7 +6,9 @@ import { bridge } from './native.js';
 import { load, save } from './store.js';
 import { dock } from './dock.js';
 import { Catalog, blockPosts, blockedPosts, groupSeries, keyOf, seriesKey, compareEpisodes } from '../core/catalog.js';
-import { createProfileStore, avatar, picture } from './profiles.js';
+import { createProfileStore, avatar, picture, setBadgeSource, refreshBadges } from './profiles.js';
+import { badgeFor, donorTotals } from '../core/badges.js';
+import { engagementScores, rankByEngagement } from '../core/engagement.js';
 import { createSocial } from './social.js';
 import { richText } from './richtext.js';
 import { createUploadPanel } from './uploader.js';
@@ -51,7 +53,8 @@ if (!Object.hasOwn(FILTER_LANGUAGES, settings.language)) settings.language = '';
 
 // O inglês é o idioma principal; o português é escolhido em Ajustes.
 function applyUiLanguage(code) {
-  document.documentElement.lang = setUiLanguage(code) === 'pt' ? 'pt-BR' : 'en';
+  const language = setUiLanguage(code);
+  document.documentElement.lang = language === 'pt' ? 'pt-BR' : language;
 }
 applyUiLanguage(load('uiLanguage', 'en'));
 
@@ -216,6 +219,50 @@ const nwcLink = () => (signer && accounts.nwc?.[signer.pubkey]) || '';
 const nwcConnection = () => { try { return nwcLink() ? parseNwc(nwcLink()) : null; } catch { return null; } };
 
 /** Gera a fatura no valor escolhido e a paga pela carteira NWC ou entrega à carteira instalada. */
+// "Mais Engajados": pontos por título, buscados nos relays em segundo plano e guardados no aparelho.
+let engagement = load('engagement', {});
+let engagementSync = 0;
+async function syncEngagement() {
+  if (Date.now() - engagementSync < 600000 || !catalog.items.size) return;
+  engagementSync = Date.now();
+  try {
+    const items = [...catalog.items.values()].filter((i) => i.event || i.id).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)).slice(0, 300);
+    const events = [];
+    for (let i = 0; i < items.length; i += 100) {
+      const chunk = items.slice(i, i + 100);
+      const addresses = chunk.map((x) => x.address).filter(Boolean);
+      const found = await Promise.all([
+        pool.querySync(readRelays(), { kinds: [7, 9735, 1111, 1], '#e': chunk.map((x) => x.id), limit: 1000 }, { maxWait: 6000 }),
+        addresses.length ? pool.querySync(readRelays(), { kinds: [7, 9735, 1111, 1], '#a': addresses, limit: 1000 }, { maxWait: 6000 }) : [],
+      ]);
+      events.push(...found.flat());
+    }
+    engagement = Object.fromEntries(engagementScores(events, items, { muted: settings.muted }));
+    save('engagement', engagement);
+    if (view().name === 'home' && !view().category) render();
+  } catch { /* sem rede: ficam os pontos já guardados */ }
+}
+
+// Medalhas do "Incentivar": total doado ao Equinox por pessoa (recibos NIP-57 achados nos relays; guardado no aparelho).
+const badgeTotals = new Map(Object.entries(load('badgeTotals', {})));
+setBadgeSource((pubkey) => badgeFor(badgeTotals.get(pubkey) || 0));
+let badgeSync = 0;
+async function syncBadges() {
+  if (Date.now() - badgeSync < 60000) return;
+  badgeSync = Date.now();
+  try {
+    const equinox = nip19.decode(EQUINOX_NPUB).data;
+    const service = await fetchPayParams(EQUINOX_DONATION).then((p) => p.nostrPubkey || '').catch(() => '');
+    const events = await pool.querySync(readRelays(), { kinds: [9735], '#p': [equinox], limit: 500 }, { maxWait: 6000 });
+    const totals = donorTotals(events, equinox, service);
+    // Nunca diminui o que já se sabe: um relay que não devolve tudo não tira a medalha de ninguém.
+    for (const [pubkey, sats] of totals) if (sats > (badgeTotals.get(pubkey) || 0)) badgeTotals.set(pubkey, sats);
+    save('badgeTotals', Object.fromEntries(badgeTotals));
+    refreshBadges();
+  } catch { /* sem rede: ficam as medalhas já guardadas */ }
+}
+setTimeout(syncBadges, 1500);
+
 async function payTarget({ target, pubkey, event = null, sats, say }) {
   let invoice;
   try {
@@ -238,6 +285,12 @@ async function payTarget({ target, pubkey, event = null, sats, say }) {
     say(t('Paying with your connected wallet…'));
     await payWithNwc({ connection, invoice, pool });
     say(`⚡ ${t('Paid! {sats} sats sent.', { sats })}`);
+    if (signer && pubkey === nip19.decode(EQUINOX_NPUB).data) {
+      badgeTotals.set(signer.pubkey, (badgeTotals.get(signer.pubkey) || 0) + sats);
+      save('badgeTotals', Object.fromEntries(badgeTotals));
+      refreshBadges();
+      setTimeout(() => { badgeSync = 0; syncBadges(); }, 8000);
+    }
     return;
   }
   if (bridge.openLightning(invoice)) { say(t('Invoice opened in your wallet. Confirm the payment there.')); return; }
@@ -268,7 +321,8 @@ function donationParts(target, label, pubkey = '', { event = null, buttonClass =
     finally { pay.disabled = false; }
   };
   const panel = h('div', { class: 'donate-panel', hidden: true },
-    h('p', { class: 'key' }, target),
+    h('h3', { class: 'promote' }, t('Promote with Bitcoin:')),
+    h('p', { class: 'key' }, `${t('Wallet:')} `, target),
     h('div', { class: 'amounts' }, chips),
     custom,
     h('div', { class: 'actions' }, pay,
@@ -451,6 +505,17 @@ function profileCard(meta, pubkey) {
     h('small', { class: 'muted' }, shortNpub(pubkey)));
 }
 
+function followButton(pubkey) {
+  const button = h('button', { type: 'button', class: 'btn', onclick: () => {
+    setFollowing(pubkey, !isFollowing(pubkey));
+    draw();
+    toast(t(isFollowing(pubkey) ? 'Added to your followed profiles.' : 'Removed from your followed profiles.'));
+  } });
+  const draw = () => { button.setAttribute('aria-pressed', String(isFollowing(pubkey))); button.textContent = t(isFollowing(pubkey) ? 'Following' : 'Follow'); };
+  draw();
+  return button;
+}
+
 const userRow = (pubkey, meta, onclick, extra) => h('button', { type: 'button', class: 'user-row', onclick },
   authorAvatar(pubkey, ''), h('span', null, h('strong', null, displayName(meta, pubkey)),
     // Nomes podem ser imitados; a npub ajuda a distinguir.
@@ -482,6 +547,15 @@ const rich = (text) => richText(text, {
   caption: (item) => [item.year, item.sources[0] && SOURCE_LABELS[item.sources[0].type]].filter(Boolean).join(' · '),
 });
 
+// Perfis que a pessoa segue no Equinox (lista local, por conta); aparecem abaixo dos favoritos.
+const followsKey = () => (signer ? `follows:${signer.pubkey}` : 'follows');
+const followed = () => load(followsKey(), []);
+const isFollowing = (pubkey) => followed().includes(pubkey);
+function setFollowing(pubkey, on) {
+  const list = followed().filter((pk) => pk !== pubkey);
+  if (on) list.unshift(pubkey);
+  save(followsKey(), list.slice(0, 500));
+}
 const listKey = () => (signer ? `mylist:${signer.pubkey}` : 'mylist');
 
 // ---------- Busca por ID e páginas de usuário ----------
@@ -672,7 +746,7 @@ const cachedShelf = (name) => (shelves[`${name}:${settings.showNsfw}:${settings.
 // Abas só do Internet Archive. "Documentários" é uma categoria que junta Nostr e Internet Archive.
 // Seções do Início por país de origem (aparecem só se houver títulos com o país informado).
 const COUNTRY_SECTIONS = { BR: 'From Brazil', US: 'From the USA', JP: 'From Japan', ES: 'From Spain', GB: 'From the United Kingdom',
-  IT: 'From Italy', PT: 'From Portugal', AR: 'From Argentina', MX: 'From Mexico', DE: 'From Germany', BE: 'From Belgium', AU: 'From Australia', FR: 'From France', KR: 'From South Korea', CN: 'From China' };
+  IT: 'From Italy', PT: 'From Portugal', AR: 'From Argentina', MX: 'From Mexico', DE: 'From Germany', BE: 'From Belgium', AU: 'From Australia', FR: 'From France', KR: 'From South Korea', CN: 'From China', DK: 'From Denmark' };
 /** Códigos de país em ordem alfabética pelo nome no idioma do app. */
 const countryCodes = () => Object.keys(COUNTRIES).sort((x, y) => t(COUNTRIES[x]).localeCompare(t(COUNTRIES[y]), uiLanguage()));
 /** Hashtags de um título (sem as marcas internas do app), como botões "#nome" que abrem a busca. */
@@ -985,6 +1059,8 @@ const screens = {
       // Em "Tudo": cada título uma vez, no tipo (se tiver) ou no formato; no fim, as seções por país de origem.
       else {
         page.append(row(t('Recent posts'), [...categorized].sort((a, b) => updatedAt(b) - updatedAt(a))));
+        page.append(row(t('Most Engaged'), rankByEngagement(categorized, engagement)));
+        setTimeout(syncEngagement, 2500);
         page.append(...Object.entries(CATEGORIES).map(([key, label]) => row(t(label), categorized.filter((i) => i.category === key))).filter(Boolean));
         const byCountry = countryCodes().filter((code) => COUNTRY_SECTIONS[code]).map((code) => row(t(COUNTRY_SECTIONS[code]), categorized.filter((i) => i.country === code))).filter(Boolean);
         if (byCountry.length) page.append(fold('country', t('Productions by country'), byCountry));
@@ -1067,7 +1143,8 @@ const screens = {
         typeof meta.about === 'string' && meta.about ? h('p', { class: 'summary' }, rich(meta.about.slice(0, 1000))) : '',
         h('div', { class: 'actions' },
           website ? h('button', { class: 'btn ghost', title: website.href, onclick: () => bridge.openExternal(website.href) }, website.hostname) : null,
-          h('button', { class: 'btn ghost', onclick: () => copy(nip19.npubEncode(pubkey), t('npub copied.')) }, t('Copy npub')),
+          own ? null : followButton(pubkey),
+          h('button', { class: 'btn ghost', 'aria-label': t('Copy npub'), onclick: () => copy(nip19.npubEncode(pubkey), t('npub copied.')) }, icon('copy'), 'npub'),
           own ? h('button', { class: 'btn', onclick: () => go('profile') }, t('Edit account')) : h('button', { class: 'btn ghost', onclick: () => {
             if (settings.muted.has(pubkey)) settings.muted.delete(pubkey); else settings.muted.add(pubkey);
             save('muted', [...settings.muted]);
@@ -1424,6 +1501,17 @@ const screens = {
   },
 
   mylist(state) {
+    const followedSection = () => {
+      const list = followed();
+      return h('section', { class: 'followed' }, h('h2', null, t('Followed profiles')),
+        list.length ? list.map((pubkey) => {
+          const row = userRow(pubkey, profiles.peek(pubkey) || {}, () => openUser(pubkey));
+          row.classList.add('grow');
+          profiles.get(pubkey).then((meta) => { row.querySelector('strong').textContent = displayName(meta, pubkey); });
+          return h('div', { class: 'follow-row' }, row, h('button', { type: 'button', class: 'btn ghost', 'aria-label': t('Unfollow'), title: t('Unfollow'),
+            onclick: () => { setFollowing(pubkey, false); render(); } }, icon('close')));
+        }) : h('p', { class: 'muted' }, t('Tap “Follow” on a profile to list it here.')));
+    };
     const key = listKey();
     const entries = load(key, []);
     const note = h('p', { class: 'muted', role: 'status' });
@@ -1454,6 +1542,7 @@ const screens = {
     } else note.textContent = t('Sign in to also keep your list on Nostr, private and restored on any device.');
     return h('div', null, h('header', { class: 'top' }, h('h1', null, t('Favorites'))),
       entries.length ? h('div', { class: 'grid' }, entries.map(saved)) : h('p', { class: 'muted' }, t('Tap “☆ Favorite” on a title to keep it here.')),
+      followedSection(),
       note, publishButton,
       signer ? h('p', { class: 'muted' }, t('“Publish on Nostr” also creates a public copy of this list that anyone can see. It does not follow later changes: publish again to update it.')) : null);
   },

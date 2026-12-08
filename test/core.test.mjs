@@ -224,7 +224,7 @@ test('país de origem: rótulo NIP-32, só duas letras, e preservado na edição
   assert.equal(parseVideoEvent(edit(ev, { country: 'US' }, 10)).country, 'US');
   assert.equal(parseVideoEvent(edit(ev, { country: '' }, 10)).country, '');
   for (const code of ['JP', 'ES', 'GB', 'IT', 'PT', 'AR', 'MX', 'DE', 'BE', 'AU', 'FR', 'KR', 'CN']) assert.equal(parseVideoEvent(video({ country: code })).country, code);
-  assert.deepEqual(Object.keys(COUNTRIES), ['BR', 'US', 'JP', 'ES', 'GB', 'IT', 'PT', 'AR', 'MX', 'DE', 'BE', 'AU', 'FR', 'KR', 'CN']);
+  assert.deepEqual(Object.keys(COUNTRIES), ['BR', 'US', 'JP', 'ES', 'GB', 'IT', 'PT', 'AR', 'MX', 'DE', 'BE', 'AU', 'FR', 'KR', 'CN', 'DK']);
   // Um país que o app não lista (de outro cliente) sobrevive a uma edição sem mudança, com os rótulos originais.
   const foreign = { ...ev, tags: [...ev.tags.filter((t) => t[2] !== 'ISO-3166-1' && !(t[0] === 'L' && t[1] === 'ISO-3166-1')), ['L', 'ISO-3166-1'], ['l', 'JP', 'ISO-3166-1'], ['l', 'x', 'outro']] };
   assert.equal(parseVideoEvent(foreign).country, 'JP');
@@ -456,4 +456,23 @@ test('busca: sinopse inteira, idioma e país do título', () => {
   assert.deepEqual(titles('portuguese brasil'), ['Dois']);
   assert.deepEqual(titles('farol japão'), ['Um']);
   assert.deepEqual(titles('farol brasil'), []);
+});
+
+test('medalhas do Incentivar: faixas de sats', async () => {
+  const { badgeFor } = await import('../src/core/badges.js');
+  assert.deepEqual([0, 1, 9, 10, 99, 100, 999, 1000, 9999, 10000, 99999, 100000, 5e6].map(badgeFor),
+    ['', '🥉', '🥉', '🥈', '🥈', '🥇', '🥇', '🏅', '🏅', '🎖️', '🎖️', '🏆', '🏆']);
+});
+
+test('Mais Engajados: pontos e ordem', async () => {
+  const { engagementScores, rankByEngagement } = await import('../src/core/engagement.js');
+  const a = { id: 'a'.repeat(64), pubkey: '1'.repeat(64), createdAt: 1 };
+  const b = { id: 'b'.repeat(64), pubkey: '1'.repeat(64), createdAt: 2 };
+  const fan = '2'.repeat(64);
+  const ev = (id, kind, pubkey, target) => ({ id, kind, pubkey, tags: [['e', target]], content: '+' });
+  const events = [ev('r1', 7, fan, a.id), ev('r2', 7, fan, a.id), ev('c1', 1111, fan, a.id), ev('r3', 7, a.pubkey, b.id), ev('r4', 7, fan, b.id)];
+  const scores = Object.fromEntries(engagementScores(events, [a, b]));
+  assert.deepEqual(scores, { [a.id]: 3, [b.id]: 1 });
+  assert.deepEqual(rankByEngagement([b, a], scores).map((x) => x.id), [a.id, b.id]);
+  assert.deepEqual(rankByEngagement([{ ...b, episodes: [b] }], {}), []);
 });

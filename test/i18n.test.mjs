@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { PT } from '../src/core/i18n-pt.js';
+import { ES } from '../src/core/i18n-es.js';
 import { t, setUiLanguage, uiLanguage } from '../src/core/i18n.js';
 import { CATEGORIES, FORMAT_SINGULAR, STYLE_SINGULAR } from '../src/core/video-event.js';
 import { LANGUAGES } from '../src/core/languages.js';
@@ -10,7 +11,7 @@ import { MEDIA_SERVERS, UPLOAD_STAGES, REFUSALS, MEDIA_FAILURES } from '../src/c
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
 const files = ['src/ui', 'src/core'].flatMap((dir) => readdirSync(new URL(`../${dir}`, import.meta.url))
-  .filter((f) => f.endsWith('.js') && f !== 'i18n-pt.js').map((f) => `${dir}/${f}`));
+  .filter((f) => f.endsWith('.js') && f !== 'i18n-pt.js' && f !== 'i18n-es.js').map((f) => `${dir}/${f}`));
 const code = files.map(read).join('\n');
 
 function usedKeys() {
@@ -30,9 +31,19 @@ test('i18n: todo texto usado tem tradução para o português', () => {
   assert.deepEqual([...new Set(keys.filter((k) => !Object.hasOwn(PT, k)))], []);
 });
 
+test('i18n: o espanhol cobre as mesmas chaves do português', () => {
+  assert.deepEqual(Object.keys(PT).filter((k) => !Object.hasOwn(ES, k)), []);
+  assert.deepEqual(Object.keys(ES).filter((k) => !Object.hasOwn(PT, k)), []);
+  setUiLanguage('es');
+  assert.equal(t('Settings'), 'Ajustes');
+  assert.equal(t('Donate to Equinox'), 'Incentivar');
+  assert.equal(t('Note ID'), 'Note ID');
+  setUiLanguage('en');
+});
+
 test('i18n: as traduções mantêm os mesmos marcadores', () => {
   const marks = (s) => (s.match(/\{\w+\}/g) || []).sort().join();
-  for (const [en, pt] of Object.entries(PT)) assert.equal(marks(pt), marks(en), en);
+  for (const table of [PT, ES]) for (const [en, tr] of Object.entries(table)) assert.equal(marks(tr), marks(en), en);
 });
 
 test('i18n: inglês é o padrão, português é opcional e idioma desconhecido volta ao inglês', () => {

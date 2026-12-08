@@ -189,7 +189,7 @@ export function createSocial(item, ctx) {
     const label = h('span', null, '…');
     author.append(avatar(ctx.profiles, ev.pubkey, 'small'), label);
     ctx.profiles.get(ev.pubkey).then((profile) => { label.textContent = ctx.name(profile, ev.pubkey); });
-    const when = new Date(ev.created_at * 1000).toLocaleString(uiLanguage() === 'pt' ? 'pt-BR' : 'en', { dateStyle: 'short', timeStyle: 'short' });
+    const when = new Date(ev.created_at * 1000).toLocaleString(uiLanguage() === 'pt' ? 'pt-BR' : uiLanguage(), { dateStyle: 'short', timeStyle: 'short' });
     const reactions = reactionBar({ id: ev.id, pubkey: ev.pubkey, kind: ev.kind, address: null }, () => ev);
     const replyBox = h('div');
     const reply = h('button', { type: 'button', class: 'link', onclick: () => {

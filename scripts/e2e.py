@@ -152,7 +152,7 @@ with sync_playwright() as p:
 
     card(page, "Espelho Nostr")
     expect(page.get_by_text("Publicado por Autor Teste")).to_be_visible()
-    donate = page.get_by_role("button", name="Doar Bitcoin")
+    donate = page.get_by_role("button", name="Engajar")
     expect(page.get_by_text("autor@carteira.example")).to_be_hidden()
     donate.click(); expect(page.get_by_text("autor@carteira.example")).to_be_visible()
     # Linhas de largura igual, todas na largura da coluna (a mesma da caixa de comentário): [Favoritar][Compartilhar] e [ID da nota][Naddr][Link].
@@ -164,7 +164,7 @@ with sync_playwright() as p:
     ys = [box(page.locator(".copies .btn").nth(i)) for i in range(3)]
     assert len({round(b["y"]) for b in ys}) == 1 and ys[0]["y"] > lista["y"], ys
     assert max(b["width"] for b in ys) - min(b["width"] for b in ys) < 2 and abs(ys[0]["x"] - column["x"]) < 2 and abs(ys[2]["x"] + ys[2]["width"] - (column["x"] + column["width"])) < 2, ys
-    assert page.locator(".copies .btn svg.ico-copy").count() == 3 and page.locator(".copies .btn").all_inner_texts() == ["ID da nota", "Naddr", "Link"]
+    assert page.locator(".copies .btn svg.ico-copy").count() == 3 and page.locator(".copies .btn").all_inner_texts() == ["Note ID", "Naddr", "Link"]
     assert "Copiar" not in page.locator(".copies").inner_text()
     # Zaps: até 3 miniaturas e o total à esquerda de "Doar bitcoin"; a lista soma por doador, do maior para o menor; recibo de outro serviço não conta.
     zaps = page.locator("button.zaps")
@@ -271,11 +271,11 @@ with sync_playwright() as p:
     expect(page.get_by_role("heading", name="Produções do Brasil")).to_have_count(0)
     page.locator(".chip", has_text="Tudo").first.click()
     heads = page.locator("main h2").all_inner_texts()
-    assert heads[:5] == ["Publicações Recentes", "Filmes", "Séries", "Anime", "Animação"] and heads[5:9] == ["Produções por país", "Produções do Brasil", "Produções dos EUA", "Categorias"], heads
-    assert sorted(heads[9:]) == ["#aventura", "#mar"], heads  # só hashtags com pelo menos dois títulos
-    order = heads[9:]
+    assert heads[:6] == ["Publicações Recentes", "Mais Engajados", "Filmes", "Séries", "Anime", "Animação"] and heads[6:10] == ["Produções por país", "Produções do Brasil", "Produções dos EUA", "Categorias"], heads
+    assert sorted(heads[10:]) == ["#aventura", "#mar"], heads  # só hashtags com pelo menos dois títulos
+    order = heads[10:]
     page.locator(".chip", has_text="Filmes").first.click(); page.locator(".chip", has_text="Tudo").first.click()
-    assert page.locator("main h2").all_inner_texts()[9:] == order, "a ordem das hashtags não muda ao navegar"
+    assert page.locator("main h2").all_inner_texts()[10:] == order, "a ordem das hashtags não muda ao navegar"
     toggle = page.get_by_role("button", name="Produções por país")
     toggle.evaluate("(e) => e.click()"); expect(page.get_by_role("heading", name="Produções do Brasil")).to_be_hidden()
     toggle.evaluate("(e) => e.click()"); expect(page.get_by_role("heading", name="Produções do Brasil")).to_be_visible()
@@ -594,14 +594,16 @@ with sync_playwright() as p:
     assert node("verify", json.dumps(published[-1])); ok("assinatura via ponte Amber: recusa e aprovação")
     nav(page, "Ajustes"); close_dock(page)
     expect(page.get_by_text("equinox@libernet.app")).to_be_hidden()
-    donate_b = page.get_by_role("button", name="Doar ao Equinox").bounding_box()
+    donate_b = page.get_by_role("button", name="Incentivar").bounding_box()
     libermedia = page.get_by_role("button", name="Abrir o perfil do Equinox no LiberMedia"); lib_b = libermedia.bounding_box()
     assert abs(donate_b["y"] - lib_b["y"]) < 2 and abs(donate_b["width"] - lib_b["width"]) < 2 and abs(donate_b["x"] - 16) < 2 and abs(lib_b["x"] + lib_b["width"] - 374) < 2, (donate_b, lib_b)
     expect(libermedia.locator(".avatar")).to_have_count(1); expect(libermedia).to_contain_text("Equinox")
     page.locator(".donate").last.scroll_into_view_if_needed(); page.screenshot(path=SHOTS / "26-doar-equinox.png")
     libermedia.click()
     assert page.evaluate("window.calls.at(-1)") == ["external", "https://media.libernet.app/perfil/npub1ulnyqfnj66hwf7vucyf39ucv4jqzv45kl4cla3f4zst9nvkh6xaqgce07u"]
-    page.get_by_role("button", name="Doar ao Equinox").click()
+    page.get_by_role("button", name="Incentivar").click()
+    expect(page.get_by_role("heading", name="Promover com Bitcoin:")).to_be_visible()
+    expect(page.locator(".donate .key").last).to_have_text("Carteira: equinox@libernet.app")
     # Valor à escolha (antes só saía 1 sat): a fatura vem no valor pedido, com zap request assinada, e vai para a carteira.
     page.get_by_role("button", name="500", exact=True).click()
     expect(page.get_by_role("button", name="Pagar 500 sats")).to_be_visible()
@@ -680,14 +682,20 @@ with sync_playwright() as p:
     labels = page.locator("#app label:has(select)")
     expect(labels).to_have_count(2)
     assert [labels.nth(i).locator("select").get_attribute("aria-label") for i in range(2)] == ["App language", "Content language"]
-    expect(page.get_by_label("App language").locator("option")).to_have_text(["English", "Português"])
+    expect(page.get_by_label("App language").locator("option")).to_have_text(["English", "Português", "Español"])
     expect(page.get_by_label("Content language").locator("option").first).to_have_text("All languages")
     page.screenshot(path=SHOTS / "18-ajustes-en.png", full_page=True)
     page.get_by_label("App language").select_option("pt")
     expect(page.locator("h1")).to_have_text("Ajustes")
     expect(page.locator("#nav button").first).to_contain_text("Início")
+    lang = page.locator("#app label:has(select) select").first
+    lang.select_option("es")
+    expect(page.locator("#nav button").first).to_contain_text("Inicio")
+    assert page.evaluate("document.documentElement.lang") == "es"
+    lang.select_option("pt")
+    expect(page.locator("#nav button").first).to_contain_text("Início")
     page.reload(); expect(page.get_by_role("button", name="Entrar com Amber")).to_be_visible()
-    ok("inglês por padrão, seletor antes do filtro de conteúdo e português persistente")
+    ok("inglês por padrão, seletor antes do filtro de conteúdo, português persistente e espanhol disponível")
     context.close()
 
     # ---------- Comentários, reações, perfis, busca e contas ----------
@@ -795,7 +803,7 @@ with sync_playwright() as p:
     expect(page.get_by_text("Nenhum título desta pessoa")).to_be_visible(timeout=10000)
     page.evaluate("window.__equinoxBack()")
     expect(page.get_by_label("Escreva um comentário")).to_have_value("rascunho")
-    page.get_by_role("button", name="Copiar ID da nota").click()
+    page.get_by_role("button", name="Copy Note ID").click()
     note_id = page.evaluate("navigator.clipboard.readText()")
     assert note_id.startswith("note1")
     page.locator(".publisher").click()
@@ -812,6 +820,23 @@ with sync_playwright() as p:
     expect(page.get_by_role("heading", name="Títulos no Equinox")).to_be_visible()
     page.screenshot(path=SHOTS / "20-pagina-usuario.png", full_page=True)
     ok("página do usuário: capa, foto, NIP-05 conferido e só os títulos dele")
+
+    # Seguir: botão à esquerda de "⧉ npub"; o perfil vira um botão na lista abaixo dos favoritos.
+    acts = page.locator(".profile-card .actions, .actions").filter(has=page.get_by_role("button", name="Copiar npub")).first
+    texts = acts.locator("button").all_inner_texts()
+    assert texts.index("npub") == texts.index("Seguir") + 1, texts
+    assert acts.get_by_role("button", name="Copiar npub").locator("svg.ico-copy").count() == 1
+    acts.get_by_role("button", name="Seguir", exact=True).click()
+    expect(acts.get_by_role("button", name="Seguindo")).to_have_attribute("aria-pressed", "true")
+    nav(page, "Favoritos")
+    expect(page.get_by_role("heading", name="Perfis seguidos")).to_be_visible()
+    expect(page.locator(".follow-row .user-row", has_text="Autor Teste")).to_be_visible()
+    page.locator(".follow-row .user-row", has_text="Autor Teste").click()
+    expect(page.locator(".profile-name")).to_have_text("Autor Teste")
+    page.locator(".actions").get_by_role("button", name="Seguindo").click()
+    nav(page, "Favoritos"); expect(page.locator(".follow-row")).to_have_count(0)
+    ok("seguir perfil: botão ao lado de npub e lista de seguidos nos favoritos")
+    page.go_back() if False else None
 
     nav(page, "Buscar")
     search = page.get_by_label("Buscar", exact=True)
@@ -1042,7 +1067,7 @@ with sync_playwright() as p:
     expect(series_name).to_be_hidden()
     kind.select_option(label="Documentário")
     country = page.get_by_label("País de origem (opcional)")
-    expect(country.locator("option")).to_have_text(["Nenhum", "Alemanha", "Argentina", "Austrália", "Bélgica", "Brasil", "China", "Coreia do Sul", "Espanha", "Estados Unidos", "França", "Itália", "Japão", "México", "Portugal", "Reino Unido"])
+    expect(country.locator("option")).to_have_text(["Nenhum", "Alemanha", "Argentina", "Austrália", "Bélgica", "Brasil", "China", "Coreia do Sul", "Dinamarca", "Espanha", "Estados Unidos", "França", "Itália", "Japão", "México", "Portugal", "Reino Unido"])
     assert page.locator("label", has=country).bounding_box()["y"] > page.locator("label", has=kind).bounding_box()["y"], "o país vem depois do tipo"
     country.select_option(label="Brasil")
     page.get_by_label("Links do vídeo").fill("https://vimeo.com/76979871/abc123def4\nhttps://dai.ly/x8abc12\nhttps://ok.ru/video/1234567890123")

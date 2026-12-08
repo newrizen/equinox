@@ -1,5 +1,14 @@
 # Mudanças
 
+## 1.7.6
+
+- **Nomes dos botões (em português):** "Doar bitcoin" virou **Engajar** e "Doar ao Equinox" virou **Incentivar**. A janela de pagamento abre com "Promover com Bitcoin:" no topo e o endereço aparece como "Carteira: nome@domínio".
+- **Mais Engajados** (Início, logo abaixo de "Publicações Recentes"): títulos do mais para o menos engajado. A pontuação é uma escolha do app: reação 1 ponto (uma por pessoa), comentário 2 (até 5 por pessoa), zap 3 pontos mais 1 a cada 100 sats; séries somam os episódios; o próprio autor e silenciados não contam. Só aparecem títulos com pontos. Os números são buscados nos relays em segundo plano e guardados no aparelho.
+- **Medalhas do Incentivar:** quem pagou pelo botão Incentivar ganha um emoji no canto da foto, pelo total em sats: 1–9 🥉, 10–99 🥈, 100–999 🥇, 1 000–9 999 🏅, 10 000–99 999 🎖️, 100 000 ou mais 🏆. Vale em toda foto (exceto as miniaturas de 18 px). Os recibos (NIP-57) são conferidos como nos zaps e a medalha nunca diminui por um relay devolver menos.
+- **Seguir:** no perfil, "Seguir/Seguindo" fica à esquerda de "⧉ npub" (que substitui "Copiar npub"). Cada perfil seguido vira um botão na lista "Perfis seguidos", logo abaixo dos favoritos. A lista é guardada só neste aparelho, por conta (não mexe na sua lista de contatos do Nostr).
+- **Novos idiomas e países:** Dinamarca entre os países de origem; **espanhol** em "Idioma do app" (tradução automática, ainda sem revisão de falante nativo).
+- Em português, todo "ID da nota" agora é **Note ID**.
+
 ## 1.7.5
 
 - **Doar bitcoin** passou para logo abaixo de "Reagir", no mesmo formato do botão. À esquerda dele fica o total de zaps em sats (⚡ 870) com até 3 miniaturas dos doadores; tocando, abre a lista completa com a foto, o nome e o valor de cada doador, do maior para o menor, somando as várias doações da mesma pessoa. O pagamento feito numa publicação agora leva a referência dela na zap request (NIP-57), então conta como zap daquela publicação.

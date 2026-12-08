@@ -60,10 +60,28 @@ export const picture = (url, attrs = {}) => (safeHttpsUrl(url)
   ? h('img', { src: url, alt: '', loading: 'lazy', referrerpolicy: 'no-referrer', onerror: (e) => e.target.remove(), ...attrs })
   : null);
 
+let badgeOf = null;
+/** Quem informa a medalha (emoji) de cada pessoa; as fotos já na tela são atualizadas por `refreshBadges`. */
+export const setBadgeSource = (fn) => { badgeOf = fn; };
+export function refreshBadges(root = document) {
+  for (const box of root.querySelectorAll('.avatar[data-pk]')) {
+    const medal = badgeOf ? badgeOf(box.dataset.pk) : '';
+    let el = box.querySelector(':scope > .medal');
+    if (!medal) { el?.remove(); continue; }
+    if (!el) box.append((el = h('i', { class: 'medal' })));
+    el.textContent = medal;
+  }
+}
+
 /** Foto redonda; enquanto não há imagem, mostra a inicial. */
 export function avatar(store, pubkey, size = '') {
   const letter = h('span', null, '?');
   const box = h('span', { class: `avatar ${size}`.trim(), 'aria-hidden': 'true' }, letter);
+  if (size !== 'tiny' && badgeOf) {
+    box.dataset.pk = pubkey;
+    const medal = badgeOf(pubkey);
+    if (medal) box.append(h('i', { class: 'medal' }, medal));
+  }
   const show = (data) => {
     const name = String(data.display_name || data.name || '').trim();
     letter.textContent = name ? [...name][0].toUpperCase() : '?';

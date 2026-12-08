@@ -215,3 +215,9 @@ O destaque sorteia (semente por abertura do app) entre os títulos visíveis com
 - **Recibos (kind 9735):** buscados por `#e` (id) e `#a` (endereço) da publicação. Um recibo vale se a zap request em `description` tem assinatura válida, `p` aponta para o autor, o valor da fatura (`bolt11`) é o do `amount` pedido e, se a chave do serviço (`nostrPubkey` do LNURL do autor) é conhecida, foi ele quem assinou o recibo. Zaps da mesma pessoa somam; a lista vai do maior total para o menor.
 - **Pagar a partir de uma publicação:** a zap request leva `e`, `k` e, em eventos endereçáveis, `a`.
 - **Compartilhar:** `kind 6` (notas, kind 1) ou `kind 16` (demais), `e`, `p`, `k`/`a` e o evento original em `content`.
+
+## Medalhas, engajamento e seguidos (1.7.6)
+
+- **Medalhas:** recibos kind 9735 com `#p` = chave do Equinox, validados como os zaps (assinatura da zap request, `p`, valor da fatura, chave do serviço do LNURL do Equinox). Soma por `pubkey` da zap request; faixas 1/10/100/1 000/10 000/100 000 sats → 🥉🥈🥇🏅🎖️🏆. O total guardado só aumenta.
+- **Mais Engajados:** kinds 7, 1111, 1 e 9735 por `#e`/`#a` dos 300 títulos mais novos, em blocos de 100. Pontos: reação 1 (uma por pessoa e título), comentário 2 (até 5), zap 3 + ⌊sats/100⌋; autor e silenciados excluídos. Atualiza no máximo a cada 10 min.
+- **Seguidos:** lista local `follows:<pubkey>`; nenhum evento (kind 3) é publicado.
