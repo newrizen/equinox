@@ -209,3 +209,9 @@ O destaque sorteia (semente por abertura do app) entre os títulos visíveis com
 - **NWC (NIP-47):** o link guarda a chave da carteira, os relays e um segredo do cliente. O app lê o kind 13194 da carteira para saber se ela aceita `nip44_v2` (senão usa NIP-04), envia `pay_invoice` em kind 23194 e espera o kind 23195 (tag `e` = pedido) por até 60 s. Erro ou falta de resposta nunca é tratado como pago.
 - **Armazenamento:** o link NWC fica no armazenamento cifrado da sessão (junto das contas), um por conta, e some ao sair da conta.
 - **Publicação:** `publish` resolve no primeiro relay que aceitar; os demais seguem em segundo plano.
+
+## Zaps e republicação na página da obra
+
+- **Recibos (kind 9735):** buscados por `#e` (id) e `#a` (endereço) da publicação. Um recibo vale se a zap request em `description` tem assinatura válida, `p` aponta para o autor, o valor da fatura (`bolt11`) é o do `amount` pedido e, se a chave do serviço (`nostrPubkey` do LNURL do autor) é conhecida, foi ele quem assinou o recibo. Zaps da mesma pessoa somam; a lista vai do maior total para o menor.
+- **Pagar a partir de uma publicação:** a zap request leva `e`, `k` e, em eventos endereçáveis, `a`.
+- **Compartilhar:** `kind 6` (notas, kind 1) ou `kind 16` (demais), `e`, `p`, `k`/`a` e o evento original em `content`.

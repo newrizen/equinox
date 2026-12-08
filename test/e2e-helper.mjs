@@ -23,7 +23,17 @@ if (command === 'fixtures') {
   const authorNpub = nip19.npubEncode(getPublicKey(other));
   const animeAddress = nip19.naddrEncode({ kind: 34235, pubkey: getPublicKey(other), identifier: 'fx4' });
   const answer = finalizeEvent(buildComment(target, `Resposta do autor <img src=x onerror="window.pwned=1"> veja (https://exemplo.org/coment), nostr:${fanNpub}. E nostr:${animeAddress}`, t + 41, first), other);
-  const social = [first, answer,
+  // Recibos de zap (NIP-57) do "Espelho Nostr": o serviço de pagamento da carteira do autor assina; um recibo de outro serviço deve ser ignorado.
+  const service = generateSecretKey();
+  const rogue = generateSecretKey();
+  const donorTwo = generateSecretKey();
+  const donorThree = generateSecretKey();
+  const receipt = (donor, issuer, sats, n) => {
+    const request = finalizeEvent({ kind: 9734, created_at: t + n, tags: [['relays', 'wss://x'], ['amount', String(sats * 1000)], ['p', getPublicKey(other)], ['e', target.id]], content: '' }, donor);
+    return finalizeEvent({ kind: 9735, created_at: t + n, tags: [['p', getPublicKey(other)], ['e', target.id], ['bolt11', `lnbc${sats * 10}n1${'q'.repeat(60)}`], ['description', JSON.stringify(request)]], content: '' }, issuer);
+  };
+  const zaps = [receipt(fan, service, 100, 50), receipt(fan, service, 400, 51), receipt(donorTwo, service, 300, 52), receipt(donorThree, service, 50, 53), receipt(user, service, 20, 54), receipt(donorThree, rogue, 9999, 55)];
+  const social = [first, answer, ...zaps,
     finalizeEvent(buildReaction(target, '🔥', t + 42), fan),
     finalizeEvent(buildReaction(first, '❤️', t + 43), other),
     finalizeEvent({ kind: 0, created_at: t, tags: [], content: JSON.stringify({ display_name: 'Fã Número Um', name: 'fa', picture: 'https://img.example/fa.png', about: `Fã de ${authorNpub} e de https://fa.example/blog.` }) }, fan),
@@ -31,6 +41,7 @@ if (command === 'fixtures') {
   out({
     nsec: nip19.nsecEncode(user), secret: hex(user), pubkey: getPublicKey(user),
     newcomer: getPublicKey(generateSecretKey()),
+    service: getPublicKey(service),
     second: { nsec: nip19.nsecEncode(second), pubkey: getPublicKey(second) },
     author: { pubkey: getPublicKey(other), npub: nip19.npubEncode(getPublicKey(other)) },
     mirror: { id: first.tags.find((x) => x[0] === 'e')[1] },

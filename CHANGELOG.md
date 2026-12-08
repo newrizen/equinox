@@ -1,5 +1,12 @@
 # Mudanças
 
+## 1.7.5
+
+- **Doar bitcoin** passou para logo abaixo de "Reagir", no mesmo formato do botão. À esquerda dele fica o total de zaps em sats (⚡ 870) com até 3 miniaturas dos doadores; tocando, abre a lista completa com a foto, o nome e o valor de cada doador, do maior para o menor, somando as várias doações da mesma pessoa. O pagamento feito numa publicação agora leva a referência dela na zap request (NIP-57), então conta como zap daquela publicação.
+- **Compartilhar** (ícone de setas em ciclo) ocupa o lugar antigo do "Doar bitcoin" e republica o título (NIP-18: kind 6 para notas, kind 16 para o resto).
+- **Botões de largura igual**, ocupando a largura da caixa de comentário: Favoritar + Compartilhar, ID da nota + Naddr + Link, e Silenciar autor + Denunciar (e Editar + Excluir nos seus posts).
+- Os recibos de zap só contam se a zap request dentro deles tem assinatura válida, o valor da fatura bate com o pedido, são para aquele autor e vêm do serviço de pagamento do autor (quando o app consegue consultá-lo).
+
 ## 1.7.4
 
 - **Pagamentos com valor à escolha.** Antes o app entregava só o endereço Lightning à carteira, e a Wallet of Satoshi ficava com 1 sat. Agora o painel de doação tem os valores 21, 100, 500, 1000 e 5000 sats e um campo para outro valor. O app gera a fatura (LNURL-pay) no valor pedido, confere que a fatura tem esse valor e a abre na carteira (`lightning:<fatura>`), ou copia a fatura se não houver carteira. Quem está logado envia também a zap request (NIP-57), como o Amethyst, para o pagamento aparecer como zap. Se o serviço não puder ser consultado, cai no jeito antigo (endereço para a carteira).

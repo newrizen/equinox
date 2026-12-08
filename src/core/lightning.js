@@ -64,7 +64,11 @@ export function invoiceMsats(invoice) {
 /** Zap request (NIP-57, kind 9734): vai no callback, não nos relays. */
 export async function buildZapRequest({ signer, recipient, event = null, relays, msats, lnurl, comment = '', now = Math.floor(Date.now() / 1000) }) {
   const tags = [['relays', ...relays.slice(0, 5)], ['amount', String(msats)], ['lnurl', lnurl], ['p', recipient]];
-  if (event?.id) tags.push(['e', event.id], ['k', String(event.kind)]);
+  if (event?.id) {
+    tags.push(['e', event.id], ['k', String(event.kind)]);
+    const d = event.tags?.find((tag) => tag[0] === 'd')?.[1];
+    if (event.kind >= 30000 && event.kind < 40000 && d !== undefined) tags.push(['a', `${event.kind}:${event.pubkey}:${d}`]);
+  }
   return signer.signEvent({ kind: 9734, created_at: now, tags, content: comment });
 }
 

@@ -24,6 +24,7 @@ import { SOURCE_LABELS, parseSource, safeHttpsUrl } from '../core/sources.js';
 import { STREMSTR_TAG, STREMSTR_RELAYS, SEARCH_RELAYS } from '../core/selection.js';
 import { ARCHIVE_SHELVES, archiveSearchUrl, archiveDocToItem } from '../core/archive-search.js';
 import { t, setUiLanguage, uiLanguage, UI_LANGUAGES } from '../core/i18n.js';
+import { buildRepost } from '../core/social.js';
 import { AMOUNTS, fetchPayParams, buildZapRequest, requestInvoice, parseNwc, payWithNwc } from '../core/lightning.js';
 import { buildProfileEvent, profileForm, parseProfile, latestEvent, lightningTarget } from '../core/profile.js';
 import { readCachedEvents, writeCachedEvents, clearCachedEvents } from './cache.js';
@@ -215,14 +216,14 @@ const nwcLink = () => (signer && accounts.nwc?.[signer.pubkey]) || '';
 const nwcConnection = () => { try { return nwcLink() ? parseNwc(nwcLink()) : null; } catch { return null; } };
 
 /** Gera a fatura no valor escolhido e a paga pela carteira NWC ou entrega à carteira instalada. */
-async function payTarget({ target, pubkey, sats, say }) {
+async function payTarget({ target, pubkey, event = null, sats, say }) {
   let invoice;
   try {
     say(t('Creating the invoice…'));
     const params = await fetchPayParams(target);
     // Quem está logado envia também a zap request (NIP-57), que faz o pagamento aparecer como zap.
     const zap = signer && pubkey && params.nostrPubkey
-      ? await buildZapRequest({ signer, recipient: pubkey, relays: settings.relays, msats: sats * 1000, lnurl: params.lnurl, now: now() }).catch(() => null)
+      ? await buildZapRequest({ signer, recipient: pubkey, event, relays: settings.relays, msats: sats * 1000, lnurl: params.lnurl, now: now() }).catch(() => null)
       : null;
     invoice = await requestInvoice({ params, sats, zapRequest: zap });
   } catch (error) {
@@ -245,7 +246,7 @@ async function payTarget({ target, pubkey, sats, say }) {
 }
 
 /** O botão e o painel separados, para o botão ficar numa linha de ações e o painel abaixo dela. */
-function donationParts(target, label, pubkey = '') {
+function donationParts(target, label, pubkey = '', { event = null, buttonClass = 'btn' } = {}) {
   let sats = Number(load('zapAmount', 100)) || 100;
   const custom = h('input', { type: 'number', inputmode: 'numeric', min: '1', step: '1', 'aria-label': t('Other amount (sats)'), placeholder: t('Other amount (sats)') });
   const status = h('p', { class: 'muted zap-status', role: 'status' });
@@ -262,7 +263,7 @@ function donationParts(target, label, pubkey = '') {
     if (!Number.isInteger(sats) || sats < 1) { toast(t('Choose an amount first.')); return; }
     save('zapAmount', sats);
     pay.disabled = true;
-    try { await payTarget({ target, pubkey, sats, say: (text) => { status.textContent = text; } }); }
+    try { await payTarget({ target, pubkey, event, sats, say: (text) => { status.textContent = text; } }); }
     catch (error) { status.textContent = error.message; }
     finally { pay.disabled = false; }
   };
@@ -276,7 +277,7 @@ function donationParts(target, label, pubkey = '') {
     h('p', { class: 'muted' }, nwcConnection()
       ? t('Paying with the wallet you connected in Settings. Check the recipient above; Equinox takes no fee.')
       : t('The invoice opens in your Lightning wallet, which asks you to confirm. Connect a wallet in Settings (NWC) to pay without leaving Equinox. Equinox takes no fee.')));
-  const button = h('button', { class: 'btn', 'aria-expanded': 'false', onclick: () => {
+  const button = h('button', { class: buttonClass, type: 'button', 'aria-expanded': 'false', onclick: () => {
     panel.hidden = !panel.hidden;
     button.setAttribute('aria-expanded', String(!panel.hidden));
   } }, `⚡ ${label}`);
@@ -1131,21 +1132,23 @@ const screens = {
       listButton.textContent = t(inList ? '★ Favorited' : '☆ Favorite');
     } }, t(inList ? '★ Favorited' : '☆ Favorite'));
 
+    const shareButton = active.event ? h('button', { class: 'btn', onclick: async (e) => {
+      const button = e.currentTarget;
+      if (!signer) { toast(t('Sign in with nsec or Amber to publish.')); return; }
+      if (button.disabled) return;
+      button.disabled = true;
+      try {
+        await publish(buildRepost(active.event, relayHints(active)[0] || ''));
+        button.replaceChildren(icon('share'), t('Shared'));
+        toast(t('Shared with your followers.'));
+      } catch (error) { toast(error.message); button.disabled = false; }
+    } }, icon('share'), t('Share')) : null;
+    const mainRow = h('div', { class: 'actions equal' }, listButton, shareButton);
     let author = h('p', { class: 'muted' });
-    const support = h('div');
-    const mainRow = h('div', { class: 'actions' }, listButton);
     if (active.pubkey) {
       const label = h('span', null, t('Published by {name}', { name: '…' }));
       author = h('button', { type: 'button', class: 'author publisher', onclick: () => openUser(active.pubkey) }, authorAvatar(active.pubkey, ''), label);
-      profiles.get(active.pubkey).then((profile) => {
-        label.textContent = t('Published by {name}', { name: displayName(profile, active.pubkey) });
-        const target = lightningTarget(profile);
-        if (target) {
-          const { button, panel } = donationParts(target, t('Donate Bitcoin'), active.pubkey);
-          mainRow.append(button);
-          support.replaceChildren(panel);
-        } else support.replaceChildren(h('p', { class: 'muted' }, t('No Lightning address was found in the publisher’s profile, so bitcoin donations are unavailable.')));
-      });
+      profiles.get(active.pubkey).then((profile) => { label.textContent = t('Published by {name}', { name: displayName(profile, active.pubkey) }); });
     } else author.textContent = t('Source: Internet Archive');
 
     const actions = [];
@@ -1166,6 +1169,15 @@ const screens = {
         mute: (pubkey) => { settings.muted.add(pubkey); save('muted', [...settings.muted]); },
         showNsfw: () => settings.showNsfw,
         hint: (event) => [...(pool.seenOn.get(event.id) || [])][0]?.url || '',
+        // Doar bitcoin e zaps ficam logo abaixo de Reagir; só há doação se o perfil do autor tem endereço Lightning.
+        donation: async () => {
+          const target = lightningTarget(await profiles.get(active.pubkey));
+          return target ? donationParts(target, t('Donate Bitcoin'), active.pubkey, { event: active.event, buttonClass: 'chip react' }) : null;
+        },
+        serviceKey: async () => {
+          const target = lightningTarget(await profiles.get(active.pubkey));
+          return target ? (await fetchPayParams(target)).nostrPubkey : '';
+        },
         requireLogin: () => { if (signer) return; toast(t('Sign in to react or comment.')); },
         drafts: ((state.drafts ||= {})[active.id] ||= {}),
       });
@@ -1237,9 +1249,9 @@ const screens = {
     return h('div', null, header(item.series || item.title), dock.attach(), player.panel, ...dock.castControls(), episodeList,
       h('h2', { class: 'title' }, active.title), author,
       active.language ? h('p', { class: 'muted' }, t('Language: {language}', { language: languageText(active) })) : null,
-      mainRow, support,
-      copies.length ? h('div', { class: 'actions copies' }, copies) : null,
-      actions.length ? h('div', { class: 'actions' }, actions) : null,
+      mainRow,
+      copies.length ? h('div', { class: 'actions equal copies' }, copies) : null,
+      actions.length ? h('div', { class: 'actions equal' }, actions) : null,
       hashtagPills(active),
       active.summary || active.free ? h('div', { class: 'description' },
         active.free ? freeSeal() : null,

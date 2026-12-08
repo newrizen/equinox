@@ -112,3 +112,46 @@ test('pagamento NWC: recusa da carteira vira erro com a mensagem; sem resposta, 
   const silent = fakeWallet({ modern: false, silent: true });
   await assert.rejects(payWithNwc({ connection: silent.connection, invoice: invoice('1u'), pool: silent.pool, timeoutMs: 30 }), /did not answer|não respondeu/);
 });
+
+import { finalizeEvent } from 'nostr-tools/pure';
+import { summarizeZaps, parseZap, buildRepost } from '../src/core/social.js';
+
+function receipt({ donor, service, target, sats, tamper = false, otherP = false }) {
+  const request = finalizeEvent({ kind: 9734, created_at: 10, tags: [['relays', 'wss://r'], ['amount', String(sats * 1000)], ['p', otherP ? 'f'.repeat(64) : target.pubkey], ['e', target.id]], content: '' }, donor);
+  if (tamper) request.content = 'adulterado';
+  return finalizeEvent({ kind: 9735, created_at: 11, tags: [['p', target.pubkey], ['e', target.id], ['bolt11', invoice(`${sats * 10}n`)], ['description', JSON.stringify(request)]], content: '' }, service);
+}
+
+test('zaps: somam por doador, ordenam do maior para o menor e ignoram recibos falsos', () => {
+  const author = generateSecretKey(); const target = { id: 'e'.repeat(64), pubkey: getPublicKey(author) };
+  const ana = generateSecretKey(); const bia = generateSecretKey(); const service = generateSecretKey();
+  const events = [
+    receipt({ donor: ana, service, target, sats: 100 }),
+    receipt({ donor: bia, service, target, sats: 500 }),
+    receipt({ donor: ana, service, target, sats: 450 }),
+    receipt({ donor: bia, service, target, sats: 7, tamper: true }),
+    receipt({ donor: bia, service, target, sats: 9, otherP: true }),
+    receipt({ donor: bia, service: generateSecretKey(), target, sats: 1000 }),
+  ];
+  events.push(events[0]); // o mesmo recibo vindo de dois relays conta uma vez
+  const all = summarizeZaps(events, target);
+  assert.deepEqual(all.donors.map((d) => [d.pubkey === getPublicKey(ana), d.sats]), [[true, 550], [false, 1500]].sort((a, b) => b[1] - a[1]).map(([a, b]) => [a, b]));
+  const strict = summarizeZaps(events, target, { serviceKey: getPublicKey(service) });
+  assert.deepEqual(strict.donors.map((d) => [d.pubkey, d.sats]), [[getPublicKey(bia), 500], [getPublicKey(ana), 550]].sort((a, b) => b[1] - a[1]));
+  assert.equal(strict.total, 1050);
+  assert.equal(strict.count, 3);
+  assert.equal(summarizeZaps(events, target, { serviceKey: getPublicKey(service), muted: new Set([getPublicKey(ana)]) }).total, 500);
+  assert.equal(parseZap(events[3], target), null, 'zap request adulterada');
+});
+
+test('republicar: kind 6 para notas, kind 16 para o resto, com a referência do endereço', () => {
+  const note = { id: 'a'.repeat(64), pubkey: 'b'.repeat(64), kind: 1, tags: [], content: 'oi' };
+  const repostNote = buildRepost(note, 'wss://r.example');
+  assert.equal(repostNote.kind, 6);
+  assert.deepEqual(repostNote.tags, [['e', note.id, 'wss://r.example'], ['p', note.pubkey]]);
+  assert.equal(JSON.parse(repostNote.content).id, note.id);
+  const video = { id: 'c'.repeat(64), pubkey: 'b'.repeat(64), kind: 34235, tags: [['d', 'filme']], content: '' };
+  const repostVideo = buildRepost(video);
+  assert.equal(repostVideo.kind, 16);
+  assert.deepEqual(repostVideo.tags.slice(2), [['k', '34235'], ['a', `34235:${video.pubkey}:filme`, '']]);
+});

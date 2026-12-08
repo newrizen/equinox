@@ -1,5 +1,7 @@
 // Reações (NIP-25) e comentários (NIP-10 para posts de texto, NIP-22 para o resto).
 import { safeHttpsUrl } from './sources.js';
+import { verifyEvent } from 'nostr-tools/pure';
+import { invoiceMsats } from './lightning.js';
 import { t } from './i18n.js';
 
 export const COMMENT_KIND = 1111;
@@ -166,3 +168,49 @@ export function buildComment(item, text, now, parent = null, hint = '') {
 /** NIP-09: vale apenas quando quem apaga é o autor do evento. */
 export const isDeleted = (ev, deletions) => deletions.some((del) => del.kind === 5 && del.pubkey === ev.pubkey &&
   del.tags.some((tag) => tag[0] === 'e' && tag[1] === ev.id));
+
+export const ZAP_RECEIPT_KIND = 9735;
+
+/**
+ * Um recibo de zap (NIP-57, kind 9735) válido para o título: a zap request dentro dele tem assinatura válida,
+ * o valor da fatura bate com o pedido e, se a chave do serviço de pagamento é conhecida, foi ele quem emitiu.
+ * @returns {{id: string, pubkey: string, sats: number} | null} `pubkey` é quem pagou
+ */
+export function parseZap(ev, target, serviceKey = '') {
+  if (ev.kind !== ZAP_RECEIPT_KIND || !reactsTo(ev, target)) return null;
+  if (serviceKey && ev.pubkey !== serviceKey) return null;
+  try {
+    const request = JSON.parse(lastValue(ev, 'description') || '');
+    if (request.kind !== 9734 || !HEX.test(request.pubkey || '') || !verifyEvent(request)) return null;
+    if (lastValue(request, 'p') !== target.pubkey || lastValue(ev, 'p') !== target.pubkey) return null;
+    const msats = invoiceMsats(lastValue(ev, 'bolt11'));
+    const asked = Number(lastValue(request, 'amount'));
+    if (!msats || (asked && asked !== msats)) return null;
+    return { id: ev.id, pubkey: request.pubkey, sats: Math.floor(msats / 1000) };
+  } catch { return null; }
+}
+
+/** Total e doadores (quem pagou mais primeiro); vários zaps da mesma pessoa somam. */
+export function summarizeZaps(events, target, { muted = new Set(), serviceKey = '' } = {}) {
+  const seen = new Set();
+  const donors = new Map();
+  let total = 0;
+  for (const ev of events) {
+    const zap = parseZap(ev, target, serviceKey);
+    if (!zap || seen.has(zap.id) || muted.has(zap.pubkey)) continue;
+    seen.add(zap.id);
+    total += zap.sats;
+    donors.set(zap.pubkey, (donors.get(zap.pubkey) || 0) + zap.sats);
+  }
+  return { total, count: seen.size, donors: [...donors].map(([pubkey, sats]) => ({ pubkey, sats })).sort((a, b) => b.sats - a.sats || (a.pubkey < b.pubkey ? -1 : 1)) };
+}
+
+/** Republicar (NIP-18): kind 6 para notas de texto, kind 16 para o resto, com o evento original no conteúdo. */
+export function buildRepost(event, relayHint = '') {
+  const kind = event.kind === 1 ? 6 : 16;
+  const tags = [['e', event.id, relayHint], ['p', event.pubkey]];
+  const d = event.tags?.find((tag) => tag[0] === 'd')?.[1];
+  if (kind === 16) tags.push(['k', String(event.kind)]);
+  if (event.kind >= 30000 && event.kind < 40000 && d !== undefined) tags.push(['a', `${event.kind}:${event.pubkey}:${d}`, relayHint]);
+  return { kind, created_at: Math.floor(Date.now() / 1000), tags, content: JSON.stringify(event) };
+}

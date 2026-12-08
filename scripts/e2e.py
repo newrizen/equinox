@@ -67,6 +67,8 @@ def route(r):
         return r.fulfill(body=images["capa" if "capa" in url else "foto"], content_type="image/png", headers=cors)
     if url.startswith("https://autor.example/.well-known/nostr.json"):
         return r.fulfill(json={"names": {"autor": fx["author"]["pubkey"]}}, headers=cors)
+    if url == "https://carteira.example/.well-known/lnurlp/autor":
+        return r.fulfill(json={"tag": "payRequest", "callback": "https://carteira.example/cb", "minSendable": 1000, "maxSendable": 100000000, "allowsNostr": True, "nostrPubkey": fx["service"]}, headers=cors)
     if url == "https://libernet.app/.well-known/lnurlp/equinox":
         return r.fulfill(json={"tag": "payRequest", "callback": "https://libernet.app/cb", "minSendable": 1000, "maxSendable": 100000000, "allowsNostr": True, "nostrPubkey": "a" * 64}, headers=cors)
     if url.startswith("https://libernet.app/cb?"):
@@ -153,13 +155,34 @@ with sync_playwright() as p:
     donate = page.get_by_role("button", name="Doar Bitcoin")
     expect(page.get_by_text("autor@carteira.example")).to_be_hidden()
     donate.click(); expect(page.get_by_text("autor@carteira.example")).to_be_visible()
-    # Linhas: [Favoritar][Doar Bitcoin]; abaixo, [ID da nota][Naddr][Link] com ícone de copiar, na mesma linha.
-    lista = page.get_by_role("button", name="Favoritar").first.bounding_box(); d = donate.bounding_box()
-    assert abs(lista["y"] - d["y"]) < 2 and d["x"] > lista["x"], (lista, d)
-    ys = [page.locator(".copies .btn").nth(i).bounding_box() for i in range(3)]
+    # Linhas de largura igual, todas na largura da coluna (a mesma da caixa de comentário): [Favoritar][Compartilhar] e [ID da nota][Naddr][Link].
+    box = lambda loc: loc.bounding_box()
+    lista = box(page.get_by_role("button", name="Favoritar").first); share = box(page.get_by_role("button", name="Compartilhar"))
+    assert abs(lista["y"] - share["y"]) < 2 and share["x"] > lista["x"] and abs(lista["width"] - share["width"]) < 2, (lista, share)
+    column = box(page.locator(".social"))
+    assert abs(lista["x"] - column["x"]) < 2 and abs(share["x"] + share["width"] - (column["x"] + column["width"])) < 2, (lista, share, column)
+    ys = [box(page.locator(".copies .btn").nth(i)) for i in range(3)]
     assert len({round(b["y"]) for b in ys}) == 1 and ys[0]["y"] > lista["y"], ys
+    assert max(b["width"] for b in ys) - min(b["width"] for b in ys) < 2 and abs(ys[0]["x"] - column["x"]) < 2 and abs(ys[2]["x"] + ys[2]["width"] - (column["x"] + column["width"])) < 2, ys
     assert page.locator(".copies .btn svg.ico-copy").count() == 3 and page.locator(".copies .btn").all_inner_texts() == ["ID da nota", "Naddr", "Link"]
     assert "Copiar" not in page.locator(".copies").inner_text()
+    # Zaps: até 3 miniaturas e o total à esquerda de "Doar bitcoin"; a lista soma por doador, do maior para o menor; recibo de outro serviço não conta.
+    zaps = page.locator("button.zaps")
+    expect(zaps).to_contain_text("870")
+    assert zaps.locator(".avatar").count() == 3
+    zb = box(zaps); db = box(donate)
+    assert abs(zb["y"] - db["y"]) < 2 and zb["x"] < db["x"], (zb, db)
+    zaps.click()
+    rows = page.locator(".zap-donor")
+    expect(rows).to_have_count(4)
+    assert [r.split()[-1] for r in rows.all_inner_texts()] == ["500", "300", "50", "20"], rows.all_inner_texts()
+    expect(rows.first).to_contain_text("Fã Número Um")
+    page.locator(".social").first.screenshot(path=SHOTS / "27-zaps.png")
+    ok("zaps: total, 3 miniaturas, lista somada por doador em ordem decrescente")
+    # "Doar bitcoin" fica logo abaixo de "Reagir", no mesmo formato.
+    react = box(page.locator("button.chip.react", has_text="Reagir").first); donate_box = box(donate)
+    assert donate_box["y"] > react["y"] and abs(donate_box["height"] - react["height"]) < 2, (react, donate_box)
+    assert "chip react" in donate.evaluate("(e) => e.className")
     expect(page.get_by_role("button", name="Abrir na Fonte")).to_be_visible()
     expect(page.get_by_role("button", name="Link Oficial")).to_have_count(0)
     page.screenshot(path=SHOTS / "12-doar-autor.png", full_page=True)

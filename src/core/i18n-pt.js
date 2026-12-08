@@ -136,6 +136,8 @@ export const PT = {
   'The wallet did not answer in time. Check it before trying again, so you do not pay twice.': 'A carteira não respondeu a tempo. Confira nela antes de tentar de novo, para não pagar duas vezes.',
   'The wallet refused the payment.': 'A carteira recusou o pagamento.',
   'Could not reach the wallet relay.': 'Não deu para falar com o relay da carteira.',
+  'Share': 'Compartilhar', 'Shared': 'Compartilhado', 'Shared with your followers.': 'Republicado para os seus seguidores.',
+  '{count} zaps, {sats} sats in total': '{count} zaps, {sats} sats no total', 'Zaps ({sats} sats)': 'Zaps ({sats} sats)',
   'Donate to Equinox': 'Doar ao Equinox', 'Open the Equinox profile on LiberMedia': 'Abrir o perfil do Equinox no LiberMedia', 'Source code on GitHub': 'Código-fonte no GitHub',
 
   // Início e busca

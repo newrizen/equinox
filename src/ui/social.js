@@ -4,7 +4,7 @@ import { avatar } from './profiles.js';
 import { t, uiLanguage } from '../core/i18n.js';
 import {
   REACTION_KIND, QUICK_REACTIONS, MAX_COMMENT, buildReaction, buildComment, buildThread,
-  summarizeReactions, threadFilters, isDeleted,
+  summarizeReactions, threadFilters, isDeleted, summarizeZaps, ZAP_RECEIPT_KIND,
 } from '../core/social.js';
 
 const POLL_MS = 20000;
@@ -30,8 +30,9 @@ export function createSocial(item, ctx) {
   const list = h('div', { class: 'comments' });
   const heading = h('h2', null, t('Comments'));
   const postReactions = reactionBar(target, () => item.event);
+  const zapBar = zapSection();
   const composer = commentForm(null);
-  const element = h('section', { class: 'social' }, postReactions.element, heading, composer, status, list);
+  const element = h('section', { class: 'social' }, postReactions.element, zapBar.element, heading, composer, status, list);
 
   const deletions = () => [...events.values()].filter((ev) => ev.kind === 5);
   const liveEvents = () => {
@@ -101,6 +102,53 @@ export function createSocial(item, ctx) {
             'aria-label': t('{emoji}: {count}', { emoji: group.key, count: group.count }),
             onclick: (e) => send(group.key, e.currentTarget),
           }, group.image ? h('img', { src: group.image, alt: group.key, referrerpolicy: 'no-referrer' }) : group.key, ` ${group.count}`);
+        }));
+      },
+    };
+  }
+
+  // ---------- Zaps ----------
+
+  // Abaixo de "Reagir": [miniaturas + total] [Doar bitcoin]; o painel de valor e a lista de doadores abrem embaixo.
+  function zapSection() {
+    const compact = new Intl.NumberFormat(uiLanguage(), { notation: 'compact', maximumFractionDigits: 1 });
+    const faces = h('span', { class: 'faces' });
+    const total = h('span', null);
+    const summary = h('button', { class: 'chip react zaps', type: 'button', hidden: true, 'aria-expanded': 'false' }, faces, total);
+    const donors = h('div', { class: 'zap-list', hidden: true });
+    const slot = h('span', { class: 'zap-donate' });
+    const panelSlot = h('div');
+    let serviceKey = '';
+    let drawn = '';
+    summary.onclick = () => {
+      donors.hidden = !donors.hidden;
+      summary.setAttribute('aria-expanded', String(!donors.hidden));
+    };
+    // O painel de valor só existe se o autor tem endereço Lightning; a chave do serviço filtra recibos falsos.
+    Promise.resolve(ctx.donation?.()).then((parts) => {
+      if (!alive) return;
+      if (!parts) { panelSlot.append(h('p', { class: 'muted' }, t('No Lightning address was found in the publisher’s profile, so bitcoin donations are unavailable.'))); return; }
+      slot.append(parts.button);
+      panelSlot.append(parts.panel);
+    }).catch(() => {});
+    Promise.resolve(ctx.serviceKey?.()).then((key) => { serviceKey = key || ''; drawn = ''; render(); }).catch(() => {});
+    return {
+      element: h('div', { class: 'zaps-bar' }, h('div', { class: 'reaction-row zap-row' }, summary, slot), panelSlot, donors),
+      update(all) {
+        const zaps = summarizeZaps(all.filter((ev) => ev.kind === ZAP_RECEIPT_KIND), target, { muted: ctx.muted, serviceKey });
+        const signature = JSON.stringify([zaps.total, zaps.donors.map((d) => [d.pubkey, d.sats])]);
+        if (signature === drawn) return;
+        drawn = signature;
+        summary.hidden = zaps.count === 0;
+        if (!zaps.count) { donors.hidden = true; return; }
+        faces.replaceChildren(...zaps.donors.slice(0, 3).map((d) => avatar(ctx.profiles, d.pubkey, 'tiny')));
+        total.textContent = `⚡ ${compact.format(zaps.total)}`;
+        summary.setAttribute('aria-label', t('{count} zaps, {sats} sats in total', { count: zaps.count, sats: zaps.total }));
+        donors.replaceChildren(h('h3', null, t('Zaps ({sats} sats)', { sats: zaps.total })), ...zaps.donors.map((d) => {
+          const name = h('span', { class: 'name' }, `${d.pubkey.slice(0, 8)}…`);
+          ctx.profiles.get(d.pubkey).then((profile) => { name.textContent = ctx.name(profile, d.pubkey); });
+          return h('button', { type: 'button', class: 'zap-donor', onclick: () => ctx.openUser(d.pubkey) },
+            avatar(ctx.profiles, d.pubkey, 'small'), name, h('span', { class: 'sats' }, `⚡ ${new Intl.NumberFormat(uiLanguage()).format(d.sats)}`));
         }));
       },
     };
@@ -176,6 +224,7 @@ export function createSocial(item, ctx) {
     if (!alive) return;
     const all = liveEvents();
     postReactions.update(all);
+    zapBar.update(all);
     const thread = buildThread(all, item);
     const visible = new Set(thread.map((n) => n.event.id));
     for (const [id, node] of nodes) {
@@ -236,6 +285,8 @@ export function createSocial(item, ctx) {
     const ids = [item.id, ...asked].slice(0, MAX_IDS);
     const reactionFilters = chunks(ids, 100).map((part) => ({ kinds: [REACTION_KIND], '#e': part, limit: 500 }));
     if (item.address) reactionFilters.push({ kinds: [REACTION_KIND], '#a': [item.address], limit: 500 });
+    reactionFilters.push({ kinds: [ZAP_RECEIPT_KIND], '#e': [item.id], limit: 500 });
+    if (item.address) reactionFilters.push({ kinds: [ZAP_RECEIPT_KIND], '#a': [item.address], limit: 500 });
     await fetchAll(reactionFilters);
     const deletable = liveEvents().map((ev) => ev.id).slice(0, 500);
     if (deletable.length) await fetchAll(chunks(deletable, 100).map((part) => ({ kinds: [5], '#e': part, limit: 300 })));
