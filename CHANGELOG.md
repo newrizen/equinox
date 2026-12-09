@@ -1,5 +1,9 @@
 # Mudanças
 
+## 1.7.10
+
+- **Incentivar:** se o pagamento não vai gerar recibo de zap (o serviço de pagamento do Equinox não anuncia suporte a Nostr, ou você não está logado), o painel avisa na hora que ele não rende medalha. Antes ficava sem explicação.
+
 ## 1.7.9
 
 - **Incentivar / Engajar com 1 sat:** quando o WebView não conseguia falar com o serviço de pagamento (bloqueio de CORS), o app entregava só o endereço à carteira, que sugere 1 sat. Agora a consulta LNURL é refeita pelo Android, sem CORS (só https, sem redirecionar, sem endereços da rede local, resposta de até 64 KB), e a fatura sai com o valor escolhido. O mesmo vale para a checagem das medalhas e do Mais Engajados.

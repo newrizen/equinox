@@ -279,6 +279,7 @@ document.addEventListener('visibilitychange', () => {
 
 async function payTarget({ target, pubkey, event = null, sats, say }) {
   let invoice;
+  let medalNote = '';
   try {
     say(t('Creating the invoice…'));
     const params = await fetchPayParams(target, bridge.lnurlFetch);
@@ -287,6 +288,8 @@ async function payTarget({ target, pubkey, event = null, sats, say }) {
       ? await buildZapRequest({ signer, recipient: pubkey, event, relays: settings.relays, msats: sats * 1000, lnurl: params.lnurl, now: now() }).catch(() => null)
       : null;
     invoice = await requestInvoice({ params, sats, zapRequest: zap, fetchFn: bridge.lnurlFetch });
+    // O Incentivar só rende medalha se o pagamento gerar um recibo de zap: avisa quando isso não vai acontecer.
+    if (pubkey === nip19.decode(EQUINOX_NPUB).data && !zap && (!signer || !params.nostrPubkey)) medalNote = t(signer ? 'This payment service does not issue zap receipts, so this payment will not earn a medal.' : 'Sign in to earn a medal with Incentivar.');
   } catch (error) {
     if (!(error instanceof TypeError)) throw error;
     // Sem conseguir falar com o serviço (rede ou CORS), a carteira instalada escolhe o valor.
@@ -298,7 +301,7 @@ async function payTarget({ target, pubkey, event = null, sats, say }) {
   if (connection) {
     say(t('Paying with your connected wallet…'));
     await payWithNwc({ connection, invoice, pool });
-    say(`⚡ ${t('Paid! {sats} sats sent.', { sats })}`);
+    say(`⚡ ${t('Paid! {sats} sats sent.', { sats })} ${medalNote}`.trim());
     if (signer && pubkey === nip19.decode(EQUINOX_NPUB).data) {
       badgeTotals.set(signer.pubkey, (badgeTotals.get(signer.pubkey) || 0) + sats);
       save('badgeTotals', Object.fromEntries(badgeTotals));
@@ -307,9 +310,9 @@ async function payTarget({ target, pubkey, event = null, sats, say }) {
     }
     return;
   }
-  if (bridge.openLightning(invoice)) { say(t('Invoice opened in your wallet. Confirm the payment there.')); return; }
+  if (bridge.openLightning(invoice)) { say(`${t('Invoice opened in your wallet. Confirm the payment there.')} ${medalNote}`.trim()); return; }
   await copy(invoice, t('No Lightning wallet found. Invoice copied.'));
-  say(t('No wallet opened. The invoice was copied: paste it in your wallet.'));
+  say(`${t('No wallet opened. The invoice was copied: paste it in your wallet.')} ${medalNote}`.trim());
 }
 
 /** O botão e o painel separados, para o botão ficar numa linha de ações e o painel abaixo dela. */

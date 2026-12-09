@@ -17,6 +17,8 @@ export const ES = {
   'Most Engaged': 'Más Comprometidos⚡',
   'Hashtags not added because they would change the category: {tags}.': 'Hashtags no añadidas, porque cambiarían la categoría: {tags}. Usa los campos de categoría y tipo.',
   'Hashtags already applied by the app (category and type): {tags}.': 'Hashtags ya aplicadas por la app (categoría y tipo): {tags}.',
+  'This payment service does not issue zap receipts, so this payment will not earn a medal.': 'Este servicio de pago no emite recibos de zap, así que este pago no da medalla.',
+  'Sign in to earn a medal with Incentivar.': 'Inicia sesión para ganar una medalla con Incentivar.',
   'Follow': 'Seguir',
   'Following': 'Siguiendo',
   'Unfollow': 'Dejar de seguir',

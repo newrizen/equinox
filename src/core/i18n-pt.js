@@ -9,6 +9,8 @@ export const PT = {
   'Most Engaged': 'Mais Engajados⚡',
   'Hashtags not added because they would change the category: {tags}.': 'Hashtags não adicionadas, pois mudariam a categoria: {tags}. Use os campos de categoria e tipo.',
   'Hashtags already applied by the app (category and type): {tags}.': 'Hashtags já aplicadas pelo app (categoria e tipo): {tags}.',
+  'This payment service does not issue zap receipts, so this payment will not earn a medal.': 'Este serviço de pagamento não emite recibos de zap, então este pagamento não rende medalha.',
+  'Sign in to earn a medal with Incentivar.': 'Entre na sua conta para ganhar medalha com o Incentivar.',
   'Follow': 'Seguir', 'Following': 'Seguindo', 'Unfollow': 'Deixar de seguir', 'Followed profiles': 'Perfis seguidos',
   'Added to your followed profiles.': 'Perfil adicionado aos seguidos.', 'Removed from your followed profiles.': 'Perfil removido dos seguidos.',
   'Tap “Follow” on a profile to list it here.': 'Toque em “Seguir” em um perfil para listá-lo aqui.',
