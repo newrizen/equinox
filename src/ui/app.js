@@ -15,7 +15,7 @@ import { createUploadPanel } from './uploader.js';
 import { userServers, SERVER_LIST_KIND } from '../core/media.js';
 import { classifyQuery, resolveNip05, profileMatches } from '../core/lookup.js';
 import { normalizeStore, upsertAccount, removeAccount, findAccount } from '../core/accounts.js';
-import { VIDEO_KINDS, CATEGORY_TAGS, CATEGORIES, COUNTRIES, FORMAT_SINGULAR, STYLE_SINGULAR, buildVideoEvent, parseVideoEvent, formFromEvent, isEditable, isSelected, addressOf } from '../core/video-event.js';
+import { VIDEO_KINDS, CATEGORY_TAGS, CATEGORIES, COUNTRIES, FORMAT_SINGULAR, STYLE_SINGULAR, buildVideoEvent, parseVideoEvent, formFromEvent, isEditable, isSelected, addressOf, ignoredHashtags } from '../core/video-event.js';
 import { planEpisodes, blocksFromItems, commonExtras, baseTitle, MAX_EPISODES } from '../core/episodes.js';
 import { LANGUAGES, languageText } from '../core/languages.js';
 import { FILTER_LANGUAGES, matchesLanguage } from '../core/language-filter.js';
@@ -857,7 +857,11 @@ async function publishEpisodes(form, base, existing, state, { byNumber = false, 
   const changed = plan.filter(({ template, previous }) => !previous
     || JSON.stringify(template.tags) !== JSON.stringify(previous.tags) || template.content !== previous.content);
   const leftover = removeRest ? existing.filter((ev) => !used.has(ev.id)) : [];
-  if (!changed.length && !leftover.length) { toast(t('Nothing changed.')); return; }
+  if (!changed.length && !leftover.length) {
+    const ignored = [...new Set(ignoredHashtags({ ...form, style: form.style }))];
+    toast(ignored.length ? t('Hashtags not added because they would change the category: {tags}.', { tags: ignored.map((x) => `#${x}`).join(' ') }) : t('Nothing changed.'));
+    return;
+  }
   for (const { previous } of changed) if (previous) await assertLatest(previous);
   let done = 0;
   let head = null;
@@ -1359,9 +1363,14 @@ const screens = {
     const episodeEdit = Boolean(editing && parseVideoEvent(editing)?.series);
     const form = (state.form ||= wholeSeries ? setForm(existing) : editing ? formFromEvent(editing) : { category: 'filme', language: '', blocks: [newBlock()] });
     state.base ||= snapshot(form);
+    state.fieldSync = [];
     const field = (label, name, el) => {
       el.value = form[name] || el.value || '';
+      const sync = () => { if (el.value !== (form[name] || '')) { form[name] = el.value; (state.touched ||= new Set()).add(name); } };
       el.addEventListener('input', () => { form[name] = el.value; (state.touched ||= new Set()).add(name); });
+      // Teclados Android podem confirmar o texto só ao sair do campo: lê de novo ao sair e ao salvar.
+      el.addEventListener('change', sync); el.addEventListener('blur', sync);
+      if (el.tagName !== 'SELECT') state.fieldSync.push(sync);
       return h('label', null, label, el);
     };
     const detected = h('ul', { class: 'detected' });
@@ -1463,6 +1472,7 @@ const screens = {
     return h('div', null, editing || wholeSeries ? header(t(wholeSeries ? 'Edit series' : 'Edit post')) : h('header', { class: 'top' }, h('h1', null, t('Publish'))),
       h('form', { onsubmit: async (e) => {
         e.preventDefault();
+        for (const sync of state.fieldSync || []) sync();
         submit.disabled = true;
         const idle = submit.textContent;
         submit.textContent = t(editing || wholeSeries ? 'Saving...' : 'Publishing...');

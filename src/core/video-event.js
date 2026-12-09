@@ -198,6 +198,11 @@ export const isEditable = (item) => Boolean(item?.event && (item.kind === 34235 
 // Um curta também é um filme: "movie" ou "cinema" podem ficar nele.
 const conflictsWith = (tag, chosen) => Object.entries(CATEGORY_TAGS).some(([key, names]) => names.includes(tag)
   && !chosen.includes(key) && !(key === 'filme' && chosen.includes('curta')));
+/** Hashtags digitadas que o app descarta por serem sinônimo de outra categoria (mudariam a classificação do título). */
+export function ignoredHashtags(form) {
+  const chosen = [form.category, form.style].filter(Boolean);
+  return (form.hashtags || '').split(/[\s,#]+/).filter(Boolean).map((t) => t.toLowerCase()).filter((t) => conflictsWith(t, chosen));
+}
 const isLanguageTag = (t) => t[0] === 'language-name' ||
   (t[0] === 'L' && LANGUAGE_NAMESPACES.includes(t[1])) || (t[0] === 'l' && LANGUAGE_NAMESPACES.includes(t[2]));
 

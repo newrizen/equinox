@@ -1,5 +1,10 @@
 # Mudanças
 
+## 1.7.8
+
+- **Editar série ("Nada mudou"):** ao salvar, o app agora relê o texto de todos os campos (alguns teclados do Android só confirmam o que foi digitado ao sair do campo) e marca como mexido o que você alterou. Se a única mudança foi uma hashtag que o app descarta por ser sinônimo de outra categoria (como "anime", "documentário" ou "filme" numa série), o aviso agora diz quais hashtags foram ignoradas e por quê, em vez de "Nada mudou".
+- Rótulos em português: "Mais Engajados⚡", "Produções por País" e "Enviar Sugestão".
+
 ## 1.7.7
 
 - **Mais Engajados** agora ordena só por doação: o título com maior total doado (zaps, em sats) fica mais à esquerda; títulos sem pagamento saem da seção; em empate de valor, vem primeiro o de pagamento mais recente. Séries somam os episódios. Só contam recibos emitidos pelo serviço de pagamento do autor, para ninguém subir um título com recibo falso.

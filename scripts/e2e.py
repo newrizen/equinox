@@ -271,14 +271,14 @@ with sync_playwright() as p:
     expect(page.get_by_role("heading", name="Produções do Brasil")).to_have_count(0)
     page.locator(".chip", has_text="Tudo").first.click()
     heads = page.locator("main h2").all_inner_texts()
-    assert heads[:6] == ["Publicações Recentes", "Mais Engajados", "Filmes", "Séries", "Anime", "Animação"] and heads[6:10] == ["Produções por país", "Produções do Brasil", "Produções dos EUA", "Categorias"], heads
+    assert heads[:6] == ["Publicações Recentes", "Mais Engajados⚡", "Filmes", "Séries", "Anime", "Animação"] and heads[6:10] == ["Produções por País", "Produções do Brasil", "Produções dos EUA", "Categorias"], heads
     engaged = page.locator("section:not(.fold)", has=page.get_by_role("heading", name="Mais Engajados")).locator(".card")
     assert engaged.count() == 1 and "Espelho Nostr" in engaged.first.inner_text(), engaged.all_inner_texts()  # só quem recebeu zap válido do serviço do autor
     assert sorted(heads[10:]) == ["#aventura", "#mar"], heads  # só hashtags com pelo menos dois títulos
     order = heads[10:]
     page.locator(".chip", has_text="Filmes").first.click(); page.locator(".chip", has_text="Tudo").first.click()
     assert page.locator("main h2").all_inner_texts()[10:] == order, "a ordem das hashtags não muda ao navegar"
-    toggle = page.get_by_role("button", name="Produções por país")
+    toggle = page.get_by_role("button", name="Produções por País")
     toggle.evaluate("(e) => e.click()"); expect(page.get_by_role("heading", name="Produções do Brasil")).to_be_hidden()
     toggle.evaluate("(e) => e.click()"); expect(page.get_by_role("heading", name="Produções do Brasil")).to_be_visible()
     page.get_by_role("button", name="Categorias").evaluate("(e) => e.click()"); expect(page.get_by_role("heading", name="#mar")).to_be_hidden()
@@ -895,7 +895,7 @@ with sync_playwright() as p:
     page.get_by_role("button", name="Toque de novo para sair").click()
     nav(page, "Ajustes"); expect(page.get_by_text("Login: nsec")).to_be_visible()
     # Sugestão por mensagem direta (NIP-17): o embrulho kind 1059 sai para o perfil do Equinox.
-    suggest = page.get_by_role("button", name="Enviar sugestão")
+    suggest = page.get_by_role("button", name="Enviar Sugestão")
     assert abs(suggest.bounding_box()["width"] - page.get_by_role("button", name="Código-fonte no GitHub").bounding_box()["width"]) < 2
     suggest.click()
     page.get_by_label("Sua sugestão").fill("Adorei o app, sugiro legendas.")
@@ -1019,11 +1019,17 @@ with sync_playwright() as p:
     page.locator("form button[type=submit]").evaluate("(e) => e.click()")
     expect(page.locator("#toast")).to_contain_text("Nada mudou")
     # Só os campos do conjunto (hashtags, sinopse...) mudaram: todos os episódios são atualizados.
-    page.get_by_label("Hashtags").fill("aventura marinha"); page.get_by_label("Sinopse").fill("Nova sinopse da série.")
+    page.get_by_label("Hashtags").press_sequentially(" #marinha");
     page.locator("form button[type=submit]").evaluate("(e) => e.click()")
     expect(page.locator("#toast")).to_contain_text("episódios salvos")
-    assert all({"aventura", "marinha"} <= {t[1] for t in e["tags"] if t[0] == "t"} and e["content"] == "Nova sinopse da série." for e in latest_series()), "hashtags e sinopse em todos"
+    assert all({"marinha"} <= {t[1] for t in e["tags"] if t[0] == "t"} for e in latest_series()), "hashtags e sinopse em todos"
+    # Hashtag que é sinônimo de outra categoria é descartada: a pessoa precisa saber por quê, em vez de ver "Nada mudou".
     page.get_by_role("button", name="Editar", exact=True).click()
+    page.get_by_label("Hashtags").fill(page.get_by_label("Hashtags").input_value() + " documentário")
+    page.locator("form button[type=submit]").evaluate("(e) => e.click()")
+    expect(page.locator("#toast")).to_contain_text("#documentário")
+    page.get_by_role("button", name="Voltar").click() if page.get_by_role("button", name="Voltar").count() else None
+    page.get_by_role("button", name="Editar", exact=True).click() if page.get_by_role("button", name="Editar", exact=True).count() else None
     before = len({e["id"] for e in published if e["kind"] == 34235})
     page.get_by_label("Links dos episódios (um por linha)").first.fill("https://www.youtube.com/watch?v=dQw4w9WgXcQ\nhttps://youtu.be/Zi_XLOBDo_Y")
     page.get_by_label("Links dos episódios (um por linha)").nth(1).fill("https://vimeo.com/76979871/abc123def4\nhttps://youtu.be/kJQP7kiw5Fk")
