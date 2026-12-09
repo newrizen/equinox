@@ -1,5 +1,12 @@
 # Mudanças
 
+## 1.7.11
+
+- **Medalha na foto grande do perfil:** a foto de 76 px da página de perfil não recebia a medalha; agora recebe como as outras.
+- **Ajustes mostra o estado das medalhas:** uma linha logo abaixo de "Incentivar" informa se o serviço de pagamento do Equinox aceita zap (NIP-57) e quantos recibos foram achados nos relays. Sem zap não há recibo público, e pagamentos por carteira externa (como a Wallet of Satoshi) não rendem medalha.
+- **Confirmação pelo serviço (LUD-21):** se o serviço de pagamento oferece o endereço `verify`, o app confirma o pagamento do Incentivar e dá a medalha a quem pagou, mesmo sem recibo. Nesse caso a medalha aparece só neste aparelho, pois outros não têm como ver a confirmação.
+- **Mais países de origem:** Rússia, Canadá, Índia, Suécia, Noruega, Finlândia, Polônia, Países Baixos, Irlanda, Suíça, Áustria, Grécia, Turquia, Irã, Israel, Hong Kong, Taiwan, Tailândia, Nigéria, Egito, África do Sul, Colômbia, Chile, Nova Zelândia, Hungria, Tchéquia, Romênia e Ucrânia. No Início, cada país ganha a seção "Produções …" quando há títulos dele.
+
 ## 1.7.10
 
 - **Incentivar:** se o pagamento não vai gerar recibo de zap (o serviço de pagamento do Equinox não anuncia suporte a Nostr, ou você não está logado), o painel avisa na hora que ele não rende medalha. Antes ficava sem explicação.

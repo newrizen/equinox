@@ -224,7 +224,7 @@ test('país de origem: rótulo NIP-32, só duas letras, e preservado na edição
   assert.equal(parseVideoEvent(edit(ev, { country: 'US' }, 10)).country, 'US');
   assert.equal(parseVideoEvent(edit(ev, { country: '' }, 10)).country, '');
   for (const code of ['JP', 'ES', 'GB', 'IT', 'PT', 'AR', 'MX', 'DE', 'BE', 'AU', 'FR', 'KR', 'CN']) assert.equal(parseVideoEvent(video({ country: code })).country, code);
-  assert.deepEqual(Object.keys(COUNTRIES), ['BR', 'US', 'JP', 'ES', 'GB', 'IT', 'PT', 'AR', 'MX', 'DE', 'BE', 'AU', 'FR', 'KR', 'CN', 'DK']);
+  assert.deepEqual(Object.keys(COUNTRIES), ['BR', 'US', 'JP', 'ES', 'GB', 'IT', 'PT', 'AR', 'MX', 'DE', 'BE', 'AU', 'FR', 'KR', 'CN', 'DK', 'RU', 'CA', 'IN', 'SE', 'NO', 'FI', 'PL', 'NL', 'IE', 'CH', 'AT', 'GR', 'TR', 'IR', 'IL', 'HK', 'TW', 'TH', 'NG', 'EG', 'ZA', 'CO', 'CL', 'NZ', 'HU', 'CZ', 'RO', 'UA']);
   // Um país que o app não lista (de outro cliente) sobrevive a uma edição sem mudança, com os rótulos originais.
   const foreign = { ...ev, tags: [...ev.tags.filter((t) => t[2] !== 'ISO-3166-1' && !(t[0] === 'L' && t[1] === 'ISO-3166-1')), ['L', 'ISO-3166-1'], ['l', 'JP', 'ISO-3166-1'], ['l', 'x', 'outro']] };
   assert.equal(parseVideoEvent(foreign).country, 'JP');

@@ -73,7 +73,7 @@ export async function buildZapRequest({ signer, recipient, event = null, relays,
 }
 
 /** Fatura para `sats` satoshis. Confere se o valor da fatura é o pedido antes de devolvê-la. */
-export async function requestInvoice({ params, sats, zapRequest = null, comment = '', fetchFn = fetch }) {
+export async function requestInvoice({ params, sats, zapRequest = null, comment = '', fetchFn = fetch, onReply = null }) {
   if (!Number.isInteger(sats) || sats < params.minSats || sats > params.maxSats) {
     throw new Error(t('Choose an amount between {min} and {max} sats.', { min: params.minSats, max: params.maxSats }));
   }
@@ -87,6 +87,7 @@ export async function requestInvoice({ params, sats, zapRequest = null, comment 
   if (!BOLT11.test(invoice)) throw new Error(t('The wallet service answered in an unknown format.'));
   const got = invoiceMsats(invoice);
   if (got !== null && got !== sats * 1000) throw new Error(t('The invoice does not match the chosen amount, so it was not used.'));
+  onReply?.(data);
   return invoice;
 }
 

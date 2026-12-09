@@ -6,7 +6,7 @@ import { bridge } from './native.js';
 import { load, save } from './store.js';
 import { dock } from './dock.js';
 import { Catalog, blockPosts, blockedPosts, groupSeries, keyOf, seriesKey, compareEpisodes } from '../core/catalog.js';
-import { createProfileStore, avatar, picture, setBadgeSource, refreshBadges } from './profiles.js';
+import { createProfileStore, avatar, picture, setBadgeSource, refreshBadges, markMedal } from './profiles.js';
 import { badgeFor, donorTotals } from '../core/badges.js';
 import { donationTotals, rankByDonations } from '../core/engagement.js';
 import { createSocial } from './social.js';
@@ -206,7 +206,15 @@ function equinoxSupport() {
   profiles.get(pubkey).then((meta) => { const given = String(meta.display_name || meta.name || '').slice(0, 40); if (given) name.textContent = given; });
   const profile = h('button', { type: 'button', class: 'btn ghost profile-link', 'aria-label': t('Open the Equinox profile on LiberMedia'),
     onclick: () => bridge.openExternal(EQUINOX_LIBERMEDIA) }, authorAvatar(pubkey, 'small'), name);
-  return h('div', { class: 'donate' }, h('div', { class: 'actions even' }, button, profile), panel);
+  const status = h('p', { class: 'muted medal-status' });
+  const draw = () => {
+    const service = { zap: t('accepts zaps'), nozap: t('does not accept zaps, so payments from external wallets earn no medal'), unknown: t('could not be checked') }[badgeStatus.service];
+    status.textContent = t('Medals — payment service: {service}. Receipts found: {count}.', { service, count: badgeStatus.receipts });
+  };
+  draw();
+  badgeSync = 0;
+  syncBadges().then(draw);
+  return h('div', { class: 'donate' }, h('div', { class: 'actions even' }, button, profile), panel, status);
 }
 
 /** Botão que abre as opções de doação: valor, carteira instalada ou NWC, e copiar o endereço. */
@@ -256,13 +264,15 @@ async function syncEngagement() {
 const badgeTotals = new Map(Object.entries(load('badgeTotals', {})));
 setBadgeSource((pubkey) => badgeFor(badgeTotals.get(pubkey) || 0));
 let badgeSync = 0;
+const badgeStatus = { service: 'unknown', receipts: 0 };
 async function syncBadges() {
   if (Date.now() - badgeSync < 60000) return;
   badgeSync = Date.now();
   try {
     const equinox = nip19.decode(EQUINOX_NPUB).data;
-    const service = await fetchPayParams(EQUINOX_DONATION, bridge.lnurlFetch).then((p) => p.nostrPubkey || '').catch(() => '');
+    const service = await fetchPayParams(EQUINOX_DONATION, bridge.lnurlFetch).then((p) => { badgeStatus.service = p.nostrPubkey ? 'zap' : 'nozap'; return p.nostrPubkey || ''; }).catch(() => { badgeStatus.service = 'unknown'; return ''; });
     const events = await pool.querySync(readRelays(), { kinds: [9735], '#p': [equinox], limit: 500 }, { maxWait: 6000 });
+    badgeStatus.receipts = events.length;
     const totals = donorTotals(events, equinox, service);
     // Nunca diminui o que já se sabe: um relay que não devolve tudo não tira a medalha de ninguém.
     for (const [pubkey, sats] of totals) if (sats > (badgeTotals.get(pubkey) || 0)) badgeTotals.set(pubkey, sats);
@@ -277,6 +287,23 @@ document.addEventListener('visibilitychange', () => {
   for (const delay of [2000, 15000]) setTimeout(() => { badgeSync = 0; syncBadges(); }, delay);
 });
 
+// LUD-21: se o serviço oferece "verify", o app confirma o pagamento e dá a medalha a quem pagou, mesmo sem recibo de zap
+// (nesse caso só neste aparelho, pois os outros não têm como ver a confirmação).
+async function confirmIncentive(verifyUrl, sats, donor) {
+  for (let i = 0; i < 100; i += 1) {
+    await new Promise((resolve) => setTimeout(resolve, 3000));
+    try {
+      const data = await (await bridge.lnurlFetch(verifyUrl, { headers: { accept: 'application/json' } })).json();
+      if (data?.settled === true) {
+        badgeTotals.set(donor, (badgeTotals.get(donor) || 0) + sats);
+        save('badgeTotals', Object.fromEntries(badgeTotals));
+        refreshBadges();
+        return;
+      }
+    } catch { /* tenta de novo */ }
+  }
+}
+
 async function payTarget({ target, pubkey, event = null, sats, say }) {
   let invoice;
   let medalNote = '';
@@ -287,7 +314,9 @@ async function payTarget({ target, pubkey, event = null, sats, say }) {
     const zap = signer && pubkey && params.nostrPubkey
       ? await buildZapRequest({ signer, recipient: pubkey, event, relays: settings.relays, msats: sats * 1000, lnurl: params.lnurl, now: now() }).catch(() => null)
       : null;
-    invoice = await requestInvoice({ params, sats, zapRequest: zap, fetchFn: bridge.lnurlFetch });
+    let verify = '';
+    invoice = await requestInvoice({ params, sats, zapRequest: zap, fetchFn: bridge.lnurlFetch, onReply: (data) => { verify = safeHttpsUrl(data?.verify)?.href || ''; } });
+    if (verify && signer && pubkey === nip19.decode(EQUINOX_NPUB).data) confirmIncentive(verify, sats, signer.pubkey);
     // O Incentivar só rende medalha se o pagamento gerar um recibo de zap: avisa quando isso não vai acontecer.
     if (pubkey === nip19.decode(EQUINOX_NPUB).data && !zap && (!signer || !params.nostrPubkey)) medalNote = t(signer ? 'This payment service does not issue zap receipts, so this payment will not earn a medal.' : 'Sign in to earn a medal with Incentivar.');
   } catch (error) {
@@ -515,9 +544,11 @@ const shortNpub = (pubkey) => {
 /** Capa, foto e nome, como aparecem na página da pessoa e nos Ajustes. */
 function profileCard(meta, pubkey) {
   const name = displayName(meta, pubkey);
+  const photo = h('span', { class: 'avatar large', 'aria-hidden': 'true' }, h('span', null, [...name][0].toUpperCase()), picture(meta.picture));
+  markMedal(photo, pubkey);
   return h('div', { class: 'profile-card' },
     h('div', { class: 'banner' }, picture(meta.banner)),
-    h('span', { class: 'avatar large', 'aria-hidden': 'true' }, h('span', null, [...name][0].toUpperCase()), picture(meta.picture)),
+    photo,
     h('strong', { class: 'profile-name' }, name),
     h('small', { class: 'muted' }, shortNpub(pubkey)));
 }
@@ -763,7 +794,8 @@ const cachedShelf = (name) => (shelves[`${name}:${settings.showNsfw}:${settings.
 // Abas só do Internet Archive. "Documentários" é uma categoria que junta Nostr e Internet Archive.
 // Seções do Início por país de origem (aparecem só se houver títulos com o país informado).
 const COUNTRY_SECTIONS = { BR: 'From Brazil', US: 'From the USA', JP: 'From Japan', ES: 'From Spain', GB: 'From the United Kingdom',
-  IT: 'From Italy', PT: 'From Portugal', AR: 'From Argentina', MX: 'From Mexico', DE: 'From Germany', BE: 'From Belgium', AU: 'From Australia', FR: 'From France', KR: 'From South Korea', CN: 'From China', DK: 'From Denmark' };
+  IT: 'From Italy', PT: 'From Portugal', AR: 'From Argentina', MX: 'From Mexico', DE: 'From Germany', BE: 'From Belgium', AU: 'From Australia', FR: 'From France', KR: 'From South Korea', CN: 'From China', DK: 'From Denmark',
+  RU: 'From Russia', CA: 'From Canada', IN: 'From India', SE: 'From Sweden', NO: 'From Norway', FI: 'From Finland', PL: 'From Poland', NL: 'From the Netherlands', IE: 'From Ireland', CH: 'From Switzerland', AT: 'From Austria', GR: 'From Greece', TR: 'From Turkey', IR: 'From Iran', IL: 'From Israel', HK: 'From Hong Kong', TW: 'From Taiwan', TH: 'From Thailand', NG: 'From Nigeria', EG: 'From Egypt', ZA: 'From South Africa', CO: 'From Colombia', CL: 'From Chile', NZ: 'From New Zealand', HU: 'From Hungary', CZ: 'From Czechia', RO: 'From Romania', UA: 'From Ukraine' };
 /** Códigos de país em ordem alfabética pelo nome no idioma do app. */
 const countryCodes = () => Object.keys(COUNTRIES).sort((x, y) => t(COUNTRIES[x]).localeCompare(t(COUNTRIES[y]), uiLanguage()));
 /** Hashtags de um título (sem as marcas internas do app), como botões "#nome" que abrem a busca. */

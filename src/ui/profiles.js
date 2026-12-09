@@ -73,15 +73,19 @@ export function refreshBadges(root = document) {
   }
 }
 
+/** Marca a foto com a medalha de quem doou pelo Incentivar (e a deixa pronta para `refreshBadges`). */
+export function markMedal(box, pubkey) {
+  if (!badgeOf) return;
+  box.dataset.pk = pubkey;
+  const medal = badgeOf(pubkey);
+  if (medal) box.append(h('i', { class: 'medal' }, medal));
+}
+
 /** Foto redonda; enquanto não há imagem, mostra a inicial. */
 export function avatar(store, pubkey, size = '') {
   const letter = h('span', null, '?');
   const box = h('span', { class: `avatar ${size}`.trim(), 'aria-hidden': 'true' }, letter);
-  if (size !== 'tiny' && badgeOf) {
-    box.dataset.pk = pubkey;
-    const medal = badgeOf(pubkey);
-    if (medal) box.append(h('i', { class: 'medal' }, medal));
-  }
+  if (size !== 'tiny') markMedal(box, pubkey);
   const show = (data) => {
     const name = String(data.display_name || data.name || '').trim();
     letter.textContent = name ? [...name][0].toUpperCase() : '?';

@@ -313,6 +313,7 @@ with sync_playwright() as p:
     assert abs(slot["x"] - box["x"]) < 1 and abs(slot["y"] - box["y"]) < 1 and abs(slot["width"] - box["width"]) < 1, (slot, box)
     expect(page.locator("#dock")).to_have_class("full")
     page.evaluate("window.__equinoxBack()"); nav(page, "Ajustes")
+    expect(page.locator(".medal-status")).to_contain_text("Medalhas — serviço de pagamento")
     # Faixa pequena: só com o vídeo tocando; expandir, pausar e fechar.
     expect(page.locator("#dock")).to_have_class("strip"); expect(page.locator(".dock-title")).to_have_text("Anime Direto")
     assert page.evaluate(same)
@@ -1092,7 +1093,10 @@ with sync_playwright() as p:
     expect(series_name).to_be_hidden()
     kind.select_option(label="Documentário")
     country = page.get_by_label("País de origem (opcional)")
-    expect(country.locator("option")).to_have_text(["Nenhum", "Alemanha", "Argentina", "Austrália", "Bélgica", "Brasil", "China", "Coreia do Sul", "Dinamarca", "Espanha", "Estados Unidos", "França", "Itália", "Japão", "México", "Portugal", "Reino Unido"])
+    names = country.locator("option").all_inner_texts()
+    assert names[0] == "Nenhum" and len(names) == 45, names
+    assert {"Rússia", "Canadá", "Índia", "Dinamarca", "Brasil", "Países Baixos"} <= set(names), names
+    assert names[1:] == sorted(names[1:], key=lambda n: __import__("unicodedata").normalize("NFD", n).encode("ascii", "ignore").decode().lower()), names
     assert page.locator("label", has=country).bounding_box()["y"] > page.locator("label", has=kind).bounding_box()["y"], "o país vem depois do tipo"
     country.select_option(label="Brasil")
     page.get_by_label("Links do vídeo").fill("https://vimeo.com/76979871/abc123def4\nhttps://dai.ly/x8abc12\nhttps://ok.ru/video/1234567890123")
