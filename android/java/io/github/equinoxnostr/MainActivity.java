@@ -22,6 +22,7 @@ import android.graphics.drawable.Icon;
 import java.util.ArrayList;
 import java.util.Locale;
 import android.view.View;
+import android.view.WindowManager;
 import android.view.ViewGroup;
 import android.webkit.PermissionRequest;
 import android.webkit.ValueCallback;
@@ -66,6 +67,27 @@ public class MainActivity extends Activity {
     private WebChromeClient.CustomViewCallback fullscreenCallback;
     /** O que a interface está tocando: "none", "video" (arquivo tocando) ou "embed" (player de terceiros). */
     private volatile String playback = "none";
+    private boolean playbackAwake;
+    private boolean uploadAwake;
+
+    /** Mantém a tela acesa enquanto um vídeo toca ou um envio está em andamento. */
+    void setUploadAwake(boolean on) {
+        uploadAwake = on;
+        updateScreenAwake();
+    }
+
+    private void updateScreenAwake() {
+        runOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                if (playbackAwake || uploadAwake) {
+                    getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                } else {
+                    getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                }
+            }
+        });
+    }
     /** Verdadeiro entre o pedido de miniatura do sistema e a volta ao app. */
     private boolean pipActive;
     private static final String PIP_TOGGLE = "io.github.equinoxnostr.PIP_TOGGLE";
@@ -254,6 +276,10 @@ public class MainActivity extends Activity {
     /** A interface avisa o que está tocando; só assim dá para decidir sair em miniatura. */
     void setPlayback(String mode) {
         playback = "video".equals(mode) || "video-paused".equals(mode) || "embed".equals(mode) ? mode : "none";
+        // Vídeo tocando (ou um player incorporado, que não dá para saber se toca) mantém a tela acesa: o tempo
+        // de "luz de fundo" do aparelho, de no máximo 30 min em muitos modelos, não apaga mais o vídeo.
+        playbackAwake = "video".equals(playback) || "embed".equals(playback);
+        updateScreenAwake();
         if (pipActive && Build.VERSION.SDK_INT >= 26) {
             // Troca o ícone do botão central (tocar/pausar) quando o estado muda.
             runOnUiThread(new Runnable() {

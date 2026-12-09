@@ -3,6 +3,22 @@ import { t } from '../core/i18n.js';
 import { mediaFailure } from '../core/media.js';
 
 const native = window.EquinoxNative;
+
+// No navegador (sem o app Android): Screen Wake Lock enquanto o vídeo toca, quando o navegador permite.
+let wakeLock = null;
+let wantAwake = false;
+async function keepAwake(on) {
+  wantAwake = on;
+  try {
+    if (on && !wakeLock && navigator.wakeLock) {
+      wakeLock = await navigator.wakeLock.request('screen');
+      wakeLock.addEventListener('release', () => { wakeLock = null; });
+    } else if (!on && wakeLock) {
+      const lock = wakeLock; wakeLock = null; await lock.release();
+    }
+  } catch { /* sem permissão ou sem suporte: segue sem */ }
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && wantAwake) keepAwake(true); });
 const token = document.querySelector('meta[name="equinox-token"]')?.content;
 
 const pending = new Map();
@@ -160,7 +176,7 @@ export const bridge = {
   cast: native?.castScan ? nativeCast : null,
   setSecureScreen: (on) => native?.setSecureScreen(token, on),
   /** "none", "video" ou "embed": permite ao Android sair do app em janela flutuante. */
-  setPlayback: (mode) => native?.setPlayback?.(token, mode),
+  setPlayback: (mode) => { if (native) native.setPlayback?.(token, mode); else keepAwake(mode === 'video' || mode === 'embed'); },
   async copyText(text) {
     if (native) return native.copyText(token, text);
     try { await navigator.clipboard.writeText(text); return true; } catch { return false; }

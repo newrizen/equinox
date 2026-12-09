@@ -221,3 +221,7 @@ O destaque sorteia (semente por abertura do app) entre os títulos visíveis com
 - **Medalhas:** recibos kind 9735 com `#p` = chave do Equinox, validados como os zaps (assinatura da zap request, `p`, valor da fatura, chave do serviço do LNURL do Equinox). Soma por `pubkey` da zap request; faixas 1/10/100/1 000/10 000/100 000 sats → 🥉🥈🥇🏅🎖️🏆. O total guardado só aumenta.
 - **Mais Engajados:** kinds 7, 1111, 1 e 9735 por `#e`/`#a` dos 300 títulos mais novos, em blocos de 100. Pontos: reação 1 (uma por pessoa e título), comentário 2 (até 5), zap 3 + ⌊sats/100⌋; autor e silenciados excluídos. Atualiza no máximo a cada 10 min.
 - **Seguidos:** lista local `follows:<pubkey>`; nenhum evento (kind 3) é publicado.
+
+## Mais Engajados por doação (1.7.7)
+
+Substitui a pontuação da 1.7.6: só recibos kind 9735 (`#e`/`#a` dos 300 títulos mais novos) válidos como nos zaps e emitidos pela chave de serviço do LNURL do autor (sem chave conhecida, o recibo não conta). Total em sats por título (séries somam episódios), ordem decrescente, desempate pelo `created_at` do recibo mais recente; sem doação, o título fica de fora.

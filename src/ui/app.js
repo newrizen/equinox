@@ -8,7 +8,7 @@ import { dock } from './dock.js';
 import { Catalog, blockPosts, blockedPosts, groupSeries, keyOf, seriesKey, compareEpisodes } from '../core/catalog.js';
 import { createProfileStore, avatar, picture, setBadgeSource, refreshBadges } from './profiles.js';
 import { badgeFor, donorTotals } from '../core/badges.js';
-import { engagementScores, rankByEngagement } from '../core/engagement.js';
+import { donationTotals, rankByDonations } from '../core/engagement.js';
 import { createSocial } from './social.js';
 import { richText } from './richtext.js';
 import { createUploadPanel } from './uploader.js';
@@ -219,8 +219,8 @@ const nwcLink = () => (signer && accounts.nwc?.[signer.pubkey]) || '';
 const nwcConnection = () => { try { return nwcLink() ? parseNwc(nwcLink()) : null; } catch { return null; } };
 
 /** Gera a fatura no valor escolhido e a paga pela carteira NWC ou entrega à carteira instalada. */
-// "Mais Engajados": pontos por título, buscados nos relays em segundo plano e guardados no aparelho.
-let engagement = load('engagement', {});
+// "Mais Engajados": total doado por título (zaps), buscado nos relays em segundo plano e guardados no aparelho.
+let engagement = load('donations', {});
 let engagementSync = 0;
 async function syncEngagement() {
   if (Date.now() - engagementSync < 600000 || !catalog.items.size) return;
@@ -232,13 +232,22 @@ async function syncEngagement() {
       const chunk = items.slice(i, i + 100);
       const addresses = chunk.map((x) => x.address).filter(Boolean);
       const found = await Promise.all([
-        pool.querySync(readRelays(), { kinds: [7, 9735, 1111, 1], '#e': chunk.map((x) => x.id), limit: 1000 }, { maxWait: 6000 }),
-        addresses.length ? pool.querySync(readRelays(), { kinds: [7, 9735, 1111, 1], '#a': addresses, limit: 1000 }, { maxWait: 6000 }) : [],
+        pool.querySync(readRelays(), { kinds: [9735], '#e': chunk.map((x) => x.id), limit: 1000 }, { maxWait: 6000 }),
+        addresses.length ? pool.querySync(readRelays(), { kinds: [9735], '#a': addresses, limit: 1000 }, { maxWait: 6000 }) : [],
       ]);
       events.push(...found.flat());
     }
-    engagement = Object.fromEntries(engagementScores(events, items, { muted: settings.muted }));
-    save('engagement', engagement);
+    // Só vale recibo emitido pelo serviço de pagamento do autor (descoberto pelo endereço Lightning do perfil dele).
+    const serviceKeys = {};
+    const authors = [...new Set(items.filter((i) => events.some((ev) => ev.kind === 9735 && ev.tags.some((tg) => (tg[0] === 'e' && tg[1] === i.id) || (tg[0] === 'a' && tg[1] === i.address)))).map((i) => i.pubkey))];
+    await Promise.all(authors.map(async (author) => {
+      try {
+        const target = lightningTarget(await profiles.get(author));
+        if (target) serviceKeys[author] = (await fetchPayParams(target)).nostrPubkey || '';
+      } catch { /* sem chave do serviço, os recibos desse autor não contam */ }
+    }));
+    engagement = donationTotals(events, items, { muted: settings.muted, serviceKeys });
+    save('donations', engagement);
     if (view().name === 'home' && !view().category) render();
   } catch { /* sem rede: ficam os pontos já guardados */ }
 }
@@ -831,7 +840,8 @@ async function publishEpisodes(form, base, existing, state, { byNumber = false, 
       // Um episódio que já existe mantém o que a pessoa não mexeu no conjunto.
       const own = formFromEvent(previous);
       fields = { ...own };
-      for (const key of SET_FIELDS) if (form[key] !== base[key]) fields[key] = form[key];
+      // Campo mexido na tela vale para todos os episódios, mesmo que o valor seja igual ao do primeiro (os demais podem diferir).
+      for (const key of SET_FIELDS) if (form[key] !== base[key] || state.touched?.has(key)) fields[key] = form[key];
       if (!titleChanged) title = own.title;
       const ownLinks = own.links.split(/\s+/).filter(Boolean);
       // Fontes próprias ficam, menos as que são o episódio de outro (sobra de versões antigas com links embaralhados).
@@ -865,7 +875,7 @@ async function publishEpisodes(form, base, existing, state, { byNumber = false, 
     throw new Error(done ? t('{done} of {total} episodes were published before an error: {message}', { done, total: changed.length, message: error.message }) : error.message);
   }
   toast(t(existing.length ? '{count} episodes saved.' : '{count} episodes published.', { count: done + leftover.length }));
-  state.form = null;
+  state.form = null; state.touched = null;
   if (view() !== state) return;
   const saved = head ? parseVideoEvent(head) : parseVideoEvent(plan[0].previous);
   stack = [{ name: 'home' }];
@@ -1059,7 +1069,7 @@ const screens = {
       // Em "Tudo": cada título uma vez, no tipo (se tiver) ou no formato; no fim, as seções por país de origem.
       else {
         page.append(row(t('Recent posts'), [...categorized].sort((a, b) => updatedAt(b) - updatedAt(a))));
-        page.append(row(t('Most Engaged'), rankByEngagement(categorized, engagement)));
+        page.append(row(t('Most Engaged'), rankByDonations(categorized, engagement)));
         setTimeout(syncEngagement, 2500);
         page.append(...Object.entries(CATEGORIES).map(([key, label]) => row(t(label), categorized.filter((i) => i.category === key))).filter(Boolean));
         const byCountry = countryCodes().filter((code) => COUNTRY_SECTIONS[code]).map((code) => row(t(COUNTRY_SECTIONS[code]), categorized.filter((i) => i.country === code))).filter(Boolean);
@@ -1351,7 +1361,7 @@ const screens = {
     state.base ||= snapshot(form);
     const field = (label, name, el) => {
       el.value = form[name] || el.value || '';
-      el.addEventListener('input', () => { form[name] = el.value; });
+      el.addEventListener('input', () => { form[name] = el.value; (state.touched ||= new Set()).add(name); });
       return h('label', null, label, el);
     };
     const detected = h('ul', { class: 'detected' });
@@ -1427,8 +1437,8 @@ const screens = {
     category.addEventListener('input', () => { episodeBox.hidden = form.category !== 'serie'; paintLinksLabel(); });
     episodeBox.hidden = form.category !== 'serie';
     paintLinksLabel();
-    const nsfw = h('input', { type: 'checkbox', checked: Boolean(form.nsfw), onchange: (e) => { form.nsfw = e.target.checked; } });
-    const free = h('input', { type: 'checkbox', checked: Boolean(form.free), onchange: (e) => { form.free = e.target.checked; } });
+    const nsfw = h('input', { type: 'checkbox', checked: Boolean(form.nsfw), onchange: (e) => { form.nsfw = e.target.checked; (state.touched ||= new Set()).add('nsfw'); } });
+    const free = h('input', { type: 'checkbox', checked: Boolean(form.free), onchange: (e) => { form.free = e.target.checked; (state.touched ||= new Set()).add('free'); } });
     const submit = h('button', { class: 'btn primary wide', type: 'submit' }, t(editing || wholeSeries ? 'Save changes' : 'Publish'));
     const sourcesIntro = h('p', { class: 'muted' }, t('Paste links from YouTube, Vimeo, Dailymotion, OK.ru, Odysee, Internet Archive, pomf, AnonDrop or https video files, or upload your own to a media server.'));
     preview();

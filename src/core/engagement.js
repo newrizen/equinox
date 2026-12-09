@@ -1,43 +1,42 @@
-// "Mais Engajados": pontua cada título pelo que a comunidade fez nele (reações, comentários e zaps).
+// "Mais Engajados": títulos ordenados pelo total doado em sats (zaps válidos), do maior para o menor.
 import { parseZap } from './social.js';
 
 const tagValue = (ev, name) => ev.tags.filter((tag) => tag[0] === name && tag[1]).slice(-1)[0]?.[1];
-const KINDS = [7, 1111, 1, 9735];
 
-/** Reação 1 ponto (uma por pessoa), comentário 2 (até 5 por pessoa), zap 3 mais 1 a cada 100 sats. O próprio autor e os silenciados não contam. */
-export function engagementScores(events, items, { muted = new Set() } = {}) {
+/** Por título: `{ sats, last }` com o total doado e o instante (created_at) do pagamento mais recente. Autor e silenciados não contam. */
+/** `serviceKeys`: chave do serviço de pagamento de cada autor (pubkey → chave); sem ela o recibo não conta, pois qualquer um consegue forjá-lo. */
+export function donationTotals(events, items, { muted = new Set(), serviceKeys = {} } = {}) {
   const byId = new Map();
   const byAddress = new Map();
   for (const item of items) {
     byId.set(item.id, item);
     if (item.address) byAddress.set(item.address, item);
   }
-  const score = new Map();
+  const totals = {};
   const seen = new Set();
-  const reacted = new Set();
-  const commented = new Map();
-  const add = (item, points) => score.set(item.address || item.id, (score.get(item.address || item.id) || 0) + points);
   for (const ev of events) {
-    if (!KINDS.includes(ev.kind) || seen.has(ev.id) || muted.has(ev.pubkey)) continue;
+    if (ev.kind !== 9735 || seen.has(ev.id) || muted.has(ev.pubkey)) continue;
     const item = byId.get(tagValue(ev, 'e')) || byAddress.get(tagValue(ev, 'a'));
     if (!item) continue;
+    if (!serviceKeys[item.pubkey]) continue;
+    const zap = parseZap(ev, item, serviceKeys[item.pubkey]);
+    if (!zap || zap.pubkey === item.pubkey || muted.has(zap.pubkey) || !(zap.sats > 0)) continue;
     seen.add(ev.id);
-    if (ev.kind === 9735) {
-      const zap = parseZap(ev, item);
-      if (zap && zap.pubkey !== item.pubkey && !muted.has(zap.pubkey)) add(item, 3 + Math.floor(zap.sats / 100));
-      continue;
-    }
-    if (ev.pubkey === item.pubkey) continue;
-    const mark = `${ev.pubkey}|${item.id}`;
-    if (ev.kind === 7) { if (!reacted.has(mark)) { reacted.add(mark); add(item, 1); } }
-    else if ((commented.get(mark) || 0) < 5) { commented.set(mark, (commented.get(mark) || 0) + 1); add(item, 2); }
+    const key = item.address || item.id;
+    const total = (totals[key] ||= { sats: 0, last: 0 });
+    total.sats += zap.sats;
+    total.last = Math.max(total.last, ev.created_at || 0);
   }
-  return score;
+  return totals;
 }
 
-/** Títulos com pontos, do mais para o menos engajado (empate: o mais recente primeiro). */
-export function rankByEngagement(groups, scores) {
-  const total = (group) => (group.episodes || [group]).reduce((sum, item) => sum + (scores[item.address || item.id] || 0), 0);
-  return groups.map((group) => ({ group, points: total(group) })).filter((x) => x.points > 0)
-    .sort((a, b) => b.points - a.points || (b.group.createdAt || 0) - (a.group.createdAt || 0)).map((x) => x.group);
+/** Só títulos com doação; maior total à esquerda e, em empate, o pagamento mais recente primeiro. */
+export function rankByDonations(groups, totals) {
+  const sum = (group) => (group.episodes || [group]).reduce((acc, item) => {
+    const own = totals[item.address || item.id];
+    if (own && own.sats > 0) { acc.sats += own.sats; acc.last = Math.max(acc.last, own.last || 0); }
+    return acc;
+  }, { sats: 0, last: 0 });
+  return groups.map((group) => ({ group, ...sum(group) })).filter((x) => x.sats > 0)
+    .sort((a, b) => b.sats - a.sats || b.last - a.last).map((x) => x.group);
 }

@@ -1,5 +1,11 @@
 # Mudanças
 
+## 1.7.7
+
+- **Mais Engajados** agora ordena só por doação: o título com maior total doado (zaps, em sats) fica mais à esquerda; títulos sem pagamento saem da seção; em empate de valor, vem primeiro o de pagamento mais recente. Séries somam os episódios. Só contam recibos emitidos pelo serviço de pagamento do autor, para ninguém subir um título com recibo falso.
+- **Editar série:** um campo mexido na tela (hashtags, sinopse, adulto, +18, etc.) agora vale para todos os episódios, mesmo quando o valor digitado coincide com o do primeiro episódio e os demais estavam diferentes (por exemplo, depois de edições de episódios avulsos, que não têm esses campos). Antes isso podia resultar em "Nada mudou".
+- **Tela acesa durante o vídeo:** enquanto um vídeo toca (ou um player incorporado está aberto), o app mantém a tela ligada (`FLAG_KEEP_SCREEN_ON`), então o limite de "duração da luz de fundo" do aparelho, como os 30 min do Galaxy A30, não apaga mais a reprodução. Pausado, o tempo normal volta. No navegador usa a Screen Wake Lock API quando disponível.
+
 ## 1.7.6
 
 - **Nomes dos botões (em português):** "Doar bitcoin" virou **Engajar** e "Doar ao Equinox" virou **Incentivar**. A janela de pagamento abre com "Promover com Bitcoin:" no topo e o endereço aparece como "Carteira: nome@domínio".

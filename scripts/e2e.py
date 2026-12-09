@@ -272,6 +272,8 @@ with sync_playwright() as p:
     page.locator(".chip", has_text="Tudo").first.click()
     heads = page.locator("main h2").all_inner_texts()
     assert heads[:6] == ["Publicações Recentes", "Mais Engajados", "Filmes", "Séries", "Anime", "Animação"] and heads[6:10] == ["Produções por país", "Produções do Brasil", "Produções dos EUA", "Categorias"], heads
+    engaged = page.locator("section:not(.fold)", has=page.get_by_role("heading", name="Mais Engajados")).locator(".card")
+    assert engaged.count() == 1 and "Espelho Nostr" in engaged.first.inner_text(), engaged.all_inner_texts()  # só quem recebeu zap válido do serviço do autor
     assert sorted(heads[10:]) == ["#aventura", "#mar"], heads  # só hashtags com pelo menos dois títulos
     order = heads[10:]
     page.locator(".chip", has_text="Filmes").first.click(); page.locator(".chip", has_text="Tudo").first.click()
@@ -984,6 +986,12 @@ with sync_playwright() as p:
     def series_events():
         return sorted({e["id"]: e for e in published if e["kind"] == 34235}.values(), key=lambda e: (int(next(t[1] for t in e["tags"] if t[0] == "season")), int(next(t[1] for t in e["tags"] if t[0] == "episode"))))
     tag = lambda e, name: next(t[1] for t in e["tags"] if t[0] == name)
+    def latest_series():
+        newest = {}
+        for e in series_events():
+            d = tag(e, "d")
+            if d not in newest or e["created_at"] >= newest[d]["created_at"]: newest[d] = e
+        return list(newest.values())
     got = series_events()
     assert [(tag(e, "season"), tag(e, "episode")) for e in got] == [("2", "5"), ("2", "6"), ("3", "1")], got
     assert all(["series", "Aventuras do Mar"] in e["tags"] for e in got)
@@ -1010,6 +1018,13 @@ with sync_playwright() as p:
     expect(page.get_by_label("Categoria")).to_have_count(0)
     page.locator("form button[type=submit]").evaluate("(e) => e.click()")
     expect(page.locator("#toast")).to_contain_text("Nada mudou")
+    # Só os campos do conjunto (hashtags, sinopse...) mudaram: todos os episódios são atualizados.
+    page.get_by_label("Hashtags").fill("aventura marinha"); page.get_by_label("Sinopse").fill("Nova sinopse da série.")
+    page.locator("form button[type=submit]").evaluate("(e) => e.click()")
+    expect(page.locator("#toast")).to_contain_text("episódios salvos")
+    assert all({"aventura", "marinha"} <= {t[1] for t in e["tags"] if t[0] == "t"} and e["content"] == "Nova sinopse da série." for e in latest_series()), "hashtags e sinopse em todos"
+    page.get_by_role("button", name="Editar", exact=True).click()
+    before = len({e["id"] for e in published if e["kind"] == 34235})
     page.get_by_label("Links dos episódios (um por linha)").first.fill("https://www.youtube.com/watch?v=dQw4w9WgXcQ\nhttps://youtu.be/Zi_XLOBDo_Y")
     page.get_by_label("Links dos episódios (um por linha)").nth(1).fill("https://vimeo.com/76979871/abc123def4\nhttps://youtu.be/kJQP7kiw5Fk")
     page.locator("form button[type=submit]").evaluate("(e) => e.click()")

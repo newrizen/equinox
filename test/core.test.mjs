@@ -464,15 +464,13 @@ test('medalhas do Incentivar: faixas de sats', async () => {
     ['', '🥉', '🥉', '🥈', '🥈', '🥇', '🥇', '🏅', '🏅', '🎖️', '🎖️', '🏆', '🏆']);
 });
 
-test('Mais Engajados: pontos e ordem', async () => {
-  const { engagementScores, rankByEngagement } = await import('../src/core/engagement.js');
-  const a = { id: 'a'.repeat(64), pubkey: '1'.repeat(64), createdAt: 1 };
-  const b = { id: 'b'.repeat(64), pubkey: '1'.repeat(64), createdAt: 2 };
-  const fan = '2'.repeat(64);
-  const ev = (id, kind, pubkey, target) => ({ id, kind, pubkey, tags: [['e', target]], content: '+' });
-  const events = [ev('r1', 7, fan, a.id), ev('r2', 7, fan, a.id), ev('c1', 1111, fan, a.id), ev('r3', 7, a.pubkey, b.id), ev('r4', 7, fan, b.id)];
-  const scores = Object.fromEntries(engagementScores(events, [a, b]));
-  assert.deepEqual(scores, { [a.id]: 3, [b.id]: 1 });
-  assert.deepEqual(rankByEngagement([b, a], scores).map((x) => x.id), [a.id, b.id]);
-  assert.deepEqual(rankByEngagement([{ ...b, episodes: [b] }], {}), []);
+test('Mais Engajados: ordem por total doado, empate pelo pagamento mais recente', async () => {
+  const { rankByDonations } = await import('../src/core/engagement.js');
+  const mk = (c) => ({ id: c.repeat(64), pubkey: '1'.repeat(64) });
+  const [a, b, c, d] = ['a', 'b', 'c', 'd'].map(mk);
+  const totals = { [a.id]: { sats: 100, last: 10 }, [b.id]: { sats: 500, last: 5 }, [c.id]: { sats: 100, last: 20 } };
+  assert.deepEqual(rankByDonations([a, b, c, d], totals).map((x) => x.id), [b.id, c.id, a.id]);
+  const serie = { id: 'e'.repeat(64), episodes: [a, c] };
+  assert.deepEqual(rankByDonations([serie, b], totals).map((x) => x.id), [b.id, serie.id]);
+  assert.deepEqual(rankByDonations([b], {}), []);
 });

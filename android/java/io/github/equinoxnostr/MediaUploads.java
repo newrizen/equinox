@@ -10,7 +10,6 @@ import android.graphics.Matrix;
 import android.media.ExifInterface;
 import android.net.Uri;
 import android.provider.OpenableColumns;
-import android.view.WindowManager;
 
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -384,11 +383,7 @@ final class MediaUploads {
             @Override
             public void run() {
                 running += change;
-                if (running > 0) {
-                    activity.getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-                } else {
-                    activity.getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-                }
+                activity.setUploadAwake(running > 0);
             }
         });
     }
