@@ -15,7 +15,7 @@ import { createUploadPanel } from './uploader.js';
 import { userServers, SERVER_LIST_KIND } from '../core/media.js';
 import { classifyQuery, resolveNip05, profileMatches } from '../core/lookup.js';
 import { normalizeStore, upsertAccount, removeAccount, findAccount } from '../core/accounts.js';
-import { VIDEO_KINDS, CATEGORY_TAGS, CATEGORIES, COUNTRIES, FORMAT_SINGULAR, STYLE_SINGULAR, buildVideoEvent, parseVideoEvent, formFromEvent, isEditable, isSelected, addressOf, ignoredHashtags } from '../core/video-event.js';
+import { VIDEO_KINDS, CATEGORY_TAGS, CATEGORIES, COUNTRIES, FORMAT_SINGULAR, STYLE_SINGULAR, buildVideoEvent, parseVideoEvent, formFromEvent, isEditable, isSelected, addressOf, ignoredHashtags, redundantHashtags } from '../core/video-event.js';
 import { planEpisodes, blocksFromItems, commonExtras, baseTitle, MAX_EPISODES } from '../core/episodes.js';
 import { LANGUAGES, languageText } from '../core/languages.js';
 import { FILTER_LANGUAGES, matchesLanguage } from '../core/language-filter.js';
@@ -243,7 +243,7 @@ async function syncEngagement() {
     await Promise.all(authors.map(async (author) => {
       try {
         const target = lightningTarget(await profiles.get(author));
-        if (target) serviceKeys[author] = (await fetchPayParams(target)).nostrPubkey || '';
+        if (target) serviceKeys[author] = (await fetchPayParams(target, bridge.lnurlFetch)).nostrPubkey || '';
       } catch { /* sem chave do serviço, os recibos desse autor não contam */ }
     }));
     engagement = donationTotals(events, items, { muted: settings.muted, serviceKeys });
@@ -261,7 +261,7 @@ async function syncBadges() {
   badgeSync = Date.now();
   try {
     const equinox = nip19.decode(EQUINOX_NPUB).data;
-    const service = await fetchPayParams(EQUINOX_DONATION).then((p) => p.nostrPubkey || '').catch(() => '');
+    const service = await fetchPayParams(EQUINOX_DONATION, bridge.lnurlFetch).then((p) => p.nostrPubkey || '').catch(() => '');
     const events = await pool.querySync(readRelays(), { kinds: [9735], '#p': [equinox], limit: 500 }, { maxWait: 6000 });
     const totals = donorTotals(events, equinox, service);
     // Nunca diminui o que já se sabe: um relay que não devolve tudo não tira a medalha de ninguém.
@@ -271,17 +271,22 @@ async function syncBadges() {
   } catch { /* sem rede: ficam as medalhas já guardadas */ }
 }
 setTimeout(syncBadges, 1500);
+// Pagamento numa carteira externa: ao voltar para o app, procura o recibo (que pode demorar alguns segundos).
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'visible') return;
+  for (const delay of [2000, 15000]) setTimeout(() => { badgeSync = 0; syncBadges(); }, delay);
+});
 
 async function payTarget({ target, pubkey, event = null, sats, say }) {
   let invoice;
   try {
     say(t('Creating the invoice…'));
-    const params = await fetchPayParams(target);
+    const params = await fetchPayParams(target, bridge.lnurlFetch);
     // Quem está logado envia também a zap request (NIP-57), que faz o pagamento aparecer como zap.
     const zap = signer && pubkey && params.nostrPubkey
       ? await buildZapRequest({ signer, recipient: pubkey, event, relays: settings.relays, msats: sats * 1000, lnurl: params.lnurl, now: now() }).catch(() => null)
       : null;
-    invoice = await requestInvoice({ params, sats, zapRequest: zap });
+    invoice = await requestInvoice({ params, sats, zapRequest: zap, fetchFn: bridge.lnurlFetch });
   } catch (error) {
     if (!(error instanceof TypeError)) throw error;
     // Sem conseguir falar com o serviço (rede ou CORS), a carteira instalada escolhe o valor.
@@ -858,8 +863,13 @@ async function publishEpisodes(form, base, existing, state, { byNumber = false, 
     || JSON.stringify(template.tags) !== JSON.stringify(previous.tags) || template.content !== previous.content);
   const leftover = removeRest ? existing.filter((ev) => !used.has(ev.id)) : [];
   if (!changed.length && !leftover.length) {
-    const ignored = [...new Set(ignoredHashtags({ ...form, style: form.style }))];
-    toast(ignored.length ? t('Hashtags not added because they would change the category: {tags}.', { tags: ignored.map((x) => `#${x}`).join(' ') }) : t('Nothing changed.'));
+    const list = (names) => [...new Set(names)].map((x) => `#${x}`).join(' ');
+    const ignored = ignoredHashtags(form);
+    const redundant = redundantHashtags(form);
+    const notes = [];
+    if (ignored.length) notes.push(t('Hashtags not added because they would change the category: {tags}.', { tags: list(ignored) }));
+    if (redundant.length) notes.push(t('Hashtags already applied by the app (category and type): {tags}.', { tags: list(redundant) }));
+    toast(notes.length ? notes.join(' ') : t('Nothing changed.'));
     return;
   }
   for (const { previous } of changed) if (previous) await assertLatest(previous);
@@ -1267,7 +1277,7 @@ const screens = {
         },
         serviceKey: async () => {
           const target = lightningTarget(await profiles.get(active.pubkey));
-          return target ? (await fetchPayParams(target)).nostrPubkey : '';
+          return target ? (await fetchPayParams(target, bridge.lnurlFetch)).nostrPubkey : '';
         },
         requireLogin: () => { if (signer) return; toast(t('Sign in to react or comment.')); },
         drafts: ((state.drafts ||= {})[active.id] ||= {}),

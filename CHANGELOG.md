@@ -1,5 +1,11 @@
 # Mudanças
 
+## 1.7.9
+
+- **Incentivar / Engajar com 1 sat:** quando o WebView não conseguia falar com o serviço de pagamento (bloqueio de CORS), o app entregava só o endereço à carteira, que sugere 1 sat. Agora a consulta LNURL é refeita pelo Android, sem CORS (só https, sem redirecionar, sem endereços da rede local, resposta de até 64 KB), e a fatura sai com o valor escolhido. O mesmo vale para a checagem das medalhas e do Mais Engajados.
+- **Medalhas:** ao voltar de uma carteira externa, o app procura o recibo do pagamento duas vezes (2 s e 15 s depois). A medalha só aparece se o serviço de pagamento do Equinox emitir recibo de zap (NIP-57).
+- **Editar série, hashtags:** quando a hashtag digitada já é aplicada pelo app (a categoria, o Tipo escolhido, como "anime" numa série do tipo Anime, ou "equinox"), o aviso agora diz isso em vez de "Nada mudou".
+
 ## 1.7.8
 
 - **Editar série ("Nada mudou"):** ao salvar, o app agora relê o texto de todos os campos (alguns teclados do Android só confirmam o que foi digitado ao sair do campo) e marca como mexido o que você alterou. Se a única mudança foi uma hashtag que o app descarta por ser sinônimo de outra categoria (como "anime", "documentário" ou "filme" numa série), o aviso agora diz quais hashtags foram ignoradas e por quê, em vez de "Nada mudou".

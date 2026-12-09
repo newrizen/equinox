@@ -80,6 +80,14 @@ final class NativeBridge {
         }
     }
 
+    /** Consulta LNURL (GET https) feita pelo Android; contorna o CORS do WebView. */
+    @JavascriptInterface
+    public void lnurlGet(String auth, String id, String url) {
+        if (allowed(auth)) {
+            media.lnurlGet(id, url);
+        }
+    }
+
     @JavascriptInterface
     public void mediaPrepare(String auth, String id, String file, boolean cleanImage) {
         if (allowed(auth)) {

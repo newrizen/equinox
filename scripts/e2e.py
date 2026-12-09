@@ -1028,6 +1028,10 @@ with sync_playwright() as p:
     page.get_by_label("Hashtags").fill(page.get_by_label("Hashtags").input_value() + " documentário")
     page.locator("form button[type=submit]").evaluate("(e) => e.click()")
     expect(page.locator("#toast")).to_contain_text("#documentário")
+    page.get_by_label("Hashtags").fill("marinha serie equinox")
+    page.locator("form button[type=submit]").evaluate("(e) => e.click()")
+    expect(page.locator("#toast")).to_contain_text("já aplicadas pelo app")
+    expect(page.locator("#toast")).to_contain_text("#serie")
     page.get_by_role("button", name="Voltar").click() if page.get_by_role("button", name="Voltar").count() else None
     page.get_by_role("button", name="Editar", exact=True).click() if page.get_by_role("button", name="Editar", exact=True).count() else None
     before = len({e["id"] for e in published if e["kind"] == 34235})

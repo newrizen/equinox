@@ -8,6 +8,7 @@ export const PT = {
   'Promote with Bitcoin:': 'Promover com Bitcoin:', 'Wallet:': 'Carteira:',
   'Most Engaged': 'Mais Engajados⚡',
   'Hashtags not added because they would change the category: {tags}.': 'Hashtags não adicionadas, pois mudariam a categoria: {tags}. Use os campos de categoria e tipo.',
+  'Hashtags already applied by the app (category and type): {tags}.': 'Hashtags já aplicadas pelo app (categoria e tipo): {tags}.',
   'Follow': 'Seguir', 'Following': 'Seguindo', 'Unfollow': 'Deixar de seguir', 'Followed profiles': 'Perfis seguidos',
   'Added to your followed profiles.': 'Perfil adicionado aos seguidos.', 'Removed from your followed profiles.': 'Perfil removido dos seguidos.',
   'Tap “Follow” on a profile to list it here.': 'Toque em “Seguir” em um perfil para listá-lo aqui.',

@@ -203,6 +203,12 @@ export function ignoredHashtags(form) {
   const chosen = [form.category, form.style].filter(Boolean);
   return (form.hashtags || '').split(/[\s,#]+/).filter(Boolean).map((t) => t.toLowerCase()).filter((t) => conflictsWith(t, chosen));
 }
+/** Hashtags digitadas que o app já aplica sozinho (o formato, o tipo escolhido e "equinox"): não mudam nada. */
+export function redundantHashtags(form) {
+  const own = new Set([form.category, form.style, 'equinox'].filter(Boolean));
+  for (const key of [form.category, form.style]) for (const name of CATEGORY_TAGS[key] || []) own.add(name);
+  return (form.hashtags || '').split(/[\s,#]+/).filter(Boolean).map((t) => t.toLowerCase()).filter((t) => own.has(t));
+}
 const isLanguageTag = (t) => t[0] === 'language-name' ||
   (t[0] === 'L' && LANGUAGE_NAMESPACES.includes(t[1])) || (t[0] === 'l' && LANGUAGE_NAMESPACES.includes(t[2]));
 

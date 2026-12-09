@@ -16,6 +16,7 @@ export const ES = {
   'Wallet:': 'Billetera:',
   'Most Engaged': 'Más Comprometidos⚡',
   'Hashtags not added because they would change the category: {tags}.': 'Hashtags no añadidas, porque cambiarían la categoría: {tags}. Usa los campos de categoría y tipo.',
+  'Hashtags already applied by the app (category and type): {tags}.': 'Hashtags ya aplicadas por la app (categoría y tipo): {tags}.',
   'Follow': 'Seguir',
   'Following': 'Siguiendo',
   'Unfollow': 'Dejar de seguir',

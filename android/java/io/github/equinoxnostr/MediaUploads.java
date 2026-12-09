@@ -20,6 +20,11 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.io.ByteArrayOutputStream;
+import java.net.HttpURLConnection;
+import java.net.InetAddress;
+import java.net.URI;
+import java.net.URL;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -364,6 +369,56 @@ final class MediaUploads {
     }
 
     // ---------- Respostas à interface ----------
+
+    /**
+     * GET de um serviço LNURL (https, sem redirecionar, até 64 KB, só JSON), feito pelo Android porque o WebView
+     * é barrado pelo CORS de muitos serviços de pagamento. Endereços da rede local não são acessados.
+     */
+    void lnurlGet(final String id, final String address) {
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                HttpURLConnection connection = null;
+                try {
+                    URI uri = new URI(address);
+                    if (!"https".equals(uri.getScheme()) || uri.getHost() == null || uri.getRawUserInfo() != null) {
+                        throw new IOException("https only");
+                    }
+                    for (InetAddress ip : InetAddress.getAllByName(uri.getHost())) {
+                        if (ip.isAnyLocalAddress() || ip.isLoopbackAddress() || ip.isLinkLocalAddress() || ip.isSiteLocalAddress()) {
+                            throw new IOException("local address");
+                        }
+                    }
+                    connection = (HttpURLConnection) new URL(address).openConnection();
+                    connection.setInstanceFollowRedirects(false);
+                    connection.setConnectTimeout(10000);
+                    connection.setReadTimeout(15000);
+                    connection.setRequestProperty("Accept", "application/json");
+                    int status = connection.getResponseCode();
+                    InputStream in = status >= 400 ? connection.getErrorStream() : connection.getInputStream();
+                    ByteArrayOutputStream out = new ByteArrayOutputStream();
+                    if (in != null) {
+                        byte[] buffer = new byte[4096];
+                        int n;
+                        while ((n = in.read(buffer)) > 0) {
+                            out.write(buffer, 0, n);
+                            if (out.size() > 65536) {
+                                throw new IOException("too large");
+                            }
+                        }
+                        in.close();
+                    }
+                    deliver(new JSONObject().put("id", id).put("status", status).put("text", out.toString("UTF-8")));
+                } catch (Exception error) {
+                    answer(id, "network", String.valueOf(error.getMessage()), 0);
+                } finally {
+                    if (connection != null) {
+                        connection.disconnect();
+                    }
+                }
+            }
+        }).start();
+    }
 
     private MediaTransport.Job start(String id) {
         MediaTransport.Job job = new MediaTransport.Job();

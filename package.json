@@ -1,6 +1,6 @@
 {
   "name": "equinox",
-  "version": "1.7.8",
+  "version": "1.7.9",
   "description": "Cliente Nostr open source de filmes, séries e anime para Android",
   "scripts": {
     "test": "node --test test/*.test.mjs",

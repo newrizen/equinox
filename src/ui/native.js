@@ -58,6 +58,12 @@ function mediaCall(start, { onProgress, signal } = {}) {
   });
 }
 
+/** GET JSON pelo Android (sem CORS), no formato mínimo de `Response` que o código de pagamento usa. */
+async function nativeJson(url) {
+  const reply = await mediaCall((id) => native.lnurlGet(token, id, url));
+  return { ok: reply.status >= 200 && reply.status < 300, status: reply.status, json: async () => JSON.parse(reply.text) };
+}
+
 const nativeMedia = {
   /** Abre o seletor do Android. null = a pessoa desistiu. */
   async pick(kind) {
@@ -174,6 +180,13 @@ export const bridge = {
   media: native ? nativeMedia : null,
   /** null no navegador: só o app Android alcança a rede local. */
   cast: native?.castScan ? nativeCast : null,
+  /** `fetch` para os serviços de pagamento: se o WebView falhar (CORS), tenta pelo Android. */
+  async lnurlFetch(url, init) {
+    try { return await fetch(url, init); } catch (error) {
+      if (!(error instanceof TypeError) || !native?.lnurlGet) throw error;
+      try { return await nativeJson(url); } catch { throw error; }
+    }
+  },
   setSecureScreen: (on) => native?.setSecureScreen(token, on),
   /** "none", "video" ou "embed": permite ao Android sair do app em janela flutuante. */
   setPlayback: (mode) => { if (native) native.setPlayback?.(token, mode); else keepAwake(mode === 'video' || mode === 'embed'); },
