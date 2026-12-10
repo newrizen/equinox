@@ -7,7 +7,7 @@ import { load, save } from './store.js';
 import { dock } from './dock.js';
 import { Catalog, blockPosts, blockedPosts, groupSeries, keyOf, seriesKey, compareEpisodes } from '../core/catalog.js';
 import { createProfileStore, avatar, picture, setBadgeSource, refreshBadges, markMedal } from './profiles.js';
-import { badgeFor, donorTotals } from '../core/badges.js';
+import { BADGE_LEVELS, badgeFor, badgeLevel, donorTotals } from '../core/badges.js';
 import { donationTotals, rankByDonations } from '../core/engagement.js';
 import { createSocial } from './social.js';
 import { richText } from './richtext.js';
@@ -206,15 +206,7 @@ function equinoxSupport() {
   profiles.get(pubkey).then((meta) => { const given = String(meta.display_name || meta.name || '').slice(0, 40); if (given) name.textContent = given; });
   const profile = h('button', { type: 'button', class: 'btn ghost profile-link', 'aria-label': t('Open the Equinox profile on LiberMedia'),
     onclick: () => bridge.openExternal(EQUINOX_LIBERMEDIA) }, authorAvatar(pubkey, 'small'), name);
-  const status = h('p', { class: 'muted medal-status' });
-  const draw = () => {
-    const service = { zap: t('accepts zaps'), nozap: t('does not accept zaps, so payments from external wallets earn no medal'), unknown: t('could not be checked') }[badgeStatus.service];
-    status.textContent = t('Medals — payment service: {service}. Receipts found: {count}.', { service, count: badgeStatus.receipts });
-  };
-  draw();
-  badgeSync = 0;
-  syncBadges().then(draw);
-  return h('div', { class: 'donate' }, h('div', { class: 'actions even' }, button, profile), panel, status);
+  return h('div', { class: 'donate' }, h('div', { class: 'actions even' }, button, profile), panel);
 }
 
 /** Botão que abre as opções de doação: valor, carteira instalada ou NWC, e copiar o endereço. */
@@ -264,20 +256,46 @@ async function syncEngagement() {
 const badgeTotals = new Map(Object.entries(load('badgeTotals', {})));
 setBadgeSource((pubkey) => badgeFor(badgeTotals.get(pubkey) || 0));
 let badgeSync = 0;
-const badgeStatus = { service: 'unknown', receipts: 0 };
+
+/** Janelinha de agradecimento: aparece uma vez quando a conta ativa ganha uma medalha nova (ou sobe de faixa). */
+function showMedalThanks() {
+  if (!signer || document.querySelector('.modal-backdrop')) return;
+  const sats = badgeTotals.get(signer.pubkey) || 0;
+  const level = badgeLevel(sats);
+  const seenKey = `medalSeen:${signer.pubkey}`;
+  if (!level || level <= Number(load(seenKey, 0))) return;
+  save(seenKey, level);
+  const number = (n) => n.toLocaleString(uiLanguage());
+  const range = (r) => (Number.isFinite(r.max)
+    ? t('From {from} to {to} sats', { from: number(r.min), to: number(r.max) })
+    : t('{from} sats or more', { from: number(r.min) }));
+  const previous = document.activeElement;
+  const close = () => { backdrop.remove(); previous?.focus?.(); };
+  const ok = h('button', { type: 'button', class: 'btn', onclick: close }, t('Got it'));
+  const backdrop = h('div', { class: 'modal-backdrop', onclick: (e) => { if (e.target === backdrop) close(); } },
+    h('div', { class: 'modal', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'medal-title' },
+      h('h2', { id: 'medal-title' }, t('Thank you for supporting Equinox!')),
+      h('p', null, t('Your support keeps the app free and open source. As a thank-you, a medal now appears at the corner of your profile picture, based on the total you gave with Incentivar.')),
+      h('p', { class: 'medal-yours' }, `${BADGE_LEVELS[level - 1].emoji} `, t('Your medal: {range}', { range: range(BADGE_LEVELS[level - 1]) })),
+      h('h3', null, t('Medal levels')),
+      h('ul', { class: 'medal-levels' }, BADGE_LEVELS.map((r, i) => h('li', { class: i === level - 1 ? 'mine' : '' }, h('span', null, r.emoji), ` ${range(r)}`))),
+      ok));
+  document.body.append(backdrop);
+  ok.focus();
+}
 async function syncBadges() {
   if (Date.now() - badgeSync < 60000) return;
   badgeSync = Date.now();
   try {
     const equinox = nip19.decode(EQUINOX_NPUB).data;
-    const service = await fetchPayParams(EQUINOX_DONATION, bridge.lnurlFetch).then((p) => { badgeStatus.service = p.nostrPubkey ? 'zap' : 'nozap'; return p.nostrPubkey || ''; }).catch(() => { badgeStatus.service = 'unknown'; return ''; });
+    const service = await fetchPayParams(EQUINOX_DONATION, bridge.lnurlFetch).then((p) => p.nostrPubkey || '').catch(() => '');
     const events = await pool.querySync(readRelays(), { kinds: [9735], '#p': [equinox], limit: 500 }, { maxWait: 6000 });
-    badgeStatus.receipts = events.length;
     const totals = donorTotals(events, equinox, service);
     // Nunca diminui o que já se sabe: um relay que não devolve tudo não tira a medalha de ninguém.
     for (const [pubkey, sats] of totals) if (sats > (badgeTotals.get(pubkey) || 0)) badgeTotals.set(pubkey, sats);
     save('badgeTotals', Object.fromEntries(badgeTotals));
     refreshBadges();
+    showMedalThanks();
   } catch { /* sem rede: ficam as medalhas já guardadas */ }
 }
 setTimeout(syncBadges, 1500);
@@ -298,6 +316,7 @@ async function confirmIncentive(verifyUrl, sats, donor) {
         badgeTotals.set(donor, (badgeTotals.get(donor) || 0) + sats);
         save('badgeTotals', Object.fromEntries(badgeTotals));
         refreshBadges();
+        showMedalThanks();
         return;
       }
     } catch { /* tenta de novo */ }
@@ -335,6 +354,7 @@ async function payTarget({ target, pubkey, event = null, sats, say }) {
       badgeTotals.set(signer.pubkey, (badgeTotals.get(signer.pubkey) || 0) + sats);
       save('badgeTotals', Object.fromEntries(badgeTotals));
       refreshBadges();
+      showMedalThanks();
       setTimeout(() => { badgeSync = 0; syncBadges(); }, 8000);
     }
     return;

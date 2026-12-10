@@ -1,5 +1,11 @@
 # Mudanças
 
+## 1.8.0
+
+- **Incentivar e Se Promover:** o endereço de recebimento do projeto agora é `equinox@blitzwalletapp.com` (um só lugar, `EQUINOX_DONATION`, vale para os dois).
+- **Janelinha de agradecimento:** quando a conta ativa ganha uma medalha (ou sobe de faixa), o app mostra uma vez uma janela com agradecimento, os níveis de doação (🥉 1–9, 🥈 10–99, 🥇 100–999, 🏅 1.000–9.999, 🎖️ 10.000–99.999, 🏆 100.000 ou mais sats), a medalha recebida e o botão "Entendi". Quem já tinha medalha a vê uma única vez depois da atualização.
+- Removida, dos Ajustes, a linha de diagnóstico "Medalhas — serviço de pagamento…": o problema era a carteira de recebimento anterior, que não emitia recibos de zap, e já foi resolvido com a Wallet of Satoshi. O aviso "este serviço não emite recibos de zap" no painel de pagamento continua, caso o serviço volte a não suportar.
+
 ## 1.7.13
 
 - **Se promover pagando ao Equinox:** na própria publicação, o botão Engajar deixa de pagar a quem publicou (você mesmo) e vira "Se Promover Pagando ao Equinox:", com a carteira do Incentivar. O endereço é um só no código (`EQUINOX_DONATION`, em `src/core/links.js`), então trocá-lo muda os dois ao mesmo tempo.

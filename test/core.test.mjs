@@ -474,3 +474,9 @@ test('Mais Engajados: ordem por total doado, empate pelo pagamento mais recente'
   assert.deepEqual(rankByDonations([serie, b], totals).map((x) => x.id), [b.id, serie.id]);
   assert.deepEqual(rankByDonations([b], {}), []);
 });
+
+test('medalhas: faixa (1 a 6) e lista de níveis', async () => {
+  const { badgeLevel, BADGE_LEVELS } = await import('../src/core/badges.js');
+  assert.deepEqual([0, 1, 10, 100, 1000, 10000, 100000].map(badgeLevel), [0, 1, 2, 3, 4, 5, 6]);
+  assert.deepEqual(BADGE_LEVELS.map((x) => x.emoji), ['🥉', '🥈', '🥇', '🏅', '🎖️', '🏆']);
+});

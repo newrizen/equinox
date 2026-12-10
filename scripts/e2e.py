@@ -70,9 +70,9 @@ def route(r):
         return r.fulfill(json={"names": {"autor": fx["author"]["pubkey"]}}, headers=cors)
     if url == "https://carteira.example/.well-known/lnurlp/autor":
         return r.fulfill(json={"tag": "payRequest", "callback": "https://carteira.example/cb", "minSendable": 1000, "maxSendable": 100000000, "allowsNostr": True, "nostrPubkey": fx["service"]}, headers=cors)
-    if url == "https://walletofsatoshi.com/.well-known/lnurlp/daygeorge21":
-        return r.fulfill(json={"tag": "payRequest", "callback": "https://walletofsatoshi.com/cb", "minSendable": 1000, "maxSendable": 100000000, "allowsNostr": True, "nostrPubkey": "a" * 64}, headers=cors)
-    if url.startswith("https://walletofsatoshi.com/cb?"):
+    if url == "https://blitzwalletapp.com/.well-known/lnurlp/equinox":
+        return r.fulfill(json={"tag": "payRequest", "callback": "https://blitzwalletapp.com/cb", "minSendable": 1000, "maxSendable": 100000000, "allowsNostr": True, "nostrPubkey": "a" * 64}, headers=cors)
+    if url.startswith("https://blitzwalletapp.com/cb?"):
         query = urllib.parse.parse_qs(urllib.parse.urlparse(url).query)
         lnurl_calls.append(query)
         return r.fulfill(json={"pr": f"lnbc{int(query['amount'][0]) // 100}n1" + "q" * 60}, headers=cors)
@@ -314,7 +314,7 @@ with sync_playwright() as p:
     assert abs(slot["x"] - box["x"]) < 1 and abs(slot["y"] - box["y"]) < 1 and abs(slot["width"] - box["width"]) < 1, (slot, box)
     expect(page.locator("#dock")).to_have_class("full")
     page.evaluate("window.__equinoxBack()"); nav(page, "Ajustes")
-    expect(page.locator(".medal-status")).to_contain_text("Medalhas — serviço de pagamento")
+    expect(page.locator(".medal-status")).to_have_count(0)
     # Faixa pequena: só com o vídeo tocando; expandir, pausar e fechar.
     expect(page.locator("#dock")).to_have_class("strip"); expect(page.locator(".dock-title")).to_have_text("Anime Direto")
     assert page.evaluate(same)
@@ -599,7 +599,7 @@ with sync_playwright() as p:
     assert not any(t[0] == "free-content" for t in published[-1]["tags"]); ok("publicação sem marcar a caixa sai sem selo")
     assert node("verify", json.dumps(published[-1])); ok("assinatura via ponte Amber: recusa e aprovação")
     nav(page, "Ajustes"); close_dock(page)
-    expect(page.get_by_text("daygeorge21@walletofsatoshi.com")).to_be_hidden()
+    expect(page.get_by_text("equinox@blitzwalletapp.com")).to_be_hidden()
     donate_b = page.get_by_role("button", name="Incentivar").bounding_box()
     libermedia = page.get_by_role("button", name="Abrir o perfil do Equinox no LiberMedia"); lib_b = libermedia.bounding_box()
     assert abs(donate_b["y"] - lib_b["y"]) < 2 and abs(donate_b["width"] - lib_b["width"]) < 2 and abs(donate_b["x"] - 16) < 2 and abs(lib_b["x"] + lib_b["width"] - 374) < 2, (donate_b, lib_b)
@@ -609,7 +609,7 @@ with sync_playwright() as p:
     assert page.evaluate("window.calls.at(-1)") == ["external", "https://media.libernet.app/perfil/npub1ulnyqfnj66hwf7vucyf39ucv4jqzv45kl4cla3f4zst9nvkh6xaqgce07u"]
     page.get_by_role("button", name="Incentivar").click()
     expect(page.get_by_role("heading", name="Promover com Bitcoin:")).to_be_visible()
-    expect(page.locator(".donate .key").last).to_have_text("Carteira: daygeorge21@walletofsatoshi.com")
+    expect(page.locator(".donate .key").last).to_have_text("Carteira: equinox@blitzwalletapp.com")
     # Valor à escolha (antes só saía 1 sat): a fatura vem no valor pedido, com zap request assinada, e vai para a carteira.
     page.get_by_role("button", name="500", exact=True).click()
     expect(page.get_by_role("button", name="Pagar 500 sats")).to_be_visible()
@@ -1037,7 +1037,7 @@ with sync_playwright() as p:
     # Na própria publicação, "Engajar" vira se promover pagando ao Equinox (mesmo endereço do Incentivar).
     page.get_by_role("button", name="Engajar").click()
     expect(page.get_by_role("heading", name="Se Promover Pagando ao Equinox:")).to_be_visible()
-    expect(page.locator(".donate-panel .key").last).to_have_text("Carteira: daygeorge21@walletofsatoshi.com")
+    expect(page.locator(".donate-panel .key").last).to_have_text("Carteira: equinox@blitzwalletapp.com")
     page.get_by_role("button", name="Engajar").click()
 
     # "Editar" abre o conjunto inteiro; o ✎ edita um episódio só.
@@ -1347,6 +1347,26 @@ with sync_playwright() as p:
     nav(page, "Início"); card(page, "Post Kinostr")
     expect(page.locator(".cast-hint")).to_be_visible(); expect(page.get_by_role("button", name="Transmitir para a TV")).to_be_hidden()
     ok("transmissão: player incorporado mostra o aviso em vez do botão")
+    context.close()
+
+    # ---------- Medalha: janelinha de agradecimento ----------
+    seed = json.dumps({fx["pubkey"]: 150})
+    context, page = start(browser, init=lambda pg: pg.add_init_script("try { localStorage.setItem('equinox:badgeTotals', %s); } catch {}" % json.dumps(seed)))
+    page.get_by_label("Chave privada nsec").fill(fx["nsec"]); page.get_by_role("button", name="Entrar com nsec").click()
+    dialog = page.get_by_role("dialog")
+    expect(dialog).to_be_visible(timeout=10000)
+    expect(dialog).to_contain_text("Obrigado por apoiar o Equinox!")
+    expect(dialog).to_contain_text("Sua medalha: De 100 a 999 sats")
+    expect(dialog.locator("li")).to_have_count(6)
+    expect(dialog.locator("li.mine")).to_contain_text("🥇")
+    expect(dialog.locator("li").last).to_contain_text("100.000 sats ou mais")
+    dialog.get_by_role("button", name="Entendi").click()
+    expect(dialog).to_have_count(0)
+    page.reload()
+    page.get_by_label("Chave privada nsec").fill(fx["nsec"]) if page.get_by_label("Chave privada nsec").count() else None
+    page.wait_for_timeout(3500)
+    expect(page.get_by_role("dialog")).to_have_count(0)
+    ok("medalha: janelinha de agradecimento com níveis, aparece uma vez")
     context.close()
 
     # ---------- Visitante ----------
