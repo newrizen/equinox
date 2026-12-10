@@ -40,6 +40,7 @@ if (command === 'fixtures') {
   ];
   out({
     nsec: nip19.nsecEncode(user), secret: hex(user), pubkey: getPublicKey(user),
+    profile: finalizeEvent({ kind: 0, created_at: t + 86400 * 2, tags: [], content: JSON.stringify({ name: 'Eu Mesmo', picture: 'https://img.example/eu.png' }) }, user),
     newcomer: getPublicKey(generateSecretKey()),
     service: getPublicKey(service),
     second: { nsec: nip19.nsecEncode(second), pubkey: getPublicKey(second) },

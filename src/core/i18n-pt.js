@@ -44,6 +44,9 @@ export const PT = {
   'Romania': 'Romênia', 'From Romania': 'Produções da Romênia',
   'Ukraine': 'Ucrânia', 'From Ukraine': 'Produções da Ucrânia',
   'Tap an account to switch to it, or the active one to open its profile.': 'Toque numa conta para trocar para ela, ou na ativa para abrir o perfil.',
+  'Sign in to react, engage or comment.': 'Entre para reagir, engajar ou comentar.',
+  'A profile name and picture are required to promote a publication.': 'É preciso ter nome e foto de perfil para promover a publicação.',
+  'Promote yourself by paying Equinox:': 'Se Promover Pagando ao Equinox:',
   'Follow': 'Seguir', 'Following': 'Seguindo', 'Unfollow': 'Deixar de seguir', 'Followed profiles': 'Perfis seguidos',
   'Added to your followed profiles.': 'Perfil adicionado aos seguidos.', 'Removed from your followed profiles.': 'Perfil removido dos seguidos.',
   'Tap “Follow” on a profile to list it here.': 'Toque em “Seguir” em um perfil para listá-lo aqui.',
@@ -319,7 +322,7 @@ export const PT = {
   'Comments': 'Comentários', 'Comment': 'Comentar', 'Reply': 'Responder', 'Delete': 'Excluir',
   'Write a comment': 'Escreva um comentário', 'Write a reply': 'Escreva uma resposta',
   'Loading comments…': 'Carregando comentários…', 'No comments yet.': 'Ainda não há comentários.',
-  'Sign in to comment.': 'Entre para comentar.', 'Sign in to react or comment.': 'Entre para reagir ou comentar.',
+  'Sign in to comment.': 'Entre para comentar.',
   'Write something first.': 'Escreva algo primeiro.', 'The comment is too long.': 'O comentário é longo demais.',
 
   // Busca

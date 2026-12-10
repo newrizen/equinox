@@ -1,5 +1,10 @@
 # Mudanças
 
+## 1.7.13
+
+- **Se promover pagando ao Equinox:** na própria publicação, o botão Engajar deixa de pagar a quem publicou (você mesmo) e vira "Se Promover Pagando ao Equinox:", com a carteira do Incentivar. O endereço é um só no código (`EQUINOX_DONATION`, em `src/core/links.js`), então trocá-lo muda os dois ao mesmo tempo.
+- **Quem pode engajar uma publicação:** visitantes (sem conta Nostr) veem "Entre para reagir, engajar ou comentar" ao tocar em Engajar ou Reagir. Contas sem nome e sem foto de perfil veem "É preciso ter nome e foto de perfil para promover a publicação". Na página do perfil, o Engajar continua aberto a todos.
+
 ## 1.7.12
 
 - **Incentivar:** a doação ao projeto agora vai para `daygeorge21@walletofsatoshi.com`.

@@ -18,6 +18,7 @@ def node(*args):
     return json.loads(subprocess.check_output(["node", "test/e2e-helper.mjs", *args], cwd=ROOT))
 
 fx = node("fixtures")
+injected = [fx["profile"]]  # perfis extras servidos pelo relé simulado
 clip = Path(tempfile.mkdtemp()) / "clip.webm"
 subprocess.run(["ffmpeg", "-loglevel", "error", "-f", "lavfi", "-i", "testsrc=size=320x180:rate=10",
                 "-t", "3", "-c:v", "libvpx", str(clip)], check=True)
@@ -34,7 +35,7 @@ def relay(ws):
         msg = json.loads(raw)
         if msg[0] == "REQ":
             sub, filters = msg[1], msg[2:]
-            for ev in fx["events"] + published:
+            for ev in fx["events"] + published + injected:
                 for f in filters:
                     if "search" in f and f["search"].lower() not in ev["content"].lower(): continue
                     if "kinds" in f and ev["kind"] not in f["kinds"]: continue
@@ -526,6 +527,7 @@ with sync_playwright() as p:
     assert abs(mine_b["x"] - 16) < 2 and abs(edit_b["x"] + edit_b["width"] - 374) < 2, (mine_b, edit_b)
     assert abs(swap_b["x"] - 16) < 2 and abs(swap_b["width"] - 358) < 2 and abs(out_b["width"] - 358) < 2, (swap_b, out_b)
     ok("Ajustes: botões da conta com a mesma largura, preenchendo a linha")
+    injected.clear()  # a conta de teste passa a não ter perfil publicado, para testar a criação
     page.get_by_role("button", name="Editar conta").click()
     expect(page.get_by_text("Nenhum perfil foi encontrado")).to_be_visible()
     page.get_by_label("Nome de exibição").fill("Pessoa Teste")
@@ -549,6 +551,7 @@ with sync_playwright() as p:
     expect(page.locator("#toast")).to_contain_text("Perfil salvo")
     assert json.loads(published[-1]["content"])["about"] == "Bio de teste." and published[-1]["created_at"] > profile["created_at"]
     ok("dados da conta: aviso de perfil não encontrado, validação, criação e edição do kind 0")
+    injected.append(fx["profile"])  # daqui em diante a conta de teste tem nome e foto (a mais recente vence)
     nav(page, "Ajustes")
     page.get_by_label("Novo relay").fill("http://inseguro.com"); page.get_by_role("button", name="Adicionar", exact=True).click()
     expect(page.locator("#toast")).to_contain_text("wss://")
@@ -897,6 +900,11 @@ with sync_playwright() as p:
     expect(page.get_by_role("button", name="Explorar sem entrar")).to_have_count(0)
     page.get_by_label("Chave privada nsec").fill(fx["second"]["nsec"]); page.get_by_role("button", name="Entrar com nsec").click()
     nav(page, "Favoritos"); expect(page.locator(".card")).to_have_count(0)
+    # Conta sem nome e foto de perfil não engaja publicações.
+    nav(page, "Início"); card(page, "Espelho Nostr")
+    page.get_by_role("button", name="Engajar").click()
+    expect(page.locator("#toast")).to_contain_text("nome e foto de perfil para promover a publicação")
+    expect(page.get_by_text("autor@carteira.example")).to_be_hidden()
     nav(page, "Início"); page.get_by_role("button", name="Trocar de conta").click()
     rows = page.locator(".user-row")
     expect(rows).to_have_count(2)
@@ -1026,6 +1034,11 @@ with sync_playwright() as p:
     expect(page.locator(".episode-edit")).to_have_count(3)
     assert page.locator(".episodes").bounding_box()["y"] < page.locator("h2.title").bounding_box()["y"], "lista acima do título"
     assert page.locator(".episode-edit").first.bounding_box()["x"] > page.locator(".episodes .file").first.bounding_box()["x"], "✎ à direita"
+    # Na própria publicação, "Engajar" vira se promover pagando ao Equinox (mesmo endereço do Incentivar).
+    page.get_by_role("button", name="Engajar").click()
+    expect(page.get_by_role("heading", name="Se Promover Pagando ao Equinox:")).to_be_visible()
+    expect(page.locator(".donate-panel .key").last).to_have_text("Carteira: daygeorge21@walletofsatoshi.com")
+    page.get_by_role("button", name="Engajar").click()
 
     # "Editar" abre o conjunto inteiro; o ✎ edita um episódio só.
     before = len({e["id"] for e in published if e["kind"] == 34235})
@@ -1341,6 +1354,14 @@ with sync_playwright() as p:
     page.get_by_role("button", name="Explorar sem entrar").click()
     expect(page.locator(".card", has_text="Anime Direto").first).to_be_visible()
     nav(page, "Publicar"); expect(page.get_by_role("button", name="Fazer login")).to_be_visible(); ok("modo visitante")
+    nav(page, "Início"); card(page, "Espelho Nostr")
+    page.get_by_role("button", name="Engajar").click()
+    expect(page.locator("#toast")).to_contain_text("Entre para reagir, engajar ou comentar")
+    expect(page.get_by_text("autor@carteira.example")).to_be_hidden()
+    page.evaluate("document.querySelector('#toast').textContent = ''")
+    page.locator("button.chip.react", has_text="Reagir").first.click()
+    expect(page.locator("#toast")).to_contain_text("Entre para reagir, engajar ou comentar")
+    ok("visitante não engaja a publicação: aviso para entrar")
     context.close()
     browser.close()
 

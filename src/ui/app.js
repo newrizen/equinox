@@ -345,7 +345,7 @@ async function payTarget({ target, pubkey, event = null, sats, say }) {
 }
 
 /** O botão e o painel separados, para o botão ficar numa linha de ações e o painel abaixo dela. */
-function donationParts(target, label, pubkey = '', { event = null, buttonClass = 'btn' } = {}) {
+function donationParts(target, label, pubkey = '', { event = null, buttonClass = 'btn', heading = '', guard = null } = {}) {
   let sats = Number(load('zapAmount', 100)) || 100;
   const custom = h('input', { type: 'number', inputmode: 'numeric', min: '1', step: '1', 'aria-label': t('Other amount (sats)'), placeholder: t('Other amount (sats)') });
   const status = h('p', { class: 'muted zap-status', role: 'status' });
@@ -367,7 +367,7 @@ function donationParts(target, label, pubkey = '', { event = null, buttonClass =
     finally { pay.disabled = false; }
   };
   const panel = h('div', { class: 'donate-panel', hidden: true },
-    h('h3', { class: 'promote' }, t('Promote with Bitcoin:')),
+    h('h3', { class: 'promote' }, heading || t('Promote with Bitcoin:')),
     h('p', { class: 'key' }, `${t('Wallet:')} `, target),
     h('div', { class: 'amounts' }, chips),
     custom,
@@ -377,7 +377,11 @@ function donationParts(target, label, pubkey = '', { event = null, buttonClass =
     h('p', { class: 'muted' }, nwcConnection()
       ? t('Paying with the wallet you connected in Settings. Check the recipient above; Equinox takes no fee.')
       : t('The invoice opens in your Lightning wallet, which asks you to confirm. Connect a wallet in Settings (NWC) to pay without leaving Equinox. Equinox takes no fee.')));
-  const button = h('button', { class: buttonClass, type: 'button', 'aria-expanded': 'false', onclick: () => {
+  const button = h('button', { class: buttonClass, type: 'button', 'aria-expanded': 'false', onclick: async () => {
+    if (panel.hidden && guard) {
+      const reason = await guard();
+      if (reason) { toast(reason); return; }
+    }
     panel.hidden = !panel.hidden;
     button.setAttribute('aria-expanded', String(!panel.hidden));
   } }, `⚡ ${label}`);
@@ -1317,14 +1321,26 @@ const screens = {
         hint: (event) => [...(pool.seenOn.get(event.id) || [])][0]?.url || '',
         // Doar bitcoin e zaps ficam logo abaixo de Reagir; só há doação se o perfil do autor tem endereço Lightning.
         donation: async () => {
+          // Quem publicou pagando a si mesmo vira "se promover": o pagamento vai para o Equinox (o mesmo endereço do Incentivar).
+          // Só quem tem conta com nome e foto de perfil engaja uma publicação; na página do perfil qualquer pessoa pode.
+          const guard = async () => {
+            if (!signer) return t('Sign in to react, engage or comment.');
+            const me = await profiles.get(signer.pubkey).catch(() => ({}));
+            const named = String(me.display_name || me.displayName || me.name || '').trim();
+            return named && String(me.picture || '').trim() ? '' : t('A profile name and picture are required to promote a publication.');
+          };
+          if (signer && signer.pubkey === active.pubkey) {
+            return donationParts(EQUINOX_DONATION, t('Donate Bitcoin'), nip19.decode(EQUINOX_NPUB).data,
+              { buttonClass: 'chip react', heading: t('Promote yourself by paying Equinox:'), guard });
+          }
           const target = lightningTarget(await profiles.get(active.pubkey));
-          return target ? donationParts(target, t('Donate Bitcoin'), active.pubkey, { event: active.event, buttonClass: 'chip react' }) : null;
+          return target ? donationParts(target, t('Donate Bitcoin'), active.pubkey, { event: active.event, buttonClass: 'chip react', guard }) : null;
         },
         serviceKey: async () => {
           const target = lightningTarget(await profiles.get(active.pubkey));
           return target ? (await fetchPayParams(target, bridge.lnurlFetch)).nostrPubkey : '';
         },
-        requireLogin: () => { if (signer) return; toast(t('Sign in to react or comment.')); },
+        requireLogin: () => { if (signer) return; toast(t('Sign in to react, engage or comment.')); },
         drafts: ((state.drafts ||= {})[active.id] ||= {}),
       });
     }
