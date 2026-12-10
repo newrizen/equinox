@@ -266,3 +266,7 @@ body.pip #app, body.pip #nav, body.pip #toast { display:none; }
 .followed { margin-top:18px; }
 .btn[aria-pressed=true] { background:var(--text); color:var(--bg); border-color:var(--text); }
 .promote { margin:6px 0 2px; font-size:15px; }
+
+/* 1.7.12: topo fixo no Início e mais respiro entre grupos de seções */
+.sticky-top { position:sticky; top:0; z-index:6; background:var(--bg); margin:0 -16px; padding:0 16px 6px; }
+.spaced { padding-top:28px; }

@@ -43,6 +43,7 @@ export const PT = {
   'Czechia': 'Tchéquia', 'From Czechia': 'Produções da Tchéquia',
   'Romania': 'Romênia', 'From Romania': 'Produções da Romênia',
   'Ukraine': 'Ucrânia', 'From Ukraine': 'Produções da Ucrânia',
+  'Tap an account to switch to it, or the active one to open its profile.': 'Toque numa conta para trocar para ela, ou na ativa para abrir o perfil.',
   'Follow': 'Seguir', 'Following': 'Seguindo', 'Unfollow': 'Deixar de seguir', 'Followed profiles': 'Perfis seguidos',
   'Added to your followed profiles.': 'Perfil adicionado aos seguidos.', 'Removed from your followed profiles.': 'Perfil removido dos seguidos.',
   'Tap “Follow” on a profile to list it here.': 'Toque em “Seguir” em um perfil para listá-lo aqui.',
@@ -301,7 +302,7 @@ export const PT = {
   'Request rejected in the signer.': 'Pedido recusado no signer.',
 
   // Perfis e contas
-  'Switch account': 'Trocar de conta', 'Accounts': 'Contas', 'Active': 'Ativa', 'Tap an account to switch to it.': 'Toque numa conta para trocar.',
+  'Switch account': 'Trocar de conta', 'Accounts': 'Contas', 'Active': 'Ativa',
   'No account on this device.': 'Nenhuma conta neste aparelho.', 'Add account': 'Adicionar conta', 'Account switched.': 'Conta trocada.',
   'Tap again to sign out': 'Toque de novo para sair', 'Sign out and remove this login from the app': 'Sair e retirar este login do app',
   'My page': 'Minha página', 'Switch or add account': 'Trocar ou adicionar conta',

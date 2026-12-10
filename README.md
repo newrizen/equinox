@@ -35,7 +35,7 @@ Cliente **Nostr** para Android no formato de plataforma de **filmes, séries e a
 - Relays configuráveis
 - Interface em inglês (padrão) ou português
 - Passo a passo para criar conta no Amber e edição do perfil (kind 0)
-- Doação em bitcoin (Lightning) a quem publicou, pelo endereço do perfil, e ao projeto (`equinox@libernet.app`)
+- Doação em bitcoin (Lightning) a quem publicou, pelo endereço do perfil, e ao projeto (`daygeorge21@walletofsatoshi.com`)
 
 ## Fontes de vídeo
 

@@ -760,6 +760,10 @@ function heroButton(pool) {
 }
 
 const row = (title, items) => items.length ? h('section', null, h('h2', null, title), h('div', { class: 'row' }, items.slice(0, 20).map(card))) : null;
+/** Foto da conta ativa, no canto do topo: leva à tela de contas. */
+const accountButton = () => (signer
+  ? h('button', { class: 'icon', 'aria-label': t('Switch account'), onclick: () => go('accounts') }, authorAvatar(signer.pubkey, ''))
+  : null);
 const header = (title) => h('header', { class: 'top' }, h('button', { class: 'icon', 'aria-label': t('Back'), onclick: back }, '‹'), h('h1', null, title));
 
 const visible = (opts = {}) => catalog.list({ showNsfw: settings.showNsfw, muted: settings.muted, language: settings.language, ...opts });
@@ -1071,12 +1075,12 @@ const screens = {
     const selected = state.category || '';
     const chips = h('div', { class: 'chips' }, [['', 'All'], ...Object.entries(CATEGORIES), ...Object.entries(ARCHIVE_TABS)].map(([key, label]) =>
       h('button', { class: 'chip', 'aria-pressed': String(selected === key), onclick: () => { state.category = key; render(); } }, t(label))));
-    const page = h('div', null, h('header', { class: 'top brand' },
+    const page = h('div', null, h('div', { class: 'sticky-top' }, h('header', { class: 'top brand' },
       // A logo e o nome são um botão só: tocar atualiza a página.
       h('h1', { class: 'brand-name' }, h('button', { type: 'button', class: 'brand-btn', title: t('Refresh'), onclick: refreshHome },
         h('img', { src: 'logo.png', alt: '' }), h('span', null, 'Equinox'))),
       h('button', { class: 'icon', 'aria-label': t('Refresh'), onclick: refreshHome }, '↻'),
-      signer ? h('button', { class: 'icon', 'aria-label': t('Switch account'), onclick: () => go('accounts') }, authorAvatar(signer.pubkey, '')) : null), chips);
+      accountButton()), chips));
     if (settings.language) page.append(h('p', { class: 'muted' }, languageNotice()));
     // Com muitas abas, a barra volta ao começo a cada redesenho: mantém a aba escolhida visível.
     requestAnimationFrame(() => {
@@ -1120,9 +1124,15 @@ const screens = {
         page.append(row(t('Recent posts'), [...categorized].sort((a, b) => updatedAt(b) - updatedAt(a))));
         page.append(row(t('Most Engaged'), rankByDonations(categorized, engagement)));
         setTimeout(syncEngagement, 2500);
-        page.append(...Object.entries(CATEGORIES).map(([key, label]) => row(t(label), categorized.filter((i) => i.category === key))).filter(Boolean));
+        const byCategory = Object.entries(CATEGORIES).map(([key, label]) => row(t(label), categorized.filter((i) => i.category === key))).filter(Boolean);
+        byCategory[0]?.classList.add('spaced');
+        page.append(...byCategory);
         const byCountry = countryCodes().filter((code) => COUNTRY_SECTIONS[code]).map((code) => row(t(COUNTRY_SECTIONS[code]), categorized.filter((i) => i.country === code))).filter(Boolean);
-        if (byCountry.length) page.append(fold('country', t('Productions by country'), byCountry));
+        if (byCountry.length) {
+          const countries = fold('country', t('Productions by country'), byCountry);
+          countries.classList.add('spaced');
+          page.append(countries);
+        }
         const byTag = hashtagRows(categorized);
         if (byTag.length) page.append(fold('hashtags', t('Categories'), byTag));
       }
@@ -1178,7 +1188,7 @@ const screens = {
     } }, t('Also search the Internet Archive'));
     archive.append(archiveButton);
     run();
-    return h('div', null, h('header', { class: 'top' }, h('h1', null, t('Search'))), input, results, archive);
+    return h('div', null, h('header', { class: 'top' }, h('h1', null, t('Search')), accountButton()), input, results, archive);
   },
 
   user(state) {
@@ -1234,14 +1244,14 @@ const screens = {
   accounts() {
     const rows = accounts.accounts.map((account) => {
       const active = signer?.pubkey === account.pubkey;
-      const row = userRow(account.pubkey, profiles.peek(account.pubkey) || {}, () => { if (!active) switchTo(account.pubkey); },
+      const row = userRow(account.pubkey, profiles.peek(account.pubkey) || {}, () => { if (active) openUser(account.pubkey); else switchTo(account.pubkey); },
         h('span', { class: 'account-state' }, active ? `✓ ${t('Active')}` : account.method === 'amber' ? 'Amber' : 'nsec'));
       row.setAttribute('aria-pressed', String(active));
       profiles.get(account.pubkey).then((meta) => { row.querySelector('strong').textContent = displayName(meta, account.pubkey); });
       return row;
     });
     return h('div', null, header(t('Accounts')),
-      rows.length ? h('div', null, h('p', { class: 'muted' }, t('Tap an account to switch to it.')), rows) : h('p', { class: 'muted' }, t('No account on this device.')),
+      rows.length ? h('div', null, h('p', { class: 'muted' }, t('Tap an account to switch to it, or the active one to open its profile.')), rows) : h('p', { class: 'muted' }, t('No account on this device.')),
       h('button', { class: 'btn wide', onclick: () => go('login', { adding: true }) }, t('Add account')),
       signer ? signOutButton() : null);
   },
@@ -1514,7 +1524,7 @@ const screens = {
         episodeEdit ? null : { id: 'cover', kind: 'image', label: t('Upload cover image'), done: finished((draft, result) => { draft.image = result.url; }) },
       ].filter(Boolean) });
     }
-    return h('div', null, editing || wholeSeries ? header(t(wholeSeries ? 'Edit series' : 'Edit post')) : h('header', { class: 'top' }, h('h1', null, t('Publish'))),
+    return h('div', null, editing || wholeSeries ? header(t(wholeSeries ? 'Edit series' : 'Edit post')) : h('header', { class: 'top' }, h('h1', null, t('Publish')), accountButton()),
       h('form', { onsubmit: async (e) => {
         e.preventDefault();
         for (const sync of state.fieldSync || []) sync();
@@ -1605,7 +1615,7 @@ const screens = {
         }).catch((error) => { if (view() === state) note.textContent = error.message; });
       }
     } else note.textContent = t('Sign in to also keep your list on Nostr, private and restored on any device.');
-    return h('div', null, h('header', { class: 'top' }, h('h1', null, t('Favorites'))),
+    return h('div', null, h('header', { class: 'top' }, h('h1', null, t('Favorites')), accountButton()),
       entries.length ? h('div', { class: 'grid' }, entries.map(saved)) : h('p', { class: 'muted' }, t('Tap “☆ Favorite” on a title to keep it here.')),
       followedSection(),
       note, publishButton,

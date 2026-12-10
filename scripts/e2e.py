@@ -69,9 +69,9 @@ def route(r):
         return r.fulfill(json={"names": {"autor": fx["author"]["pubkey"]}}, headers=cors)
     if url == "https://carteira.example/.well-known/lnurlp/autor":
         return r.fulfill(json={"tag": "payRequest", "callback": "https://carteira.example/cb", "minSendable": 1000, "maxSendable": 100000000, "allowsNostr": True, "nostrPubkey": fx["service"]}, headers=cors)
-    if url == "https://libernet.app/.well-known/lnurlp/equinox":
-        return r.fulfill(json={"tag": "payRequest", "callback": "https://libernet.app/cb", "minSendable": 1000, "maxSendable": 100000000, "allowsNostr": True, "nostrPubkey": "a" * 64}, headers=cors)
-    if url.startswith("https://libernet.app/cb?"):
+    if url == "https://walletofsatoshi.com/.well-known/lnurlp/daygeorge21":
+        return r.fulfill(json={"tag": "payRequest", "callback": "https://walletofsatoshi.com/cb", "minSendable": 1000, "maxSendable": 100000000, "allowsNostr": True, "nostrPubkey": "a" * 64}, headers=cors)
+    if url.startswith("https://walletofsatoshi.com/cb?"):
         query = urllib.parse.parse_qs(urllib.parse.urlparse(url).query)
         lnurl_calls.append(query)
         return r.fulfill(json={"pr": f"lnbc{int(query['amount'][0]) // 100}n1" + "q" * 60}, headers=cors)
@@ -242,7 +242,7 @@ with sync_playwright() as p:
     assert page.locator(".brand-name").evaluate("e => getComputedStyle(e.querySelector('span')).textTransform") == "uppercase"
     page.evaluate("window.scrollTo(0, 400)")
     page.locator(".brand-btn img").click()
-    expect(page.locator("#toast")).to_contain_text("Atualizando"); page.wait_for_function("window.scrollY < 5")
+    expect(page.locator("#toast")).to_contain_text("Atualizando"); [page.wait_for_timeout(100) for _ in range(30) if page.evaluate("window.scrollY") >= 5]; assert page.evaluate("window.scrollY") < 5
     page.wait_for_timeout(3000)
     page.locator(".brand-btn span").click(); expect(page.locator("#toast")).to_contain_text("Atualizando")
     def touch(kind, y):
@@ -398,7 +398,7 @@ with sync_playwright() as p:
     page.get_by_label("Buscar", exact=True).fill("Sinopse de teste"); expect(page.locator(".card", has_text="Filme do Arquivo").first).to_be_visible()
     nav(page, "Início")
     ok("hashtags visíveis como pílulas, busca com # só em hashtags, e busca por sinopse e país")
-    tabs = page.locator("#app > div > .chips").first.locator("button")
+    tabs = page.locator("#app .sticky-top > .chips").first.locator("button")
     expect(tabs).to_have_text(["Tudo", "Filmes", "Séries", "Curtas", "Anime", "Animação", "Documentários", "Internet", "Clássicos"])
     for name in ("Documentários", "Internet", "Clássicos"):
         page.get_by_role("button", name=name, exact=True).click()
@@ -596,7 +596,7 @@ with sync_playwright() as p:
     assert not any(t[0] == "free-content" for t in published[-1]["tags"]); ok("publicação sem marcar a caixa sai sem selo")
     assert node("verify", json.dumps(published[-1])); ok("assinatura via ponte Amber: recusa e aprovação")
     nav(page, "Ajustes"); close_dock(page)
-    expect(page.get_by_text("equinox@libernet.app")).to_be_hidden()
+    expect(page.get_by_text("daygeorge21@walletofsatoshi.com")).to_be_hidden()
     donate_b = page.get_by_role("button", name="Incentivar").bounding_box()
     libermedia = page.get_by_role("button", name="Abrir o perfil do Equinox no LiberMedia"); lib_b = libermedia.bounding_box()
     assert abs(donate_b["y"] - lib_b["y"]) < 2 and abs(donate_b["width"] - lib_b["width"]) < 2 and abs(donate_b["x"] - 16) < 2 and abs(lib_b["x"] + lib_b["width"] - 374) < 2, (donate_b, lib_b)
@@ -606,7 +606,7 @@ with sync_playwright() as p:
     assert page.evaluate("window.calls.at(-1)") == ["external", "https://media.libernet.app/perfil/npub1ulnyqfnj66hwf7vucyf39ucv4jqzv45kl4cla3f4zst9nvkh6xaqgce07u"]
     page.get_by_role("button", name="Incentivar").click()
     expect(page.get_by_role("heading", name="Promover com Bitcoin:")).to_be_visible()
-    expect(page.locator(".donate .key").last).to_have_text("Carteira: equinox@libernet.app")
+    expect(page.locator(".donate .key").last).to_have_text("Carteira: daygeorge21@walletofsatoshi.com")
     # Valor à escolha (antes só saía 1 sat): a fatura vem no valor pedido, com zap request assinada, e vai para a carteira.
     page.get_by_role("button", name="500", exact=True).click()
     expect(page.get_by_role("button", name="Pagar 500 sats")).to_be_visible()
@@ -671,7 +671,7 @@ with sync_playwright() as p:
     page.get_by_role("button", name="Back").click()
     page.get_by_role("button", name="Browse without signing in").click()
     expect(page.locator("#nav button")).to_contain_text(["Home", "Search", "Publish", "Favorites", "Settings"])
-    expect(page.locator("#app > div > .chips").first.locator("button")).to_have_text(
+    expect(page.locator("#app .sticky-top > .chips").first.locator("button")).to_have_text(
         ["All", "Movies", "Series", "Short films", "Anime", "Animation", "Documentaries", "Internet", "Classics"])
     card(page, "Espelho Nostr")
     expect(page.get_by_text("Published by Autor Teste")).to_be_visible()
@@ -874,6 +874,25 @@ with sync_playwright() as p:
     card(page, "Anime Direto"); page.get_by_role("button", name="☆ Favoritar").click()
     nav(page, "Início"); page.get_by_role("button", name="Trocar de conta").click()
     expect(page.locator(".user-row")).to_have_count(1)
+    # Tocar na conta já ativa abre o perfil dela.
+    page.locator(".user-row").click()
+    expect(page.get_by_role("heading", name="Perfil")).to_be_visible()
+    page.evaluate("window.__equinoxBack()"); page.evaluate("window.__equinoxBack()")
+    nav(page, "Início"); page.get_by_role("button", name="Trocar de conta").click()
+    # A foto da conta aparece no topo de Buscar, Publicar e Favoritos, e leva às contas.
+    for tab in ("Buscar", "Publicar", "Favoritos"):
+        nav(page, tab)
+        expect(page.get_by_role("button", name="Trocar de conta")).to_have_count(1)
+    page.get_by_role("button", name="Trocar de conta").click()
+    expect(page.get_by_role("heading", name="Contas")).to_be_visible()
+    # Topo do Início fixo na rolagem.
+    nav(page, "Início")
+    page.evaluate("window.scrollTo(0, 600)")
+    page.wait_for_timeout(200)
+    top = page.evaluate("document.querySelector('.sticky-top').getBoundingClientRect().top")
+    assert abs(top) < 1 and page.evaluate("window.scrollY") > 100, top
+    expect(page.get_by_role("button", name="Tudo")).to_be_in_viewport()
+    nav(page, "Início"); page.get_by_role("button", name="Trocar de conta").click()
     page.get_by_role("button", name="Adicionar conta").click()
     expect(page.get_by_role("button", name="Explorar sem entrar")).to_have_count(0)
     page.get_by_label("Chave privada nsec").fill(fx["second"]["nsec"]); page.get_by_role("button", name="Entrar com nsec").click()

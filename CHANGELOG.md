@@ -1,5 +1,11 @@
 # Mudanças
 
+## 1.7.12
+
+- **Incentivar:** a doação ao projeto agora vai para `daygeorge21@walletofsatoshi.com`.
+- **Início:** o topo (Equinox, atualizar, foto da conta e as abas Tudo, Filmes, Séries…) fica fixo durante a rolagem; mais espaço entre "Mais Engajados" e a primeira seção de categorias, e entre a última categoria e "Produções por País".
+- **Contas:** tocar na conta ativa abre o perfil dela. A foto da conta, que leva às contas, agora também aparece no topo de Buscar, Publicar e Favoritos.
+
 ## 1.7.11
 
 - **Medalha na foto grande do perfil:** a foto de 76 px da página de perfil não recebia a medalha; agora recebe como as outras.
