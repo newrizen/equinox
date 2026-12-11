@@ -3,36 +3,13 @@ import { h, toast, icon } from './dom.js';
 import { bridge } from './native.js';
 import { t } from '../core/i18n.js';
 import { CastSession, DlnaSession, guessMime } from '../core/cast.js';
+import { pickDevice, tvLink } from './tvlink.js';
 
 const clock = (seconds) => {
   const total = Math.max(0, Math.floor(seconds || 0));
   const part = (n) => String(n).padStart(2, '0');
   return total >= 3600 ? `${Math.floor(total / 3600)}:${part(Math.floor(total / 60) % 60)}:${part(total % 60)}` : `${Math.floor(total / 60)}:${part(total % 60)}`;
 };
-
-/** Janela com os aparelhos achados. `choose(device)` é chamada com o escolhido. */
-function pickDevice(choose) {
-  const list = h('div', { class: 'cast-devices' });
-  const status = h('p', { class: 'muted', role: 'status' }, t('Looking for TVs on your Wi-Fi…'));
-  const previous = document.activeElement;
-  let found = 0;
-  const close = () => { stop(); sheet.remove(); previous?.focus?.(); };
-  const stop = bridge.cast.scan((device) => {
-    if (list.querySelector(`[data-key="${CSS.escape(device.key)}"]`)) return;
-    found++;
-    const kind = device.kind === 'cast' ? 'Chromecast' : 'DLNA';
-    list.append(h('button', { class: 'file', 'data-key': device.key, onclick: () => { close(); choose(device); } },
-      h('strong', null, device.name), h('small', { class: 'muted' }, ` · ${kind}`)));
-  }, () => {
-    status.textContent = found ? '' : t('No TV found. The phone and the TV must be on the same Wi-Fi network.');
-  });
-  const sheet = h('div', { class: 'sheet', role: 'dialog', 'aria-modal': 'true', 'aria-label': t('Cast to TV') },
-    h('div', { class: 'sheet-body' }, h('h2', null, t('Cast to TV')), status, list,
-      h('button', { class: 'btn wide', onclick: close }, t('Cancel'))));
-  sheet.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
-  document.body.append(sheet);
-  sheet.querySelector('button').focus();
-}
 
 /**
  * Botão e controles da transmissão de um player. `target()` devolve o vídeo atual
@@ -99,9 +76,15 @@ export function createCast({ target, pauseLocal, resumeLocal, onChange }) {
     return device.kind === 'cast' ? t('Could not start the cast on this TV.') : t('The TV did not accept the video. Try another source.');
   }
 
-  async function start() {
+  /** Com a conexão com a TV ligada, vai direto para ela; sem conexão, pergunta qual TV. */
+  function start() {
     if (session) return;
-    pickDevice(async (device) => {
+    const linked = tvLink.device();
+    if (linked) begin(linked); else pickDevice(begin);
+  }
+
+  async function begin(device) {
+    {
       const media = target();
       if (!media) return;
       const next = device.kind === 'cast' ? new CastSession(bridge.cast.transport) : new DlnaSession(bridge.cast.dlna(device.control));
@@ -133,8 +116,11 @@ export function createCast({ target, pauseLocal, resumeLocal, onChange }) {
       label.textContent = t('Casting to {name}', { name: deviceName });
       paint();
       tick = setInterval(paint, 1000);
-    });
+    }
   }
+
+  // Desligar a conexão (e só isso) encerra a transmissão em andamento. O fim do vídeo nunca desliga a conexão.
+  const unlisten = tvLink.onChange((device) => { if (!device && session) session.stop(); });
 
   return {
     button,
@@ -144,5 +130,6 @@ export function createCast({ target, pauseLocal, resumeLocal, onChange }) {
     refresh,
     active: () => session,
     stop: () => session?.stop(),
+    dispose: () => unlisten(),
   };
 }

@@ -103,8 +103,10 @@ function place() {
     const box = slot.getBoundingClientRect();
     Object.assign(style, { top: `${box.top}px`, left: `${box.left}px`, width: `${box.width}px`, height: `${box.height}px` });
   } else if (mode === 'window') {
-    rect = clamp(rect);
-    Object.assign(style, { top: `${rect.y}px`, left: `${rect.x}px`, width: `${rect.w}px`, height: `${rect.h}px` });
+    // `rect` é o que a pessoa escolheu e só muda quando ela arrasta ou redimensiona. Numa tela menor (miniatura do
+    // Android, giro) a janela só é desenhada encaixada: se `rect` fosse encolhido junto, não voltaria mais.
+    const fit = clamp(rect);
+    Object.assign(style, { top: `${fit.y}px`, left: `${fit.x}px`, width: `${fit.w}px`, height: `${fit.h}px` });
   } else {
     for (const side of ['top', 'left', 'width', 'height']) style[side] = '';
   }
@@ -119,6 +121,7 @@ addEventListener('resize', schedule);
 function destroyCurrent() {
   if (!current) return;
   current.cast?.stop();
+  current.cast?.dispose();
   current.player.destroy();
   stageHolder.replaceChildren();
   current = null;
@@ -246,6 +249,10 @@ export const dock = {
     inPip = Boolean(on);
     document.body.classList.toggle('pip', inPip);
     place();
+    if (!inPip) {
+      // O Android avisa que saiu da miniatura antes de devolver o tamanho da tela: mede de novo enquanto ela se acerta.
+      for (const wait of [60, 160, 320, 700]) setTimeout(schedule, wait);
+    }
   },
 
   /** Para tudo (por exemplo ao sair da conta). */

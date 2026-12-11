@@ -6,6 +6,7 @@ import { bridge } from './native.js';
 import { load, save } from './store.js';
 import { dock } from './dock.js';
 import { Catalog, blockPosts, blockedPosts, groupSeries, keyOf, seriesKey, compareEpisodes } from '../core/catalog.js';
+import { tvButton } from './tvlink.js';
 import { createProfileStore, avatar, picture, setBadgeSource, refreshBadges, markMedal } from './profiles.js';
 import { BADGE_LEVELS, badgeFor, badgeLevel, donorTotals } from '../core/badges.js';
 import { donationTotals, rankByDonations } from '../core/engagement.js';
@@ -1146,7 +1147,7 @@ const screens = {
       // A logo e o nome são um botão só: tocar atualiza a página.
       h('h1', { class: 'brand-name' }, h('button', { type: 'button', class: 'brand-btn', title: t('Refresh'), onclick: refreshHome },
         h('img', { src: 'logo.png', alt: '' }), h('span', null, 'Equinox'))),
-      h('button', { class: 'icon', 'aria-label': t('Refresh'), onclick: refreshHome }, '↻'),
+      tvButton(),
       accountButton()), chips));
     if (settings.language) page.append(h('p', { class: 'muted' }, languageNotice()));
     // Com muitas abas, a barra volta ao começo a cada redesenho: mantém a aba escolhida visível.

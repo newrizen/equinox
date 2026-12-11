@@ -1,5 +1,13 @@
 # Mudanças
 
+## 1.8.3
+
+- **Conexão com a TV no início:** o botão de atualizar (↻) ao lado da foto de perfil saiu (atualizar continua pelo logo/nome Equinox e puxando a página para baixo). No lugar entrou o botão de conexão, com o símbolo de transmissão. Tocar nele procura as TVs e conecta à escolhida: o botão **acende** (laranja, com brilho) e a conexão **fica ligada**, inclusive depois de fechar e abrir o app. Tocar no botão aceso abre uma janela com "Desativar conexão" e "Fechar"; ao desativar, o botão **apaga**.
+- Com a conexão ligada, o botão "Transmitir" do player vai **direto para a TV conectada**, sem perguntar qual. Sem conexão, ele continua perguntando, como antes.
+- **Terminar o vídeo não desliga a conexão:** o fim do conteúdo, "Parar a transmissão", uma falha da TV ou fechar o player encerram só a transmissão. Só o botão desliga a conexão; desligá-la com um vídeo na TV também encerra essa transmissão.
+- O botão só aparece no app Android (no navegador não há transmissão).
+- **Voltar da miniatura (Picture-in-Picture) sem "zoom in":** ao maximizar, o app conferia a escala da página (e a refaz se estiver ampliada) algumas vezes enquanto a janela do Android recupera o tamanho, e de novo ao retomar. Além disso, a janela flutuante do player deixou de ser encolhida e deslocada para sempre quando a tela ainda mede o tamanho pequeno da miniatura: o tamanho e o lugar escolhidos são mantidos e só desenhados encaixados.
+
 ## 1.8.2
 
 - **Sair de publicar ou editar sem perder o que foi digitado:** se a tela tem conteúdo adicionado ou alterado que ainda não foi enviado, tocar em outra opção da barra inferior ou em voltar (inclusive o botão voltar do Android) mostra uma janela "Sair mesmo assim?" com os botões **Sim** e **Não**, nessa ordem. "Não" (ou tocar fora, ou Esc) fica na tela com tudo como estava; "Sim" sai. Tela sem mudança, ou só com espaços, sai direto. Vale para publicar, editar uma publicação, editar a série inteira e editar um episódio.

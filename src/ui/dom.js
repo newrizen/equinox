@@ -16,6 +16,7 @@ const SVG = 'http://www.w3.org/2000/svg';
 // Ícones brancos desenhados aqui mesmo (a CSP não permite imagens externas de script). `fill` = silhueta; `line` = contorno.
 const ICONS = {
   // Silhueta de TV com a tela vazada.
+  cast: { fill: 'M1 18v3h3c0-1.66-1.34-3-3-3zm0-4v2c2.76 0 5 2.24 5 5h2c0-3.87-3.13-7-7-7zm0-4v2c4.97 0 9 4.03 9 9h2c0-6.08-4.93-11-11-11zm20-7H3c-1.1 0-2 .9-2 2v3h2V5h18v14h-7v2h7c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2z' },
   tv: { fill: 'M4 4h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zm1 3v8h14V7H5z M8 19.5h8V21H8z', evenodd: true },
   // Duas folhas: só os contornos, vazado.
   copy: { line: 'M9 9h10a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9a1 1 0 0 1-1-1V10a1 1 0 0 1 1-1z M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1' },

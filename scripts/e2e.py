@@ -348,6 +348,15 @@ with sync_playwright() as p:
     resized = page.locator("#dock").bounding_box()
     assert resized["width"] < moved["width"] - 100 and resized["height"] > moved["height"] + 60, (moved, resized)
     assert resized["width"] >= 199 and resized["x"] >= 0 and resized["x"] + resized["width"] <= 391
+    # Voltar da miniatura do Android: a tela ainda mede o tamanho pequeno por um instante. A janela do player
+    # não pode ficar encolhida nem mudar de lugar depois que a tela recupera o tamanho.
+    page.set_viewport_size({"width": 240, "height": 150})
+    page.evaluate("window.__equinoxPip(true)"); page.evaluate("window.__equinoxPip(false)")
+    page.set_viewport_size({"width": 390, "height": 844})
+    page.wait_for_timeout(900)
+    after_pip = page.locator("#dock").bounding_box()
+    assert all(abs(after_pip[k] - resized[k]) < 2 for k in ("x", "y", "width", "height")), (resized, after_pip)
+    ok("miniatura: ao voltar, a janela do player mantém tamanho e lugar")
     page.mouse.move(grip["x"] + 10, grip["y"] + 20)
     g2 = page.locator(".dock-grip").bounding_box()
     page.mouse.move(g2["x"] + 10, g2["y"] + 20); page.mouse.down(); page.mouse.move(g2["x"] - 500, g2["y"] - 900, steps=4); page.mouse.up()
@@ -1422,6 +1431,48 @@ with sync_playwright() as p:
     nav(page, "Início"); card(page, "Post Kinostr")
     expect(page.locator(".cast-hint")).to_be_visible(); expect(page.get_by_role("button", name="Transmitir para a TV")).to_be_hidden()
     ok("transmissão: player incorporado mostra o aviso em vez do botão")
+
+    # Conexão com a TV: o botão do início liga e desliga; terminar o vídeo não desliga.
+    nav(page, "Início")
+    link = page.locator("button.tv-link")
+    expect(link).to_have_attribute("aria-pressed", "false")
+    expect(link).to_have_attribute("aria-label", "Conectar a uma TV")
+    expect(page.locator(".top.brand .icon", has_text="↻")).to_have_count(0)   # o botão de atualizar saiu
+    link.click(); page.get_by_role("button", name="TV da Sala").click()
+    expect(link).to_have_attribute("aria-pressed", "true")
+    expect(link).to_have_attribute("aria-label", "Conectado a TV da Sala. Toque para desligar.")
+    expect(link).to_have_class(re.compile(r"\bon\b"))
+    page.screenshot(path=SHOTS / "27-tv-conectada.png")
+    page.reload(); nav(page, "Início")
+    expect(page.locator("button.tv-link")).to_have_attribute("aria-pressed", "true")   # continua ligada depois de reabrir
+    # Com a conexão ligada, "Transmitir" vai direto para a TV, sem perguntar qual.
+    page.evaluate("window.calls.length = 0")
+    card(page, "Anime Direto"); playing(page)
+    page.get_by_role("button", name="Transmitir para a TV").click()
+    expect(page.locator(".cast-bar")).to_be_visible(timeout=5000)
+    expect(page.locator(".sheet")).to_have_count(0)
+    assert page.evaluate("window.calls.find(c => c[0] === 'serve')[2]") == "192.168.0.9"
+    # Parar a transmissão (ou o vídeo acabar) não desliga a conexão.
+    page.get_by_role("button", name="Parar a transmissão").click()
+    expect(page.locator(".cast-bar")).to_be_hidden()
+    nav(page, "Início")
+    expect(page.locator("button.tv-link")).to_have_attribute("aria-pressed", "true")
+    # Tocar no botão aceso pergunta; "Fechar" mantém, "Desativar conexão" desliga e apaga o botão.
+    page.locator("button.tv-link").click()
+    dialog = page.get_by_role("dialog"); expect(dialog).to_contain_text("Conectado a TV da Sala")
+    dialog.get_by_role("button", name="Fechar").click()
+    expect(page.locator("button.tv-link")).to_have_attribute("aria-pressed", "true")
+    # Desligar com um vídeo na TV também encerra essa transmissão.
+    card(page, "Anime Direto"); page.get_by_role("button", name="Transmitir para a TV").click()
+    expect(page.locator(".cast-bar")).to_be_visible(timeout=5000)
+    nav(page, "Início"); page.locator("button.tv-link").click()
+    page.get_by_role("dialog").get_by_role("button", name="Desativar conexão").click()
+    expect(page.locator("button.tv-link")).to_have_attribute("aria-pressed", "false")
+    expect(page.locator("#toast")).to_contain_text("Conexão com a TV desativada")
+    expect(page.locator(".cast-bar")).to_be_hidden()
+    page.reload(); nav(page, "Início")
+    expect(page.locator("button.tv-link")).to_have_attribute("aria-pressed", "false")
+    ok("conexão com a TV: liga e fica ligada, transmite direto, o fim do vídeo não desliga, o botão desliga")
     context.close()
 
     # ---------- Medalha: janelinha de agradecimento ----------

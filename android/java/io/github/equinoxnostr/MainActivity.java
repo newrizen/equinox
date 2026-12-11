@@ -359,6 +359,32 @@ public class MainActivity extends Activity {
         super.onPictureInPictureModeChanged(inPip, config);
         pipActive = inPip;
         runScript("window.__equinoxPip && window.__equinoxPip(" + inPip + ")");
+        // Ao sair da miniatura o WebView pode ficar com a página ampliada ("zoom in") e sem como desfazer.
+        // O tamanho da janela se acerta aos poucos, então confere algumas vezes.
+        if (web != null) {
+            for (int delay : new int[] {0, 250, 700, 1500}) {
+                web.postDelayed(new Runnable() {
+                    @Override
+                    public void run() {
+                        resetZoom();
+                    }
+                }, delay);
+            }
+        }
+    }
+
+    /** Devolve a página à escala normal (1 pixel CSS = 1 dp), se alguma mudança de janela a tiver ampliado ou reduzido. */
+    @SuppressWarnings("deprecation")
+    private void resetZoom() {
+        try {
+            float want = getResources().getDisplayMetrics().density;
+            float now = web.getScale();
+            if (now > 0 && Math.abs(now - want) / want > 0.02f) {
+                web.zoomBy(Math.max(0.01f, Math.min(100f, want / now)));
+            }
+        } catch (RuntimeException ignored) {
+            // WebView ainda sem página, ou zoom indisponível: não há o que desfazer.
+        }
     }
 
     @Override
@@ -386,6 +412,7 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         web.onResume();
+        resetZoom();
     }
 
     /** Recebe o toque no botão central da janela flutuante. */

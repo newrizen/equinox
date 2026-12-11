@@ -85,6 +85,13 @@ export const PT = {
   'Yes': 'Sim', 'No': 'Não',
   'Leave anyway?': 'Sair mesmo assim?',
   'This post has added content that has not been sent yet.': 'Esta publicação tem conteúdo adicionado que ainda não foi enviado.',
+  'Connect to a TV': 'Conectar a uma TV',
+  'Connected to {name}. Tap to turn off.': 'Conectado a {name}. Toque para desligar.',
+  'Connected to {name}.': 'Conectado a {name}.',
+  'TV connection': 'Conexão com a TV',
+  'Connected to {name}. Videos you cast go straight to it, and the connection stays on when a video ends.': 'Conectado a {name}. Os vídeos que você transmitir vão direto para ela, e a conexão continua ligada quando um vídeo termina.',
+  'Turn off connection': 'Desativar conexão', 'Close': 'Fechar',
+  'TV connection turned off.': 'Conexão com a TV desativada.',
   'Back': 'Voltar', 'Refresh': 'Atualizar', 'Refreshing…': 'Atualizando…', 'Load more': 'Carregar mais', 'Try again': 'Tentar de novo',
   'Could not copy.': 'Não consegui copiar.', 'Untitled': 'Sem título',
 
