@@ -88,6 +88,19 @@ public final class CastHarness {
             CastTransport.allowLoopback = true;
             CastTransport.Renderer renderer = CastTransport.describe(args[1]);
             System.out.println(renderer == null ? "sem-renderer" : renderer.name + " " + renderer.control);
+        } else if ("info".equals(command)) {
+            CastTransport.allowLoopback = true;
+            try {
+                System.out.println(String.join("|", CastTransport.info(args[1])));
+            } catch (java.io.IOException error) {
+                System.out.println("erro " + error.getMessage());
+            }
+        } else if ("fault".equals(command)) {
+            CastTransport.allowLoopback = true;
+            CastTransport.Http reply = CastTransport.command(args[1], args[2], args[3], args[4], "t", 0);
+            System.out.println(reply.status + " " + CastTransport.fault(reply));
+        } else if ("clock".equals(command)) {
+            System.out.println(CastTransport.seconds(args[1]));
         } else if ("dlna".equals(command)) {
             CastTransport.allowLoopback = true;
             try {

@@ -113,21 +113,96 @@ test('Chromecast: a conexão cair durante a espera encerra com o motivo', async 
   await assert.rejects(started, /network/);
 });
 
-test('DLNA: carrega, toca e controla; o estado é o que foi pedido', async () => {
+test('DLNA: para o que tocava, carrega, toca e controla; o estado é o que foi pedido', async () => {
   const calls = [];
-  const session = new DlnaSession(async (action, params) => { calls.push([action, params]); return { ok: true }; });
+  const session = new DlnaSession(async (action, params) => { calls.push([action, params]); return { ok: true }; }, { poll: 3600000 });
   await session.start({ url: 'https://exemplo.org/f.webm', title: 'Filme', at: 0 });
-  assert.deepEqual(calls, [['load', { uri: 'https://exemplo.org/f.webm', mime: 'video/webm', title: 'Filme' }], ['play', {}]]);
+  assert.deepEqual(calls, [['stop', {}], ['load', { uri: 'https://exemplo.org/f.webm', mime: 'video/webm', title: 'Filme' }], ['play', {}]]);
   assert.equal(session.state, 'playing');
   session.pause(); await new Promise((r) => setTimeout(r, 5));
   assert.equal(session.state, 'paused');
   session.seek(90); session.stop();
   await new Promise((r) => setTimeout(r, 5));
-  assert.deepEqual(calls.slice(2).map((c) => c[0]), ['pause', 'seek', 'stop']);
-  assert.equal(calls[3][1].seconds, 90);
+  assert.deepEqual(calls.slice(3).map((c) => c[0]), ['pause', 'seek', 'stop']);
+  assert.equal(calls[4][1].seconds, 90);
 });
 
-test('DLNA: recusa do aparelho vira erro', async () => {
-  const session = new DlnaSession(async () => ({ ok: false, status: 500 }));
-  await assert.rejects(session.start({ url: 'https://exemplo.org/f.mp4', title: 'x' }), /500/);
+test('DLNA: recusa do aparelho vira erro, com o código UPnP', async () => {
+  await assert.rejects(new DlnaSession(async () => ({ ok: false, status: 500 })).start({ url: 'https://exemplo.org/f.mp4', title: 'x' }), /500/);
+  await assert.rejects(new DlnaSession(async (a) => (a === 'load' ? { ok: false, status: 500, code: 714 } : { ok: true })).start({ url: 'https://exemplo.org/f.mp4', title: 'x' }), /upnp 714/);
+});
+
+test('DLNA: erro 701 ao carregar para, espera e tenta uma vez mais', async () => {
+  const calls = [];
+  let loads = 0;
+  const session = new DlnaSession(async (action) => {
+    calls.push(action);
+    if (action === 'load' && ++loads === 1) return { ok: false, status: 500, code: 701 };
+    return { ok: true };
+  }, { poll: 3600000 });
+  await session.start({ url: 'http://192.168.0.5:4000/v/a.mp4', title: 'x' });
+  assert.deepEqual(calls, ['stop', 'load', 'stop', 'load', 'play']);
+  session.stop();
+});
+
+/** Uma TV que responde "info" como um aparelho UPnP: o estado e o relógio são dela. */
+function pollingTv() {
+  const tv = { state: 'PLAYING', time: 10, duration: 100, down: false };
+  const session = new DlnaSession(async (action) => {
+    if (action !== 'info') return { ok: true };
+    if (tv.down) throw new Error('rede');
+    return { ok: true, state: tv.state, time: tv.time, duration: tv.duration };
+  }, { poll: 5 });
+  return { tv, session };
+}
+const later = (ms = 30) => new Promise((r) => setTimeout(r, ms));
+
+test('DLNA: o relógio, o estado e a duração vêm da TV', async () => {
+  const { tv, session } = pollingTv();
+  const seen = [];
+  session.onStatus = (s) => seen.push(s);
+  await session.start({ url: 'https://exemplo.org/f.mp4', title: 'x' });
+  await later();
+  assert.equal(session.duration, 100);
+  assert.ok(Math.abs(session.position() - 10) < 1);
+  tv.state = 'PAUSED_PLAYBACK'; tv.time = 42;
+  await later();
+  assert.equal(session.state, 'paused');
+  assert.ok(Math.abs(session.position() - 42) < 0.5);
+  session.stop();
+});
+
+test('DLNA: parar na TV (ou o fim do vídeo) encerra a transmissão, com o motivo certo', async () => {
+  for (const [time, reason] of [[40, 'stopped'], [99, 'ended']]) {
+    const { tv, session } = pollingTv();
+    let closed = null;
+    session.onClose = (r) => { closed = r; };
+    await session.start({ url: 'https://exemplo.org/f.mp4', title: 'x' });
+    tv.time = time;
+    await later();
+    tv.state = 'STOPPED'; tv.time = 0; // muitas TVs zeram o relógio ao parar
+    await later();
+    assert.equal(closed, reason);
+    assert.ok(session.position() >= time - 1, 'a posição guardada é a última vista, não zero');
+  }
+});
+
+test('DLNA: uma TV que sempre respondeu e calou encerra; uma que nunca respondeu segue pela estimativa', async () => {
+  const { tv, session } = pollingTv();
+  let closed = null;
+  session.onClose = (r) => { closed = r; };
+  await session.start({ url: 'https://exemplo.org/f.mp4', title: 'x' });
+  await later();
+  tv.down = true;
+  await later(80);
+  assert.equal(closed, 'timeout');
+
+  let silent = null;
+  const mute = new DlnaSession(async (action) => { if (action === 'info') throw new Error('sem suporte'); return { ok: true }; }, { poll: 5 });
+  mute.onClose = (r) => { silent = r; };
+  await mute.start({ url: 'https://exemplo.org/f.mp4', title: 'x' });
+  await later(80);
+  assert.equal(silent, null);
+  assert.equal(mute.state, 'playing');
+  mute.stop();
 });

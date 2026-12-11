@@ -1,5 +1,14 @@
 # Mudanças
 
+## 1.8.1
+
+- **Transmissão para a TV refeita (Chromecast e DLNA), no modelo do vega-app:** a TV não abre mais o link original do vídeo. O celular busca a fonte e a entrega à TV em `http`, na rede local, com os cabeçalhos que as TVs exigem (CORS, `Range`, tipo do arquivo). Isso resolve os dois motivos mais comuns de a transmissão "não funcionar": TVs DLNA que não abrem `https` e Chromecasts que recusam fontes sem CORS. Listas HLS (`.m3u8`) também funcionam: trechos, chaves e sublistas passam pelo celular.
+- **Erros que dizem o que fazer:** sem Wi-Fi ("Conecte o celular à mesma rede Wi-Fi da TV"), fonte que o celular não consegue abrir ("Tente outra fonte") ou TV que recusa o vídeo. O vídeo continua de onde estava no celular, em vez de voltar ao início.
+- **DLNA mais compatível:** a TV é parada antes de carregar o vídeo; o erro 701 ("transição não permitida") é repetido uma vez; o Play espera até 30 s (TVs LG só confirmam depois de encher o buffer); o vídeo é descrito com `DLNA.ORG_OP` (avançar e voltar). O relógio, o fim do vídeo e o "parei pelo controle remoto" agora vêm da própria TV (consulta a cada 2 s), não de estimativa.
+- **Busca de TVs mais ampla:** o SSDP procura por `MediaRenderer`, `AVTransport` e `ssdp:all`, duas vezes, com o socket amarrado ao Wi-Fi (com dados móveis ligados, a busca podia sair pela interface errada); as descrições dos aparelhos são lidas em paralelo.
+- **Segurança:** o servidor do celular só atende a rede local e quem sabe o código do vídeo, escuta só no endereço Wi-Fi e só aceita fontes `https` públicas (nunca endereços da rede de casa). Novas permissões: `WAKE_LOCK` (manter o celular acordado enquanto a TV puxa o vídeo) e `ACCESS_NETWORK_STATE` (achar a rede Wi-Fi).
+- **Limite conhecido:** sem um serviço em primeiro plano, o Android pode suspender o app se você o deixar em segundo plano por muito tempo; mantenha o Equinox aberto durante a transmissão.
+
 ## 1.8.0
 
 - **Incentivar e Se Promover:** o endereço de recebimento do projeto agora é `equinox@blitzwalletapp.com` (um só lugar, `EQUINOX_DONATION`, vale para os dois).

@@ -3,8 +3,11 @@
     package="io.github.equinoxnostr">
 
     <uses-permission android:name="android.permission.INTERNET" />
-    <!-- Procurar TVs na rede local (mDNS e SSDP) para transmitir o vídeo. -->
+    <!-- Transmitir para a TV: procurar aparelhos na rede local (mDNS e SSDP, pelo Wi-Fi) e manter o celular
+         acordado enquanto a TV puxa o vídeo. -->
     <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
 
     <!-- Necessário para enxergar signers NIP-55 (Amber) no Android 11+. -->
     <queries>

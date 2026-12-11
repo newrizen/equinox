@@ -2,7 +2,7 @@
 import { h, toast, icon } from './dom.js';
 import { bridge } from './native.js';
 import { t } from '../core/i18n.js';
-import { CastSession, DlnaSession } from '../core/cast.js';
+import { CastSession, DlnaSession, guessMime } from '../core/cast.js';
 
 const clock = (seconds) => {
   const total = Math.max(0, Math.floor(seconds || 0));
@@ -74,9 +74,29 @@ export function createCast({ target, pauseLocal, resumeLocal, onChange }) {
     bar.hidden = true;
     onChange?.(null);
     refresh();
+    bridge.cast.unserve();
     resumeLocal(ended ? ended.position() : 0);
     if (reason === 'stopped' || reason === 'ended') return;
     toast(t('The cast stopped: {reason}', { reason: reason === 'timeout' ? t('the TV stopped responding') : t('connection lost') }));
+  }
+
+  /** Desfaz uma transmissão que não chegou a começar e avisa por quê; o vídeo volta de onde estava no celular. */
+  function abort(at, text) {
+    clearInterval(tick);
+    session = null;
+    bar.hidden = true;
+    onChange?.(null);
+    refresh();
+    bridge.cast.unserve();
+    resumeLocal(at);
+    toast(text);
+  }
+
+  function failure(error, device) {
+    const reason = String(error?.message || '');
+    if (reason === 'wifi') return t('Connect the phone to the same Wi-Fi network as the TV to cast.');
+    if (reason.startsWith('source')) return t('The phone could not open this video. Try another source.');
+    return device.kind === 'cast' ? t('Could not start the cast on this TV.') : t('The TV did not accept the video. Try another source.');
   }
 
   async function start() {
@@ -94,18 +114,19 @@ export function createCast({ target, pauseLocal, resumeLocal, onChange }) {
       pauseLocal();
       next.onStatus = paint;
       next.onClose = (reason) => { if (session === next) finish(reason); };
+      let contacted = false;
       try {
-        await next.start({ ...media, host: device.host, port: device.port });
-      } catch {
+        // A TV não abre a fonte: o celular a busca e a entrega em http na rede local (CORS, https, cabeçalhos).
+        const host = device.kind === 'cast' ? device.host : new URL(device.control).hostname;
+        const served = await bridge.cast.serve(media.url, guessMime(media.url, media.mime), host);
+        if (session !== next) { bridge.cast.unserve(); return; }
+        contacted = true;
+        await next.start({ ...media, url: served.url, mime: served.mime, host: device.host, port: device.port });
+      } catch (error) {
         if (session !== next) return;
-        next.stop();
-        session = null;
-        bar.hidden = true;
-        onChange?.(null);
-        refresh();
-        toast(device.kind === 'cast'
-          ? t('Could not start the cast on this TV.')
-          : t('The TV refused the video. Many DLNA devices only accept http links, not https.'));
+        next.onClose = () => {};
+        if (contacted) next.stop();
+        abort(media.at, failure(error, device));
         return;
       }
       if (session !== next) return;

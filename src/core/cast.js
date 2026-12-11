@@ -152,12 +152,15 @@ export class CastSession {
 }
 
 /**
- * Sessão com um aparelho DLNA. `call(action, params)` devolve { ok } (ou lança): é o SOAP do Android.
- * O DLNA não avisa o estado, então ele é o que nós mesmos pedimos.
+ * Sessão com um aparelho DLNA. `call(action, params)` devolve { ok, status, code, time, duration, state }
+ * (ou lança): é o SOAP do Android. Além de comandar, ela pergunta à TV a cada `poll` ms onde o vídeo está
+ * ("info"): assim o relógio, o fim do vídeo e o "parei pelo controle remoto" vêm da TV, não de estimativa.
+ * Aparelhos que não respondem a essa pergunta continuam funcionando pela estimativa.
  */
 export class DlnaSession {
-  constructor(call) {
+  constructor(call, { poll = 2000 } = {}) {
     this.call = call;
+    this.poll = poll;
     this.state = 'connecting';
     this.time = 0;
     this.duration = 0;
@@ -167,7 +170,8 @@ export class DlnaSession {
   }
 
   position() {
-    return this.time + (this.state === 'playing' ? (Date.now() - this.stamp) / 1000 : 0);
+    const extra = this.state === 'playing' ? (Date.now() - this.stamp) / 1000 : 0;
+    return this.duration ? Math.min(this.duration, this.time + extra) : this.time + extra;
   }
 
   #set(state) {
@@ -179,16 +183,67 @@ export class DlnaSession {
 
   async #run(action, params) {
     const reply = await this.call(action, params);
-    if (!reply?.ok) throw new Error(reply?.error || `http ${reply?.status ?? ''}`.trim());
+    if (!reply?.ok) throw new Error(reply?.error || (reply?.code ? `upnp ${reply.code}` : `http ${reply?.status ?? ''}`.trim()));
   }
 
   async start({ url, mime, title, at = 0 }) {
-    await this.#run('load', { uri: url, mime: guessMime(url, mime), title });
+    const media = { uri: url, mime: guessMime(url, mime), title };
+    // Muitas TVs só aceitam um vídeo novo depois de parar o que estavam tocando.
+    await this.call('stop', {}).catch(() => {});
+    let reply = await this.call('load', media);
+    if (!reply?.ok && reply?.code === 701) {
+      // 701: "transição não permitida". Parar de novo e dar um instante à TV costuma resolver.
+      await this.call('stop', {}).catch(() => {});
+      await wait(300);
+      reply = await this.call('load', media);
+    }
+    if (!reply?.ok) throw new Error(reply?.error || (reply?.code ? `upnp ${reply.code}` : `http ${reply?.status ?? ''}`.trim()));
     await this.#run('play', {});
     this.time = 0;
     this.#set('playing');
     // Alguns aparelhos só aceitam o seek depois que começam a tocar.
     if (at > 2) { await wait(1500); await this.#run('seek', { seconds: at }).catch(() => {}); this.time = at; this.stamp = Date.now(); }
+    this.failures = 0;
+    this.timer = setInterval(() => this.#ask(), this.poll);
+    this.timer.unref?.();
+  }
+
+  async #ask() {
+    if (this.over || this.asking) return;
+    this.asking = true;
+    try {
+      const info = await this.call('info', {});
+      if (this.over) return;
+      if (!info?.ok) throw new Error('info');
+      this.failures = 0;
+      this.answered = true;
+      const states = { PLAYING: 'playing', PAUSED_PLAYBACK: 'paused', PAUSED_RECORDING: 'paused', TRANSITIONING: 'buffering', STOPPED: 'idle', NO_MEDIA_PRESENT: 'idle' };
+      const state = states[info.state] || this.state;
+      if (info.duration > 0) this.duration = info.duration;
+      if (state === 'playing') this.heard = true;
+      if (state === 'idle') {
+        // Depois de tocar, parar é o fim do vídeo ou alguém ter parado na TV. O tempo vale o último que se viu:
+        // muitas TVs voltam o relógio a zero ao parar.
+        if (this.heard) this.#end(this.duration > 0 && this.time >= this.duration - 3 ? 'ended' : 'stopped');
+        return;
+      }
+      if (info.time >= 0 && state !== 'buffering') { this.time = info.time; this.stamp = Date.now(); }
+      this.state = state;
+      this.onStatus({ state, time: this.time, duration: this.duration });
+    } catch {
+      // Só desiste de uma TV que já respondeu antes e agora calou: a que nunca respondeu não sabe essa pergunta.
+      if (this.answered && ++this.failures >= 5) this.#end('timeout');
+    } finally {
+      this.asking = false;
+    }
+  }
+
+  #end(reason) {
+    if (this.over) return;
+    this.over = true;
+    clearInterval(this.timer);
+    this.state = reason === 'ended' ? 'ended' : 'idle';
+    this.onClose(reason);
   }
 
   play() { this.#run('play', {}).then(() => this.#set('playing'), () => {}); }
@@ -198,8 +253,8 @@ export class DlnaSession {
   }
 
   stop() {
+    if (this.over) return;
     this.#run('stop', {}).catch(() => {});
-    this.state = 'idle';
-    this.onClose('stopped');
+    this.#end('stopped');
   }
 }

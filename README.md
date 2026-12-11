@@ -120,7 +120,8 @@ Itens que os testes automatizados **não** cobrem:
 - [ ] Apertar Home com vídeo tocando abre a janela flutuante; o botão central toca/pausa; fechá-la para o vídeo; a tela cheia segue funcionando
 - [ ] Janela do player: mover, redimensionar com o dedo, minimizar para a faixa (arquivos) e tamanho mínimo com o YouTube
 - [ ] Transmitir para um Chromecast e para uma TV DLNA: iniciar, pausar, ±10 s, parar, retomar no celular
-- [ ] Transmitir um link `http` e um `https` para uma TV DLNA (muitas só aceitam `http`)
+- [ ] Transmitir um vídeo `https` para uma TV DLNA e para um Chromecast (o celular serve o vídeo em `http`; a TV mostra o relógio andando e o app percebe quando você para pelo controle da TV)
+- [ ] Transmitir um vídeo em lista HLS (`.m3u8`) e avançar/voltar 10 s; transmitir com a tela do celular apagada por alguns minutos
 - [ ] Conexão com os relays padrão
 
 ## Conteúdo e direitos

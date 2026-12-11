@@ -125,11 +125,27 @@ const nativeCast = {
       });
     },
   },
+  /**
+   * Prepara a entrega do vídeo: o celular busca a fonte e a serve em http na rede local, para a TV abrir.
+   * Devolve { url, mime }; falha com Error('wifi' | 'source...' | 'network').
+   */
+  serve: (url, mime, host) => new Promise((resolve, reject) => {
+    const id = castId('serve');
+    const timer = setTimeout(() => { castHandlers.delete(id); reject(new Error('source:timeout')); }, 30000);
+    castHandlers.set(id, (m) => {
+      clearTimeout(timer);
+      castHandlers.delete(id);
+      if (m.event === 'served') resolve({ url: m.url, mime: m.mime });
+      else reject(new Error(m.reason || 'network'));
+    });
+    native.castServe(token, id, url, mime, host);
+  }),
+  unserve: () => native.castUnserve(token),
   /** Comando DLNA para o aparelho em `control`. */
   dlna: (control) => (action, params = {}) => new Promise((resolve) => {
     const id = castId('dlna');
     const timer = setTimeout(() => { castHandlers.delete(id); resolve({ ok: false, error: 'timeout' }); }, 15000);
-    castHandlers.set(id, (m) => { clearTimeout(timer); castHandlers.delete(id); resolve({ ok: m.ok === true, status: m.status, error: m.error }); });
+    castHandlers.set(id, (m) => { clearTimeout(timer); castHandlers.delete(id); resolve({ ok: m.ok === true, status: m.status, error: m.error, code: m.code, time: m.time, duration: m.duration, state: m.state }); });
     native.castDlna(token, id, control, action, params.uri || '', params.mime || '', params.title || '', params.seconds || 0);
   }),
 };
@@ -179,7 +195,7 @@ export const bridge = {
   /** null no navegador, onde o envio usa as APIs da própria página. */
   media: native ? nativeMedia : null,
   /** null no navegador: só o app Android alcança a rede local. */
-  cast: native?.castScan ? nativeCast : null,
+  cast: native?.castScan && native.castServe ? nativeCast : null,
   /** `fetch` para os serviços de pagamento: se o WebView falhar (CORS), tenta pelo Android. */
   async lnurlFetch(url, init) {
     try { return await fetch(url, init); } catch (error) {

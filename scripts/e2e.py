@@ -1322,6 +1322,14 @@ with sync_playwright() as p:
         setPlayback: (t, mode) => (check(t), window.calls.push(['playback', mode])),
         castScan: (t, id) => { check(t); setTimeout(() => window.__equinoxCast({ id, event: 'device', device: { key: 'tv1', name: 'TV da Sala', kind: 'dlna', control: 'http://192.168.0.9:1/ctl' } }), 30); setTimeout(() => window.__equinoxCast({ id, event: 'done' }), 200); },
         castStopScan: (t) => check(t),
+        castServe: (t, id, url, mime, host) => {
+          check(t); window.calls.push(['serve', url, host]);
+          const failing = window.serveFails;
+          setTimeout(() => window.__equinoxCast(failing
+            ? { id, event: 'failed', reason: failing }
+            : { id, event: 'served', url: 'http://192.168.0.5:4000/v/abc.mp4', mime }), 10);
+        },
+        castUnserve: (t) => { check(t); window.calls.push(['unserve']); },
         castDlna: (t, id, control, action, uri, mime, title, seconds) => { check(t); window.calls.push(['dlna', action, uri, seconds]); setTimeout(() => window.__equinoxCast({ id, ok: true, status: 200 }), 10); },
       };""")
     context, page = start(browser, cast_init)
@@ -1335,14 +1343,31 @@ with sync_playwright() as p:
     page.get_by_role("button", name="Transmitir para a TV").click()
     page.get_by_role("button", name="TV da Sala").click()
     expect(page.locator(".cast-bar")).to_contain_text("Transmitindo para TV da Sala")
-    assert page.evaluate("window.calls.filter(c => c[0] === 'dlna').map(c => c[1]).slice(0, 2)") == ["load", "play"]
+    # A TV recebe o endereço do celular (http, rede local), não o da fonte; o celular é quem busca o vídeo.
+    assert page.evaluate("window.calls.filter(c => c[0] === 'serve').length") == 1
+    assert page.evaluate("window.calls.find(c => c[0] === 'serve')[2]") == "192.168.0.9", "o servidor usa o endereço da TV para achar a rede certa"
+    assert page.evaluate("window.calls.filter(c => c[0] === 'dlna').map(c => c[1]).slice(0, 3)") == ["stop", "load", "play"]
+    assert page.evaluate("window.calls.find(c => c[0] === 'dlna' && c[1] === 'load')[2]") == "http://192.168.0.5:4000/v/abc.mp4"
     assert page.evaluate("document.querySelector('video').paused"), "o celular pausa quando a TV assume"
     page.screenshot(path=SHOTS / "22-transmitindo.png")
     page.get_by_role("button", name="Parar a transmissão").click()
     expect(page.locator(".cast-bar")).to_be_hidden()
     expect(page.get_by_role("button", name="Transmitir para a TV")).to_be_visible()
     assert page.evaluate("window.calls.some(c => c[0] === 'dlna' && c[1] === 'stop')")
+    assert page.evaluate("window.calls.at(-1)[0] === 'unserve' || window.calls.some(c => c[0] === 'unserve')"), "a entrega termina junto com a transmissão"
     ok("transmissão: escolher a TV, enviar o vídeo, pausar no celular e parar")
+    # Sem Wi-Fi, ou com uma fonte que o celular não consegue abrir: o aviso diz o que fazer e o vídeo segue no celular.
+    for reason, message in (("wifi", "Conecte o celular à mesma rede Wi-Fi da TV"), ("source:403", "O celular não conseguiu abrir este vídeo")):
+        page.evaluate("(r) => { window.serveFails = r; window.calls.length = 0; }", reason)
+        page.get_by_role("button", name="Transmitir para a TV").click()
+        page.get_by_role("button", name="TV da Sala").click()
+        expect(page.get_by_text(message)).to_be_visible(timeout=5000)
+        expect(page.locator(".cast-bar")).to_be_hidden()
+        expect(page.get_by_role("button", name="Transmitir para a TV")).to_be_visible()
+        assert page.evaluate("!window.calls.some(c => c[0] === 'dlna' && c[1] === 'load')"), "nada é mandado à TV se o celular não consegue entregar"
+        assert page.evaluate("window.calls.some(c => c[0] === 'unserve')")
+    page.evaluate("window.serveFails = null")
+    ok("transmissão: sem Wi-Fi ou com fonte inacessível, avisa e não mexe na TV")
     # Players de terceiros não são transmitidos daqui.
     nav(page, "Início"); card(page, "Post Kinostr")
     expect(page.locator(".cast-hint")).to_be_visible(); expect(page.get_by_role("button", name="Transmitir para a TV")).to_be_hidden()

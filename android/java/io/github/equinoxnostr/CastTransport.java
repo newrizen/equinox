@@ -347,19 +347,56 @@ final class CastTransport {
         void renderer(Renderer renderer);
     }
 
-    /** M-SEARCH por reprodutores de mídia; devolve os endereços dos documentos de descrição. */
+    /** Deixa o Android amarrar o socket à rede Wi-Fi (sem isso, com dados móveis ligados a busca pode sair pelo lado errado). */
+    interface Binder {
+        void bind(DatagramSocket socket) throws IOException;
+    }
+
+    private static final String[] SEARCH_TARGETS = {
+        "urn:schemas-upnp-org:device:MediaRenderer:1",
+        "urn:schemas-upnp-org:service:AVTransport:1",
+        "ssdp:all",
+    };
+
     static Set<String> ssdp(InetAddress group, int port, int millis) throws IOException {
+        return ssdp(group, port, millis, null);
+    }
+
+    /** M-SEARCH por reprodutores de mídia; devolve os endereços dos documentos de descrição. */
+    static Set<String> ssdp(InetAddress group, int port, int millis, Binder binder) throws IOException {
         Set<String> locations = new LinkedHashSet<String>();
         DatagramSocket socket = new DatagramSocket();
         try {
-            String request = "M-SEARCH * HTTP/1.1\r\nHOST: 239.255.255.250:1900\r\nMAN: \"ssdp:discover\"\r\nMX: 2\r\n"
-                    + "ST: urn:schemas-upnp-org:service:AVTransport:1\r\nUSER-AGENT: Equinox\r\n\r\n";
-            byte[] data = request.getBytes("US-ASCII");
-            for (int i = 0; i < 2; i++) {
-                socket.send(new DatagramPacket(data, data.length, group, port));
+            if (binder != null) {
+                try {
+                    binder.bind(socket);
+                } catch (IOException ignored) {
+                    // Sem a amarra, a busca ainda tenta pelo caminho padrão.
+                }
+            }
+            // Alguns aparelhos só respondem a um dos alvos, e outros perdem o primeiro pacote: tudo é enviado duas vezes.
+            for (int round = 0; round < 2; round++) {
+                for (String target : SEARCH_TARGETS) {
+                    String request = "M-SEARCH * HTTP/1.1\r\nHOST: 239.255.255.250:1900\r\nMAN: \"ssdp:discover\"\r\nMX: 2\r\n"
+                            + "ST: " + target + "\r\nUSER-AGENT: Equinox\r\n\r\n";
+                    byte[] data = request.getBytes("US-ASCII");
+                    try {
+                        socket.send(new DatagramPacket(data, data.length, group, port));
+                    } catch (IOException ignored) {
+                        // Esse alvo não saiu; os outros ainda podem sair.
+                    }
+                }
+                if (round == 0) {
+                    try {
+                        Thread.sleep(200);
+                    } catch (InterruptedException interrupted) {
+                        Thread.currentThread().interrupt();
+                        break;
+                    }
+                }
             }
             long until = System.currentTimeMillis() + millis;
-            byte[] buffer = new byte[2048];
+            byte[] buffer = new byte[4096];
             while (true) {
                 long left = until - System.currentTimeMillis();
                 if (left <= 0) {
@@ -374,7 +411,7 @@ final class CastTransport {
                 }
                 String text = new String(packet.getData(), 0, packet.getLength(), "ISO-8859-1");
                 Matcher match = Pattern.compile("(?im)^location:\\s*(\\S+)").matcher(text);
-                if (match.find() && locations.size() < 64) {
+                if (match.find() && locations.size() < 96) {
                     locations.add(match.group(1));
                 }
             }
@@ -399,6 +436,10 @@ final class CastTransport {
      * (usesCleartextTraffic=false), e aparelhos DLNA só falam http na rede local.
      */
     static Http http(String method, URL url, String[] headers, String body) throws IOException {
+        return http(method, url, headers, body, 8000);
+    }
+
+    static Http http(String method, URL url, String[] headers, String body, int readMillis) throws IOException {
         if (!"http".equals(url.getProtocol())) {
             throw new IOException("http only");
         }
@@ -407,7 +448,7 @@ final class CastTransport {
         Socket socket = new Socket();
         try {
             socket.connect(new InetSocketAddress(address, port), 5000);
-            socket.setSoTimeout(8000);
+            socket.setSoTimeout(readMillis);
             byte[] payload = body == null ? new byte[0] : body.getBytes("UTF-8");
             StringBuilder head = new StringBuilder();
             String path = url.getFile().isEmpty() ? "/" : url.getFile();
@@ -531,6 +572,66 @@ final class CastTransport {
         return String.format(Locale.ROOT, "%d:%02d:%02d", total / 3600, (total / 60) % 60, total % 60);
     }
 
+    static String dlnaMime(String mime) {
+        return "application/x-mpegurl".equalsIgnoreCase(mime) ? "application/vnd.apple.mpegurl" : mime;
+    }
+
+    private static final String SERVICE = "urn:schemas-upnp-org:service:AVTransport:1";
+
+    private static Http soap(String control, String name, String args, int readMillis) throws IOException {
+        String envelope = "<?xml version=\"1.0\" encoding=\"utf-8\"?><s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\""
+                + " s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:" + name + " xmlns:u=\"" + SERVICE
+                + "\">" + args + "</u:" + name + "></s:Body></s:Envelope>";
+        return http("POST", new URL(control), new String[] {
+            "Content-Type: text/xml; charset=\"utf-8\"", "SOAPACTION: \"" + SERVICE + "#" + name + "\""}, envelope, readMillis);
+    }
+
+    /** O código de erro UPnP de uma resposta de falha (701 = transição não permitida, 714 = formato não aceito...), ou 0. */
+    static int fault(Http reply) {
+        Matcher match = Pattern.compile("<(?:[A-Za-z0-9]+:)?errorCode>\\s*(\\d{1,5})\\s*<").matcher(reply.body);
+        return match.find() ? Integer.parseInt(match.group(1)) : 0;
+    }
+
+    private static String tag(String xml, String name) {
+        Matcher match = Pattern.compile("<(?:[A-Za-z0-9]+:)?" + name + ">([^<]*)<").matcher(xml);
+        return match.find() ? match.group(1).trim() : null;
+    }
+
+    /** "1:02:03" ou "0:00:05.500" em segundos; -1 quando o aparelho não informa ("NOT_IMPLEMENTED"). */
+    static double seconds(String clock) {
+        if (clock == null) {
+            return -1;
+        }
+        String[] parts = clock.split(":");
+        if (parts.length != 3) {
+            return -1;
+        }
+        try {
+            return Long.parseLong(parts[0].replace("+", "")) * 3600 + Long.parseLong(parts[1]) * 60 + Double.parseDouble(parts[2]);
+        } catch (NumberFormatException error) {
+            return -1;
+        }
+    }
+
+    /** Posição, duração e estado de reprodução da TV: { tempo, duração, estado }. */
+    static String[] info(String control) throws IOException {
+        Http position = soap(control, "GetPositionInfo", "<InstanceID>0</InstanceID>", 8000);
+        if (position.status < 200 || position.status >= 300) {
+            throw new IOException("http " + position.status);
+        }
+        String state = null;
+        try {
+            Http transport = soap(control, "GetTransportInfo", "<InstanceID>0</InstanceID>", 8000);
+            if (transport.status >= 200 && transport.status < 300) {
+                state = tag(transport.body, "CurrentTransportState");
+            }
+        } catch (IOException ignored) {
+            // Só a posição já serve.
+        }
+        return new String[] {String.valueOf(seconds(tag(position.body, "RelTime"))),
+            String.valueOf(seconds(tag(position.body, "TrackDuration"))), state == null ? "" : state};
+    }
+
     /**
      * Comando AVTransport. `uri`, `mime` e `title` valem para "load"; `seconds`, para "seek".
      * Só estas ações existem: a interface não escolhe o texto do pedido.
@@ -539,21 +640,31 @@ final class CastTransport {
             throws IOException {
         String name;
         String args;
+        int wait = 8000;
         if ("load".equals(action)) {
-            if (uri == null || !uri.startsWith("https://") || mime == null || !mime.matches("[a-z]+/[a-z0-9.+-]{1,100}")) {
+            if (uri == null || !(uri.startsWith("https://") || uri.startsWith("http://")) || mime == null
+                    || !mime.matches("[A-Za-z]+/[A-Za-z0-9.+-]{1,100}")) {
                 throw new IOException("bad media");
             }
+            if (uri.startsWith("http://")) {
+                // Texto puro só para o servidor de entrega do próprio celular, na rede local (CastProxy).
+                local(new URL(uri).getHost());
+            }
+            // OP=01: a TV pode pedir trechos (Range), o que permite avançar e voltar. CI=0: o arquivo não foi convertido.
             String didl = "<DIDL-Lite xmlns=\"urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/\""
                     + " xmlns:dc=\"http://purl.org/dc/elements/1.1/\" xmlns:upnp=\"urn:schemas-upnp-org:metadata-1-0/upnp/\">"
                     + "<item id=\"0\" parentID=\"-1\" restricted=\"1\"><dc:title>" + escape(title == null ? "" : title)
-                    + "</dc:title><upnp:class>object.item.videoItem</upnp:class><res protocolInfo=\"http-get:*:" + mime
-                    + ":*\">" + escape(uri) + "</res></item></DIDL-Lite>";
+                    + "</dc:title><upnp:class>object.item.videoItem</upnp:class><res protocolInfo=\"http-get:*:" + dlnaMime(mime)
+                    + ":DLNA.ORG_OP=01;DLNA.ORG_CI=0;DLNA.ORG_FLAGS=01700000000000000000000000000000\">" + escape(uri)
+                    + "</res></item></DIDL-Lite>";
             name = "SetAVTransportURI";
             args = "<InstanceID>0</InstanceID><CurrentURI>" + escape(uri) + "</CurrentURI><CurrentURIMetaData>"
                     + escape(didl) + "</CurrentURIMetaData>";
         } else if ("play".equals(action)) {
             name = "Play";
             args = "<InstanceID>0</InstanceID><Speed>1</Speed>";
+            // Algumas TVs (LG) só confirmam o Play depois de abrir o vídeo e encher o buffer.
+            wait = 30000;
         } else if ("pause".equals(action)) {
             name = "Pause";
             args = "<InstanceID>0</InstanceID>";
@@ -566,12 +677,7 @@ final class CastTransport {
         } else {
             throw new IOException("unknown action");
         }
-        String service = "urn:schemas-upnp-org:service:AVTransport:1";
-        String envelope = "<?xml version=\"1.0\" encoding=\"utf-8\"?><s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\""
-                + " s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:" + name + " xmlns:u=\"" + service
-                + "\">" + args + "</u:" + name + "></s:Body></s:Envelope>";
-        return http("POST", new URL(control), new String[] {
-            "Content-Type: text/xml; charset=\"utf-8\"", "SOAPACTION: \"" + service + "#" + name + "\""}, envelope);
+        return soap(control, name, args, wait);
     }
 
 }

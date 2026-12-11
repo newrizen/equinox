@@ -76,7 +76,9 @@ export const PT = {
   'the TV stopped responding': 'a TV parou de responder', 'connection lost': 'a conexão caiu',
   'Connecting to {name}…': 'Conectando a {name}…',
   'Could not start the cast on this TV.': 'Não foi possível iniciar a transmissão nesta TV.',
-  'The TV refused the video. Many DLNA devices only accept http links, not https.': 'A TV recusou o vídeo. Muitos aparelhos DLNA só aceitam links http, não https.',
+  'The TV did not accept the video. Try another source.': 'A TV não aceitou o vídeo. Tente outra fonte.',
+  'The phone could not open this video. Try another source.': 'O celular não conseguiu abrir este vídeo. Tente outra fonte.',
+  'Connect the phone to the same Wi-Fi network as the TV to cast.': 'Conecte o celular à mesma rede Wi-Fi da TV para transmitir.',
   'Casting to {name}': 'Transmitindo para {name}',
   // Navegação e geral
   'Home': 'Início', 'Search': 'Buscar', 'Publish': 'Publicar', 'Favorites': 'Favoritos', 'Settings': 'Ajustes',

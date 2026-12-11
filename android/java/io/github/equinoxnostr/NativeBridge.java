@@ -153,6 +153,21 @@ final class NativeBridge {
         }
     }
 
+    /** Prepara a entrega do vídeo à TV em `host`; responde "served" (endereço a abrir) ou "failed" (motivo). */
+    @JavascriptInterface
+    public void castServe(String auth, String id, String url, String mime, String host) {
+        if (allowed(auth) && url != null && url.length() <= 4096 && mime != null && mime.matches("[A-Za-z]+/[A-Za-z0-9.+-]{1,100}")) {
+            cast.serve(id, url, mime, host);
+        }
+    }
+
+    @JavascriptInterface
+    public void castUnserve(String auth) {
+        if (allowed(auth)) {
+            cast.unserve();
+        }
+    }
+
     @JavascriptInterface
     public void castDlna(String auth, String id, String control, String action, String uri, String mime,
             String title, double seconds) {

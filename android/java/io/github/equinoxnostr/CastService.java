@@ -1,20 +1,28 @@
 package io.github.equinoxnostr;
 
 import android.content.Context;
+import android.net.ConnectivityManager;
+import android.net.Network;
+import android.net.NetworkCapabilities;
 import android.net.nsd.NsdManager;
 import android.net.nsd.NsdServiceInfo;
 import android.net.wifi.WifiManager;
+import android.os.PowerManager;
+import android.webkit.WebSettings;
 
 import org.json.JSONException;
 import org.json.JSONObject;
 
 import java.io.IOException;
+import java.net.DatagramSocket;
 import java.net.InetAddress;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 /**
  * Procura TVs e conversa com elas (Chromecast e DLNA). O protocolo mora em src/core/cast.js;
@@ -22,7 +30,7 @@ import java.util.Set;
  */
 final class CastService {
     private static final String CAST_TYPE = "_googlecast._tcp.";
-    private static final int SCAN_MILLIS = 8000;
+    private static final int SCAN_MILLIS = 9000;
 
     private final MainActivity activity;
     private final Map<String, CastTransport.Link> links = new HashMap<String, CastTransport.Link>();
@@ -32,6 +40,9 @@ final class CastService {
     private NsdManager.DiscoveryListener discovery;
     private WifiManager.MulticastLock lock;
     private volatile String scanning;
+    private final CastProxy proxy = new CastProxy(new CastProxy.Web());
+    private PowerManager.WakeLock wake;
+    private WifiManager.WifiLock wifiLock;
 
     CastService(MainActivity activity) {
         this.activity = activity;
@@ -208,24 +219,60 @@ final class CastService {
         }
     }
 
-    private void searchDlna(String id) {
-        try {
-            Set<String> locations = CastTransport.ssdp(InetAddress.getByName("239.255.255.250"), 1900, 4000);
-            for (String location : locations) {
-                if (!id.equals(scanning)) {
-                    return;
-                }
-                CastTransport.Renderer renderer = CastTransport.describe(location);
-                if (renderer != null) {
-                    JSONObject device = new JSONObject().put("kind", "dlna").put("name", renderer.name)
-                            .put("control", renderer.control).put("key", "dlna:" + renderer.control);
-                    event(id, "device", "device", device);
+    /** Amarra o socket da busca à rede Wi-Fi: com dados móveis ligados, o multicast pode sair pela interface errada. */
+    private CastTransport.Binder wifiBinder() {
+        return new CastTransport.Binder() {
+            @Override
+            @SuppressWarnings("deprecation")
+            public void bind(DatagramSocket socket) throws IOException {
+                try {
+                    ConnectivityManager connectivity = (ConnectivityManager) activity.getApplicationContext()
+                            .getSystemService(Context.CONNECTIVITY_SERVICE);
+                    if (connectivity == null) {
+                        return;
+                    }
+                    for (Network network : connectivity.getAllNetworks()) {
+                        NetworkCapabilities capabilities = connectivity.getNetworkCapabilities(network);
+                        if (capabilities != null && capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) {
+                            network.bindSocket(socket);
+                            return;
+                        }
+                    }
+                } catch (SecurityException error) {
+                    throw new IOException("no network access");
                 }
             }
+        };
+    }
+
+    private void searchDlna(final String id) {
+        try {
+            Set<String> locations = CastTransport.ssdp(InetAddress.getByName("239.255.255.250"), 1900, 5000, wifiBinder());
+            // As descrições são pedidas em paralelo: um aparelho lento (ou que não é de mídia) não segura os outros.
+            ExecutorService describers = Executors.newFixedThreadPool(8);
+            for (final String location : locations) {
+                describers.execute(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (!id.equals(scanning)) {
+                            return;
+                        }
+                        CastTransport.Renderer renderer = CastTransport.describe(location);
+                        if (renderer != null && id.equals(scanning)) {
+                            try {
+                                JSONObject device = new JSONObject().put("kind", "dlna").put("name", renderer.name)
+                                        .put("control", renderer.control).put("key", "dlna:" + renderer.control);
+                                event(id, "device", "device", device);
+                            } catch (JSONException ignored) {
+                                // Chaves fixas.
+                            }
+                        }
+                    }
+                });
+            }
+            describers.shutdown();
         } catch (IOException ignored) {
             // Sem rede ou sem multicast: só o Chromecast aparece.
-        } catch (JSONException ignored) {
-            // Chaves fixas.
         }
     }
 
@@ -310,6 +357,7 @@ final class CastService {
 
     void closeAll() {
         stopScan();
+        unserve();
         List<CastTransport.Link> open;
         synchronized (links) {
             open = new ArrayList<CastTransport.Link>(links.values());
@@ -317,6 +365,75 @@ final class CastService {
         }
         for (CastTransport.Link link : open) {
             link.close();
+        }
+    }
+
+    // ---------- Entrega do vídeo (celular → TV) ----------
+
+    /**
+     * Prepara a entrega: o celular busca a fonte e a serve na rede local. Responde "served" com o
+     * endereço que a TV deve abrir, ou "failed" com o motivo (wifi, source, network).
+     */
+    void serve(final String id, final String url, final String mime, final String host) {
+        Thread thread = new Thread(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    String served = proxy.serve(url, mime, host, WebSettings.getDefaultUserAgent(activity));
+                    hold();
+                    emit(new JSONObject().put("id", id).put("event", "served").put("url", served).put("mime", mime));
+                } catch (IOException error) {
+                    String reason = String.valueOf(error.getMessage());
+                    event(id, "failed", "reason", reason.startsWith("wifi") ? "wifi" : (reason.startsWith("source") ? reason : "network"));
+                } catch (JSONException ignored) {
+                    // Chaves fixas.
+                } catch (RuntimeException error) {
+                    event(id, "failed", "reason", "network");
+                }
+            }
+        }, "cast-serve");
+        thread.setDaemon(true);
+        thread.start();
+    }
+
+    void unserve() {
+        proxy.stop();
+        synchronized (this) {
+            if (wake != null && wake.isHeld()) {
+                wake.release();
+            }
+            if (wifiLock != null && wifiLock.isHeld()) {
+                wifiLock.release();
+            }
+        }
+    }
+
+    /** Com a tela apagada, o Wi-Fi e o processador não podem dormir enquanto a TV puxa o vídeo. */
+    @SuppressWarnings("deprecation")
+    private synchronized void hold() {
+        try {
+            PowerManager power = (PowerManager) activity.getApplicationContext().getSystemService(Context.POWER_SERVICE);
+            if (power != null) {
+                if (wake == null) {
+                    wake = power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "equinox:cast");
+                    wake.setReferenceCounted(false);
+                }
+                if (!wake.isHeld()) {
+                    wake.acquire(6 * 60 * 60 * 1000L);
+                }
+            }
+            WifiManager wifi = (WifiManager) activity.getApplicationContext().getSystemService(Context.WIFI_SERVICE);
+            if (wifi != null) {
+                if (wifiLock == null) {
+                    wifiLock = wifi.createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "equinox-cast-stream");
+                    wifiLock.setReferenceCounted(false);
+                }
+                if (!wifiLock.isHeld()) {
+                    wifiLock.acquire();
+                }
+            }
+        } catch (RuntimeException ignored) {
+            // Sem as travas a entrega ainda funciona com a tela ligada.
         }
     }
 
@@ -328,9 +445,20 @@ final class CastService {
             @Override
             public void run() {
                 try {
+                    if ("info".equals(action)) {
+                        String[] info = CastTransport.info(control);
+                        emit(new JSONObject().put("id", id).put("event", "reply").put("ok", true).put("status", 200)
+                                .put("time", Double.parseDouble(info[0])).put("duration", Double.parseDouble(info[1]))
+                                .put("state", info[2]));
+                        return;
+                    }
                     CastTransport.Http reply = CastTransport.command(control, action, uri, mime, title, seconds);
+                    boolean ok = reply.status >= 200 && reply.status < 300;
                     JSONObject message = new JSONObject().put("id", id).put("event", "reply")
-                            .put("ok", reply.status >= 200 && reply.status < 300).put("status", reply.status);
+                            .put("ok", ok).put("status", reply.status);
+                    if (!ok) {
+                        message.put("code", CastTransport.fault(reply));
+                    }
                     emit(message);
                 } catch (IOException error) {
                     event(id, "reply", "error", "network");

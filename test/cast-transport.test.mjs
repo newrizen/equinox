@@ -115,6 +115,12 @@ test('DLNA: busca SSDP, descrição do aparelho e comandos SOAP', { skip: !ready
         res.end('<root><friendlyName>Outro</friendlyName><service><serviceType>urn:schemas-upnp-org:service:AVTransport:1</serviceType><controlURL>http://8.8.8.8/x</controlURL></service></root>');
       } else if (req.url === '/avt/control' && /Seek/.test(req.headers.soapaction || '')) {
         res.statusCode = 500; res.end('<s:Fault/>');
+      } else if (req.url === '/avt/control' && /GetPositionInfo/.test(req.headers.soapaction || '')) {
+        res.end('<s:Envelope><s:Body><u:GetPositionInfoResponse><Track>1</Track><TrackDuration>1:30:05</TrackDuration><RelTime>0:01:02.500</RelTime></u:GetPositionInfoResponse></s:Body></s:Envelope>');
+      } else if (req.url === '/avt/control' && /GetTransportInfo/.test(req.headers.soapaction || '')) {
+        res.end('<s:Envelope><s:Body><u:GetTransportInfoResponse><CurrentTransportState>PAUSED_PLAYBACK</CurrentTransportState></u:GetTransportInfoResponse></s:Body></s:Envelope>');
+      } else if (req.url === '/avt/control' && /#Stop/.test(req.headers.soapaction || '') && requests.some((r) => /#Pause/.test(r.action || ''))) {
+        res.statusCode = 500; res.end('<s:Envelope><s:Body><s:Fault><detail><UPnPError><errorCode>701</errorCode></UPnPError></detail></s:Fault></s:Body></s:Envelope>');
       } else res.end('<ok/>');
     });
   });
@@ -142,14 +148,23 @@ test('DLNA: busca SSDP, descrição do aparelho e comandos SOAP', { skip: !ready
   assert.match(load.type, /text\/xml/);
   assert.ok(load.body.includes('<CurrentURI>https://exemplo.org/f.mp4?a=1&amp;b=&lt;2&gt;</CurrentURI>'), load.body);
   assert.ok(load.body.includes('&lt;dc:title&gt;Título &amp;quot;&amp;amp; &amp;lt;b&amp;gt;&lt;/dc:title&gt;'), 'título escapado duas vezes (XML dentro de XML)');
-  assert.ok(load.body.includes('protocolInfo=&quot;http-get:*:video/mp4:*&quot;'));
+  assert.ok(load.body.includes('protocolInfo=&quot;http-get:*:video/mp4:DLNA.ORG_OP=01;DLNA.ORG_CI=0;DLNA.ORG_FLAGS=01700000000000000000000000000000&quot;'));
   assert.equal(await java('dlna', control, 'play', '-', '-', 'LQ==', '0'), '200');
   assert.ok(requests.at(-1).body.includes('<u:Play') && requests.at(-1).body.includes('<Speed>1</Speed>'));
   assert.equal(await java('dlna', control, 'seek', '-', '-', 'LQ==', '3725.9'), '500');
   assert.ok(requests.at(-1).body.includes('<Target>1:02:05</Target>') && requests.at(-1).body.includes('REL_TIME'));
   assert.equal(await java('dlna', control, 'pause', '-', '-', 'LQ==', '0'), '200');
-  assert.equal(await java('dlna', control, 'stop', '-', '-', 'LQ==', '0'), '200');
-  // A interface não escolhe o texto do pedido, nem manda mídia que não seja https.
+  // O estado da TV: posição, duração e situação (o que o app pergunta a cada poucos segundos).
+  assert.equal(await java('info', control), '62.5|5405.0|PAUSED_PLAYBACK');
+  assert.equal(await java('clock', 'NOT_IMPLEMENTED'), '-1.0');
+  // Falhas trazem o código UPnP (701 faz o app parar e tentar de novo).
+  assert.equal(await java('fault', control, 'stop', '-', 'video/mp4'), '500 701');
+  // O servidor de entrega do celular, em http na rede local, é aceito; http para qualquer outro lugar, não.
+  assert.equal(await java('dlna', control, 'load', 'http://127.0.0.1:4000/v/abc.mp4', 'video/mp4', 'dA==', '0'), '200');
+  assert.equal(await java('dlna', control, 'load', 'https://exemplo.org/f.m3u8', 'application/x-mpegURL', 'dA==', '0'), '200');
+  assert.ok(requests.at(-1).body.includes('http-get:*:application/vnd.apple.mpegurl:'), 'HLS usa o tipo que as TVs conhecem');
+  assert.match(await java('dlna', control, 'load', 'http://8.8.8.8/f.mp4', 'video/mp4', 'dA==', '0'), /^erro/);
+  // A interface não escolhe o texto do pedido, nem manda mídia em http para fora da rede local.
   assert.match(await java('dlna', control, 'format', '-', '-', 'LQ==', '0'), /^erro/);
   assert.match(await java('dlna', control, 'load', 'http://x/f.mp4', 'video/mp4', 'dA==', '0'), /^erro/);
   assert.match(await java('dlna', control, 'load', 'https://x/f.mp4', 'video/mp4"><x', 'dA==', '0'), /^erro/);
