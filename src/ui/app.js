@@ -456,11 +456,54 @@ function refreshHome() {
 const view = () => stack[stack.length - 1];
 
 function go(name, params = {}) { stack.push({ name, ...params }); render(); window.scrollTo(0, 0); }
-function tab(name) { stack = name === 'home' ? [{ name }] : [{ name: 'home' }, { name }]; render(); window.scrollTo(0, 0); }
+
+/** Os campos que contam como "algo digitado": o que é vazio, falso ou só espaço é o mesmo que não ter nada. */
+const shape = (form) => JSON.stringify(Object.entries(form)
+  .map(([k, v]) => [k, typeof v === 'string' ? v.trim() : v])
+  .filter(([, v]) => !(v === '' || v == null || v === false || (v && typeof v === 'object' && !Array.isArray(v) && !Object.keys(v).length)))
+  .sort(([a], [b]) => (a < b ? -1 : 1)));
+
+/** A tela de publicar ou editar tem conteúdo mexido que ainda não foi enviado? (Sair dela o jogaria fora.) */
+function hasUnsavedPost() {
+  const current = view();
+  if (current.name !== 'publish' || !current.form || current.pristine === undefined) return false;
+  // Teclados Android podem confirmar o texto só ao sair do campo: lê de novo antes de comparar.
+  for (const sync of current.fieldSync || []) sync();
+  return shape(current.form) !== current.pristine;
+}
+
+let leaveDialog = null;
+/** Pergunta se a pessoa quer sair mesmo assim; "Sim" executa `leave`, "Não" (ou fora da janela) fica onde está. */
+function askLeave(leave) {
+  if (leaveDialog) return;
+  const previous = document.activeElement;
+  const close = () => { leaveDialog = null; backdrop.remove(); previous?.focus?.(); };
+  const no = h('button', { type: 'button', class: 'btn', onclick: close }, t('No'));
+  const yes = h('button', { type: 'button', class: 'btn primary', onclick: () => { close(); leave(); } }, t('Yes'));
+  const backdrop = h('div', { class: 'modal-backdrop', onclick: (e) => { if (e.target === backdrop) close(); }, onkeydown: (e) => { if (e.key === 'Escape') close(); } },
+    h('div', { class: 'modal', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'leave-title' },
+      h('h2', { id: 'leave-title' }, t('Leave anyway?')),
+      h('p', null, t('This post has added content that has not been sent yet.')),
+      h('div', { class: 'actions even' }, yes, no)));
+  leaveDialog = { close };
+  document.body.append(backdrop);
+  // O foco começa no "Não": um toque sem querer não joga o trabalho fora.
+  no.focus();
+}
+
+/** Sai da tela agora, ou depois de a pessoa confirmar quando a de publicar/editar tem conteúdo adicionado. */
+function leaving(leave) {
+  if (hasUnsavedPost()) askLeave(leave); else leave();
+}
+
+function tab(name) {
+  leaving(() => { stack = name === 'home' ? [{ name }] : [{ name: 'home' }, { name }]; render(); window.scrollTo(0, 0); });
+}
 function back() {
+  // Com a pergunta aberta, "voltar" do Android é o mesmo que "Não".
+  if (leaveDialog) { leaveDialog.close(); return true; }
   if (stack.length < 2) return false;
-  stack.pop();
-  render();
+  leaving(() => { stack.pop(); render(); });
   return true;
 }
 window.__equinoxBack = back;
@@ -1560,6 +1603,8 @@ const screens = {
         episodeEdit ? null : { id: 'cover', kind: 'image', label: t('Upload cover image'), done: finished((draft, result) => { draft.image = result.url; }) },
       ].filter(Boolean) });
     }
+    // O que a tela tem ao abrir: sair só pede confirmação se algo mudou em relação a isso.
+    state.pristine ??= shape(form);
     return h('div', null, editing || wholeSeries ? header(t(wholeSeries ? 'Edit series' : 'Edit post')) : h('header', { class: 'top' }, h('h1', null, t('Publish')), accountButton()),
       h('form', { onsubmit: async (e) => {
         e.preventDefault();

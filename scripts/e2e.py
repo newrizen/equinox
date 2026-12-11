@@ -117,6 +117,12 @@ def start(browser, init=None, ui="pt"):
 def ok(text): print("✓", text)
 def nav(page, name): page.locator("#nav button", has_text=name).click()
 def card(page, title): page.locator(".card", has_text=title).first.click()
+def no_dialog(page):
+    try: expect(page.get_by_role("dialog")).to_have_count(0)
+    except AssertionError: raise AssertionError("janela inesperada: " + page.get_by_role("dialog").first.inner_text())
+def leave_yes(page):
+    """Confirma a pergunta de sair da publicação, se ela aparecer."""
+    if page.get_by_role("dialog").count(): page.get_by_role("dialog").get_by_role("button", name="Sim").click()
 def close_dock(page):
     page.wait_for_timeout(150)
     if page.locator('#dock.strip .dock-close, #dock.window .dock-close').count(): page.locator('.dock-close').click()
@@ -436,7 +442,17 @@ with sync_playwright() as p:
     expect(page.locator(".card", has_text="Série Teste").first).to_be_visible(); ok("busca sem acento")
 
     nav(page, "Publicar")
+    nav(page, "Início"); no_dialog(page)   # tela vazia: sai direto
+    nav(page, "Publicar")
+    page.get_by_label("Título").fill("   ")                                   # só espaços não contam como conteúdo
+    nav(page, "Início"); no_dialog(page)
+    nav(page, "Publicar")
     page.get_by_label("Título").fill("Meu Curta")
+    nav(page, "Buscar")
+    expect(page.get_by_role("dialog")).to_be_visible()
+    page.get_by_role("dialog").get_by_role("button", name="Não").click()
+    expect(page.get_by_label("Título")).to_have_value("Meu Curta")
+    ok("sair de publicar: tela vazia sai direto; com título, pergunta")
     page.get_by_label("Links do vídeo").fill("https://example.com/pagina")
     expect(page.locator(".detected .bad")).to_have_count(1)
     page.get_by_label("Links do vídeo").fill("https://video.nostr.build/curta.webm")
@@ -465,6 +481,39 @@ with sync_playwright() as p:
     expect(page.locator("#toast")).to_have_text("Link copiado.")
     assert clipboard() == "https://jumble.social/notes/" + naddr; ok("copiar naddr e link")
 
+    # Sair da edição: sem mudar nada, sai direto; com conteúdo mexido, pergunta (Sim antes de Não) e só sai se confirmar.
+    page.get_by_role("button", name="Editar", exact=True).click()
+    expect(page.get_by_label("Título")).to_have_value("Meu Curta")
+    page.get_by_role("button", name="Voltar", exact=True).click()
+    expect(page.get_by_role("dialog")).to_have_count(0)
+    expect(page.get_by_role("button", name="Editar", exact=True)).to_be_visible()
+    page.get_by_role("button", name="Editar", exact=True).click()
+    page.get_by_label("Título").fill("Meu Curta Editado Aqui")
+    page.get_by_role("button", name="Voltar", exact=True).click()
+    dialog = page.get_by_role("dialog")
+    expect(dialog).to_be_visible()
+    expect(dialog).to_contain_text("Sair mesmo assim?")
+    expect(dialog).to_contain_text("Esta publicação tem conteúdo adicionado que ainda não foi enviado.")
+    assert dialog.get_by_role("button").all_inner_texts() == ["Sim", "Não"], "ordem dos botões: Sim, depois Não"
+    page.screenshot(path=SHOTS / "26-sair-da-edicao.png")
+    dialog.get_by_role("button", name="Não").click()
+    expect(dialog).to_have_count(0)
+    expect(page.get_by_label("Título")).to_have_value("Meu Curta Editado Aqui")
+    nav(page, "Favoritos")
+    expect(dialog).to_be_visible()
+    page.keyboard.press("Escape")
+    expect(dialog).to_have_count(0)
+    expect(page.get_by_label("Título")).to_have_value("Meu Curta Editado Aqui")
+    page.evaluate("window.__equinoxBack()")        # o botão voltar do Android
+    expect(dialog).to_be_visible()
+    page.evaluate("window.__equinoxBack()")        # com a pergunta aberta, é o mesmo que "Não"
+    expect(dialog).to_have_count(0)
+    nav(page, "Favoritos")
+    dialog.get_by_role("button", name="Sim").click()
+    expect(dialog).to_have_count(0)
+    expect(page.get_by_role("heading", name="Favoritos")).to_be_visible()
+    nav(page, "Início"); card(page, "Meu Curta")
+    ok("sair da edição: pergunta só com conteúdo mexido, Sim e Não, Esc e voltar do Android")
     page.get_by_role("button", name="Editar", exact=True).click()
     expect(page.get_by_label("Título")).to_have_value("Meu Curta")
     expect(page.get_by_label("Sinopse")).to_have_value("Um curta de teste.")
@@ -1066,6 +1115,7 @@ with sync_playwright() as p:
     expect(page.locator("#toast")).to_contain_text("já aplicadas pelo app")
     expect(page.locator("#toast")).to_contain_text("#serie")
     page.get_by_role("button", name="Voltar").click() if page.get_by_role("button", name="Voltar").count() else None
+    leave_yes(page)   # as hashtags digitadas e não salvas fazem a tela perguntar
     page.get_by_role("button", name="Editar", exact=True).click() if page.get_by_role("button", name="Editar", exact=True).count() else None
     before = len({e["id"] for e in published if e["kind"] == 34235})
     page.get_by_label("Links dos episódios (um por linha)").first.fill("https://www.youtube.com/watch?v=dQw4w9WgXcQ\nhttps://youtu.be/Zi_XLOBDo_Y")
@@ -1090,7 +1140,7 @@ with sync_playwright() as p:
 
     # Episódios que ficaram de fora da lista só são apagados depois de confirmar.
     page.get_by_role("button", name="Editar", exact=True).click() if page.get_by_role("button", name="Editar", exact=True).count() else None
-    nav(page, "Início"); card(page, "Aventuras do Mar")
+    nav(page, "Início"); leave_yes(page); card(page, "Aventuras do Mar")
     page.get_by_role("button", name="Editar", exact=True).click()
     page.get_by_label("Links dos episódios (um por linha)").nth(1).fill("https://vimeo.com/76979871/abc123def4")
     expect(page.locator(".leftover")).to_contain_text("1 episódios ficaram de fora da lista")

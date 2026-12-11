@@ -82,6 +82,9 @@ export const PT = {
   'Casting to {name}': 'Transmitindo para {name}',
   // Navegação e geral
   'Home': 'Início', 'Search': 'Buscar', 'Publish': 'Publicar', 'Favorites': 'Favoritos', 'Settings': 'Ajustes',
+  'Yes': 'Sim', 'No': 'Não',
+  'Leave anyway?': 'Sair mesmo assim?',
+  'This post has added content that has not been sent yet.': 'Esta publicação tem conteúdo adicionado que ainda não foi enviado.',
   'Back': 'Voltar', 'Refresh': 'Atualizar', 'Refreshing…': 'Atualizando…', 'Load more': 'Carregar mais', 'Try again': 'Tentar de novo',
   'Could not copy.': 'Não consegui copiar.', 'Untitled': 'Sem título',
 

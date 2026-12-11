@@ -1,5 +1,10 @@
 # Mudanças
 
+## 1.8.2
+
+- **Sair de publicar ou editar sem perder o que foi digitado:** se a tela tem conteúdo adicionado ou alterado que ainda não foi enviado, tocar em outra opção da barra inferior ou em voltar (inclusive o botão voltar do Android) mostra uma janela "Sair mesmo assim?" com os botões **Sim** e **Não**, nessa ordem. "Não" (ou tocar fora, ou Esc) fica na tela com tudo como estava; "Sim" sai. Tela sem mudança, ou só com espaços, sai direto. Vale para publicar, editar uma publicação, editar a série inteira e editar um episódio.
+- Limite: um envio de arquivo em andamento (upload) ainda não conta como conteúdo adicionado.
+
 ## 1.8.1
 
 - **Transmissão para a TV refeita (Chromecast e DLNA), no modelo do vega-app:** a TV não abre mais o link original do vídeo. O celular busca a fonte e a entrega à TV em `http`, na rede local, com os cabeçalhos que as TVs exigem (CORS, `Range`, tipo do arquivo). Isso resolve os dois motivos mais comuns de a transmissão "não funcionar": TVs DLNA que não abrem `https` e Chromecasts que recusam fontes sem CORS. Listas HLS (`.m3u8`) também funcionam: trechos, chaves e sublistas passam pelo celular.
