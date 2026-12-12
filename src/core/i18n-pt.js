@@ -267,7 +267,7 @@ export const PT = {
   '{done} of {total} episodes were published before an error: {message}': '{done} de {total} episódios foram publicados antes de um erro: {message}',
   '{count} episodes published.': '{count} episódios publicados.',
   'Episodes ({count})': 'Episódios ({count})',
-  'Other video sources, added to every episode (optional)': 'Outras fontes de vídeo, somadas a todos os episódios (opcional)',
+  'Other links for the episodes (optional)': 'Outros links para os episódios (opcional)',
   'One link per line is one episode, numbered from “First episode”. The episode links always come first; the other video sources are added after them.': 'Um link por linha é um episódio, numerado a partir de “O primeiro episódio”. Os links dos episódios vêm sempre primeiro; as outras fontes de vídeo entram depois deles.',
   'This season': 'Essa temporada', 'First episode': 'O primeiro episódio', 'Episode links (one per line)': 'Links dos episódios (um por linha)',
   'Add another season': 'Adicionar outra temporada', 'Remove this season': 'Remover esta temporada',

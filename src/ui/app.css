@@ -282,7 +282,7 @@ body.pip #app, body.pip #nav, body.pip #toast { display:none; }
 .medal-levels li.mine { background:rgba(255,255,255,.12); font-weight:600; }
 .modal .btn { width:100%; }
 
-/* Conexão com a TV: apagado = desconectado; aceso = conectado. */
+/* Conexão com a TV: cinza = desconectado; laranja = conectado (sem brilho). */
 .icon.tv-link { display:inline-flex; align-items:center; justify-content:center; color:var(--muted); border-radius:50%; }
 .icon.tv-link .ico { width:26px; height:26px; color:inherit; }
-.icon.tv-link.on { color:var(--sun); background:rgba(232,144,12,.18); box-shadow:0 0 14px rgba(232,144,12,.6); }
+.icon.tv-link.on { color:var(--sun); }

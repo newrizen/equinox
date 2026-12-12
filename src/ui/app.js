@@ -1512,7 +1512,7 @@ const screens = {
     const seriesMode = () => form.category === 'serie' && !editing;
     const links = field(t('Video links (one per line; the first is preferred)'), 'links', h('textarea', { rows: '3', placeholder: 'https://…' }));
     const linksLabel = links.firstChild;
-    const paintLinksLabel = () => { linksLabel.textContent = t(seriesMode() ? 'Other video sources, added to every episode (optional)' : 'Video links (one per line; the first is preferred)'); };
+    const paintLinksLabel = () => { linksLabel.textContent = t(seriesMode() ? 'Other links for the episodes (optional)' : 'Video links (one per line; the first is preferred)'); };
     const linkInput = links.querySelector('textarea');
     // Na edição, links que já estavam no evento continuam válidos mesmo sem extensão.
     const knownSources = editing ? parseVideoEvent(editing).sources : wholeSeries ? existing.flatMap((ev) => parseVideoEvent(ev).sources) : [];

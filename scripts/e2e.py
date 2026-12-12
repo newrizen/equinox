@@ -1066,7 +1066,7 @@ with sync_playwright() as p:
     expect(page.get_by_label("Essa temporada")).to_have_count(2)
     expect(page.get_by_label("Essa temporada").nth(1)).to_have_value("3")
     page.get_by_label("Links dos episódios (um por linha)").nth(1).fill("https://vimeo.com/76979871/abc123def4")
-    page.get_by_label("Outras fontes de vídeo, somadas a todos os episódios (opcional)").fill("https://dai.ly/x8abc12")
+    page.get_by_label("Outros links para os episódios (opcional)").fill("https://dai.ly/x8abc12")
     page.locator("form button[type=submit]").evaluate("(e) => e.click()")
     expect(page.locator("#toast")).to_contain_text("3 episódios publicados")
     def series_events():
@@ -1105,7 +1105,7 @@ with sync_playwright() as p:
     expect(page.get_by_label("Links dos episódios (um por linha)")).to_have_count(2)
     expect(page.get_by_label("Links dos episódios (um por linha)").first).to_have_value("https://www.youtube.com/watch?v=dQw4w9WgXcQ\nhttps://www.youtube.com/watch?v=9bZkp7q19f0")
     expect(page.get_by_label("Links dos episódios (um por linha)").nth(1)).to_have_value("https://vimeo.com/76979871/abc123def4")
-    expect(page.get_by_label("Outras fontes de vídeo, somadas a todos os episódios (opcional)")).to_have_value("https://www.dailymotion.com/video/x8abc12")
+    expect(page.get_by_label("Outros links para os episódios (opcional)")).to_have_value("https://www.dailymotion.com/video/x8abc12")
     expect(page.get_by_label("Categoria")).to_have_count(0)
     page.locator("form button[type=submit]").evaluate("(e) => e.click()")
     expect(page.locator("#toast")).to_contain_text("Nada mudou")
@@ -1414,12 +1414,13 @@ with sync_playwright() as p:
     expect(page.get_by_role("button", name="Transmitir para a TV")).to_be_visible()
     assert page.evaluate("window.calls.some(c => c[0] === 'dlna' && c[1] === 'stop')")
     assert page.evaluate("window.calls.at(-1)[0] === 'unserve' || window.calls.some(c => c[0] === 'unserve')"), "a entrega termina junto com a transmissão"
+    # Escolher a TV pelo botão da publicação liga a conexão do início (e ela fica quando a transmissão termina).
+    assert "TV da Sala" in page.evaluate("localStorage.getItem('equinox:tvLink') || ''")
     ok("transmissão: escolher a TV, enviar o vídeo, pausar no celular e parar")
     # Sem Wi-Fi, ou com uma fonte que o celular não consegue abrir: o aviso diz o que fazer e o vídeo segue no celular.
     for reason, message in (("wifi", "Conecte o celular à mesma rede Wi-Fi da TV"), ("source:403", "O celular não conseguiu abrir este vídeo")):
         page.evaluate("(r) => { window.serveFails = r; window.calls.length = 0; }", reason)
-        page.get_by_role("button", name="Transmitir para a TV").click()
-        page.get_by_role("button", name="TV da Sala").click()
+        page.get_by_role("button", name="Transmitir para a TV").click()   # já conectada: vai direto, sem perguntar a TV
         expect(page.get_by_text(message)).to_be_visible(timeout=5000)
         expect(page.locator(".cast-bar")).to_be_hidden()
         expect(page.get_by_role("button", name="Transmitir para a TV")).to_be_visible()
@@ -1435,9 +1436,15 @@ with sync_playwright() as p:
     # Conexão com a TV: o botão do início liga e desliga; terminar o vídeo não desliga.
     nav(page, "Início")
     link = page.locator("button.tv-link")
+    # A transmissão feita pelo botão da publicação já ligou a conexão: o botão do início está aceso, laranja e sem brilho.
+    expect(link).to_have_attribute("aria-pressed", "true")
+    expect(link).to_have_attribute("aria-label", "Conectado a TV da Sala. Toque para desligar.")
+    assert page.evaluate("getComputedStyle(document.querySelector('button.tv-link')).boxShadow") == "none", "sem brilho"
+    assert page.evaluate("getComputedStyle(document.querySelector('button.tv-link')).color") == "rgb(232, 144, 12)", "continua laranja"
+    expect(page.locator(".top.brand .icon", has_text="↻")).to_have_count(0)   # o botão de atualizar saiu
+    link.click(); page.get_by_role("dialog").get_by_role("button", name="Desativar conexão").click()
     expect(link).to_have_attribute("aria-pressed", "false")
     expect(link).to_have_attribute("aria-label", "Conectar a uma TV")
-    expect(page.locator(".top.brand .icon", has_text="↻")).to_have_count(0)   # o botão de atualizar saiu
     link.click(); page.get_by_role("button", name="TV da Sala").click()
     expect(link).to_have_attribute("aria-pressed", "true")
     expect(link).to_have_attribute("aria-label", "Conectado a TV da Sala. Toque para desligar.")

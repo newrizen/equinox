@@ -1,5 +1,11 @@
 # Mudanças
 
+## 1.8.4
+
+- **Botão de conexão com a TV sem brilho:** quando está ativo, continua laranja, mas sem o brilho (e sem o fundo suave) ao redor.
+- **Transmitir pela publicação liga a conexão:** escolher a TV no botão "Transmitir" de uma publicação agora também liga o botão de conexão ao lado da foto de perfil (laranja, e com a opção de desligar por ele, como no padrão). Quando a transmissão termina na publicação, a conexão continua ligada, e as próximas transmissões vão direto para essa TV.
+- O rótulo do campo de links extras na publicação de séries passou de "Outras fontes de vídeo, somadas a todos os episódios (opcional)" para "Outros links para os episódios (opcional)".
+
 ## 1.8.3
 
 - **Conexão com a TV no início:** o botão de atualizar (↻) ao lado da foto de perfil saiu (atualizar continua pelo logo/nome Equinox e puxando a página para baixo). No lugar entrou o botão de conexão, com o símbolo de transmissão. Tocar nele procura as TVs e conecta à escolhida: o botão **acende** (laranja, com brilho) e a conexão **fica ligada**, inclusive depois de fechar e abrir o app. Tocar no botão aceso abre uma janela com "Desativar conexão" e "Fechar"; ao desativar, o botão **apaga**.

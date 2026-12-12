@@ -80,7 +80,12 @@ export function createCast({ target, pauseLocal, resumeLocal, onChange }) {
   function start() {
     if (session) return;
     const linked = tvLink.device();
-    if (linked) begin(linked); else pickDevice(begin);
+    if (linked) begin(linked);
+    else pickDevice((device) => {
+      // Escolher a TV aqui também liga a conexão (botão do início): ela segue ligada quando a transmissão termina.
+      tvLink.connect(device);
+      begin(device);
+    });
   }
 
   async function begin(device) {
