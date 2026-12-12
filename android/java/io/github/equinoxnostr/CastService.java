@@ -40,6 +40,7 @@ final class CastService {
     private NsdManager.DiscoveryListener discovery;
     private WifiManager.MulticastLock lock;
     private volatile String scanning;
+    private int resolveAttempt;
     private final CastProxy proxy = new CastProxy(new CastProxy.Web());
     private PowerManager.WakeLock wake;
     private WifiManager.WifiLock wifiLock;
@@ -165,13 +166,36 @@ final class CastService {
     /** O NsdManager resolve um serviço por vez. */
     private void resolveNext(final String id) {
         NsdServiceInfo next;
+        final int attempt;
         synchronized (resolveQueue) {
             if (resolving || resolveQueue.isEmpty() || nsd == null) {
                 return;
             }
             resolving = true;
+            attempt = ++resolveAttempt;
             next = resolveQueue.remove(0);
         }
+        // O NsdManager de alguns aparelhos às vezes nunca chama de volta: sem isto, uma resolução presa
+        // travaria a fila e as outras TVs nunca apareceriam.
+        Thread watchdog = new Thread(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    Thread.sleep(5000);
+                } catch (InterruptedException ignored) {
+                    return;
+                }
+                synchronized (resolveQueue) {
+                    if (!resolving || attempt != resolveAttempt) {
+                        return;
+                    }
+                    resolving = false;
+                }
+                resolveNext(id);
+            }
+        }, "cast-resolve-watchdog");
+        watchdog.setDaemon(true);
+        watchdog.start();
         try {
             nsd.resolveService(next, new NsdManager.ResolveListener() {
                 @Override
@@ -207,6 +231,9 @@ final class CastService {
 
                 private void done() {
                     synchronized (resolveQueue) {
+                        if (attempt != resolveAttempt) {
+                            return;
+                        }
                         resolving = false;
                     }
                     resolveNext(id);

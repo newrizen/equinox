@@ -11,9 +11,9 @@ test('guessMime usa o tipo declarado ou a extensão', () => {
 });
 
 /** Um Chromecast de mentira: responde como o receptor padrão responderia. */
-function fakeChromecast({ failLaunch = false, failLoad = false, silent = false } = {}) {
+function fakeChromecast({ failLaunch = false, failLoad = false, silent = false, app = null, bare = false } = {}) {
   const log = [];
-  const device = { log, handlers: null, link: null, app: { appId: APP_ID, transportId: 'tr-1', sessionId: 'se-1' } };
+  const device = { log, handlers: null, link: null, app: app || { appId: APP_ID, transportId: 'tr-1', sessionId: 'se-1' } };
   const reply = (namespace, body) => queueMicrotask(() => device.handlers.onMessage({ source: 'receiver-0', namespace, payload: JSON.stringify(body) }));
   device.transport = {
     async open(host, port, handlers) {
@@ -24,9 +24,10 @@ function fakeChromecast({ failLaunch = false, failLoad = false, silent = false }
           if (silent) return;
           if (body.type === 'LAUNCH') {
             if (failLaunch) reply(NS.receiver, { type: 'LAUNCH_ERROR', requestId: body.requestId });
-            else reply(NS.receiver, { type: 'RECEIVER_STATUS', requestId: body.requestId, status: { applications: [device.app] } });
+            else if (!device.noLaunchReply) reply(NS.receiver, { type: 'RECEIVER_STATUS', requestId: body.requestId, status: { applications: [device.app] } });
           } else if (body.type === 'LOAD') {
             if (failLoad) reply(NS.media, { type: 'LOAD_FAILED', requestId: body.requestId });
+            else if (bare) reply(NS.media, { type: 'MEDIA_STATUS', requestId: body.requestId, status: [{ mediaSessionId: 7, playerState: 'PLAYING', currentTime: body.currentTime }] });
             else reply(NS.media, { type: 'MEDIA_STATUS', requestId: body.requestId, status: [{ mediaSessionId: 7, playerState: 'PLAYING', currentTime: body.currentTime, media: { duration: 120 } }] });
           }
         },
@@ -205,4 +206,51 @@ test('DLNA: uma TV que sempre respondeu e calou encerra; uma que nunca respondeu
   assert.equal(silent, null);
   assert.equal(mute.state, 'playing');
   mute.stop();
+});
+
+test('Chromecast: o motivo da recusa acompanha o erro (para entender uma TV que não funciona)', async () => {
+  const tv = fakeChromecast({ failLoad: true });
+  const original = tv.transport.open;
+  tv.transport.open = async (host, port, handlers) => {
+    const link = await original(host, port, handlers);
+    const send = link.send;
+    link.send = (destination, namespace, body) => {
+      if (body.type === 'LOAD') { tv.log.push({ destination, namespace, body }); queueMicrotask(() => handlers.onMessage({ source: 'x', namespace: NS.media, payload: JSON.stringify({ type: 'LOAD_FAILED', reason: 'INVALID_COMMAND', detailedErrorCode: 100 }) })); return; }
+      send(destination, namespace, body);
+    };
+    return link;
+  };
+  await assert.rejects(new CastSession(tv.transport, { timeout: 200 }).start(target), /load:LOAD_FAILED:INVALID_COMMAND/);
+});
+
+test('Chromecast: receptor que não é do Google (caixa Android) serve com o aplicativo que ele abriu', async () => {
+  // Abre o próprio player, com outro appId: depois do prazo do receptor padrão, vale o que a TV disse estar aberto.
+  const box = fakeChromecast({ app: { appId: 'ABC12345', transportId: 'caixa-1', sessionId: 'sess-9' } });
+  box.noLaunchReply = true;
+  const original = box.transport.open;
+  box.transport.open = async (host, port, handlers) => {
+    const link = await original(host, port, handlers);
+    // A caixa só informa o estado (com o app dela) logo depois de ser conectada, sem responder ao LAUNCH.
+    queueMicrotask(() => handlers.onMessage({ source: 'receiver-0', namespace: NS.receiver, payload: JSON.stringify({ type: 'RECEIVER_STATUS', status: { applications: [box.app] } }) }));
+    return link;
+  };
+  const session = new CastSession(box.transport, { timeout: 60, poll: 3600000 });
+  await session.start(target);
+  assert.equal(box.log.find((m) => m.body.type === 'LOAD').destination, 'caixa-1');
+  assert.equal(session.state, 'playing');
+  session.stop();
+});
+
+test('Chromecast: a tela de descanso do Chromecast não é tomada pelo player', async () => {
+  const tv = fakeChromecast({ app: { appId: 'E8C28D3C', transportId: 'descanso', sessionId: 'x' } });
+  await assert.rejects(new CastSession(tv.transport, { timeout: 60 }).start(target), /timeout/);
+  assert.ok(!tv.log.some((m) => m.body.type === 'LOAD'), 'nada é carregado na tela de descanso');
+});
+
+test('Chromecast: um status sem `media` já conta como vídeo carregado; um receptor parado recebe o PLAY', async () => {
+  const tv = fakeChromecast({ bare: true });
+  const session = new CastSession(tv.transport, { timeout: 200, poll: 3600000 });
+  await session.start(target);
+  assert.equal(session.state, 'playing');
+  session.stop();
 });

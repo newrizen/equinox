@@ -73,7 +73,9 @@ export function createCast({ target, pauseLocal, resumeLocal, onChange }) {
     const reason = String(error?.message || '');
     if (reason === 'wifi') return t('Connect the phone to the same Wi-Fi network as the TV to cast.');
     if (reason.startsWith('source')) return t('The phone could not open this video. Try another source.');
-    return device.kind === 'cast' ? t('Could not start the cast on this TV.') : t('The TV did not accept the video. Try another source.');
+    // O motivo técnico vai entre parênteses: ajuda a entender uma TV que não funciona.
+    const detail = reason ? ` (${reason.slice(0, 60)})` : '';
+    return (device.kind === 'cast' ? t('Could not start the cast on this TV.') : t('The TV did not accept the video. Try another source.')) + detail;
   }
 
   /** Com a conexão com a TV ligada, vai direto para ela; sem conexão, pergunta qual TV. */

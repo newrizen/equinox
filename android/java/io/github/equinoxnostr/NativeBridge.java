@@ -8,6 +8,7 @@ import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.database.Cursor;
+import android.media.AudioManager;
 import android.net.Uri;
 import android.view.WindowManager;
 import android.webkit.JavascriptInterface;
@@ -182,6 +183,16 @@ final class NativeBridge {
         if (allowed(auth)) {
             activity.setPlayback(mode);
         }
+    }
+
+    /** Há áudio tocando no aparelho? Os players de terceiros (iframe) não informam se estão em execução. */
+    @JavascriptInterface
+    public boolean audioActive(String auth) {
+        if (!allowed(auth)) {
+            return false;
+        }
+        AudioManager audio = (AudioManager) activity.getSystemService(Context.AUDIO_SERVICE);
+        return audio != null && audio.isMusicActive();
     }
 
     @JavascriptInterface

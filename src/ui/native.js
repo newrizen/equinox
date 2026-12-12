@@ -205,6 +205,8 @@ export const bridge = {
   },
   setSecureScreen: (on) => native?.setSecureScreen(token, on),
   /** "none", "video" ou "embed": permite ao Android sair do app em janela flutuante. */
+  /** Há som saindo do aparelho? (Para saber se um player de terceiros, que não diz nada, está tocando. Fora do app, não há como saber: vale "sim".) */
+  audioActive: () => (native?.audioActive ? Boolean(native.audioActive(token)) : true),
   setPlayback: (mode) => { if (native) native.setPlayback?.(token, mode); else keepAwake(mode === 'video' || mode === 'embed'); },
   async copyText(text) {
     if (native) return native.copyText(token, text);

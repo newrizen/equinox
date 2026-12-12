@@ -395,6 +395,13 @@ with sync_playwright() as p:
     page.locator(".dock-close").click(); expect(page.locator("#dock")).to_be_hidden()
     ok("miniplayer: players de terceiros viram janela de pelo menos 200 px")
 
+    # Só sobra miniplayer se algo estiver tocando: vídeo parado é descartado ao sair da publicação.
+    nav(page, "Início"); card(page, "Anime Direto"); playing(page)
+    page.evaluate("document.querySelector('video').pause()")
+    page.evaluate("window.__equinoxBack()"); nav(page, "Ajustes")
+    expect(page.locator("#dock")).to_be_hidden(); expect(page.locator("video")).to_have_count(0)
+    ok("miniplayer: vídeo parado não gera miniplayer")
+
     nav(page, "Início")
     expect(page.locator(".card", has_text="Post Kinostr").first).to_be_visible()
     expect(page.locator(".card", has_text="Post Marcado").first).to_be_visible()
@@ -1378,6 +1385,7 @@ with sync_playwright() as p:
         saveSession: (t, v) => (check(t), sessionStorage.setItem('s', v), true),
         clearSession: (t) => (check(t), sessionStorage.removeItem('s')),
         setSecureScreen: (t) => check(t), openExternal: (t) => check(t),
+        audioActive: (t) => (check(t), window.__audio !== false),
         setPlayback: (t, mode) => (check(t), window.calls.push(['playback', mode])),
         castScan: (t, id) => { check(t); setTimeout(() => window.__equinoxCast({ id, event: 'device', device: { key: 'tv1', name: 'TV da Sala', kind: 'dlna', control: 'http://192.168.0.9:1/ctl' } }), 30); setTimeout(() => window.__equinoxCast({ id, event: 'done' }), 200); },
         castStopScan: (t) => check(t),

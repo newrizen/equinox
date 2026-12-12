@@ -2,6 +2,7 @@
 // Aqui só há lógica pura; sockets e rede ficam no Android (CastService.java).
 
 export const APP_ID = 'CC1AD845'; // Default Media Receiver, o receptor genérico do Google
+const BACKDROP_APP_ID = 'E8C28D3C'; // a tela de descanso do Chromecast, que não toca nada
 export const NS = {
   connection: 'urn:x-cast:com.google.cast.tp.connection',
   receiver: 'urn:x-cast:com.google.cast.receiver',
@@ -58,9 +59,18 @@ export class CastSession {
     this.link.send('receiver-0', NS.connection, { type: 'CONNECT' });
 
     this.link.send('receiver-0', NS.receiver, { type: 'LAUNCH', appId: APP_ID, requestId: ++this.requestId });
-    const launched = await this.#until((m) => m.body.type === 'LAUNCH_ERROR'
-      || (m.body.type === 'RECEIVER_STATUS' && this.#app(m.body)));
-    if (launched.body.type === 'LAUNCH_ERROR') throw new Error('launch');
+    let launched;
+    try {
+      launched = await this.#until((m) => m.body.type === 'LAUNCH_ERROR'
+        || (m.body.type === 'RECEIVER_STATUS' && this.#app(m.body, true)));
+    } catch (error) {
+      // Receptores que não são do Google (caixas Android, apps receptores) podem abrir o próprio player em vez do
+      // Default Media Receiver: usa o aplicativo que a TV disse estar aberto, se houver algum.
+      const fallback = this.#app(this.lastReceiver || {});
+      if (error.message !== 'timeout' || !fallback) throw error;
+      launched = { body: { type: 'RECEIVER_STATUS', status: { applications: [fallback] } } };
+    }
+    if (launched.body.type === 'LAUNCH_ERROR') throw new Error(`launch:${launched.body.reason || ''}`);
     const app = this.#app(launched.body);
     this.transportId = app.transportId;
     this.sessionId = app.sessionId;
@@ -69,10 +79,18 @@ export class CastSession {
     this.link.send(this.transportId, NS.media, {
       type: 'LOAD', requestId: ++this.requestId, sessionId: this.sessionId, autoplay: true, currentTime: at,
       media: { contentId: url, contentType: guessMime(url, mime), streamType: 'BUFFERED', metadata: { metadataType: 0, title } },
+      customData: {},
     });
+    // Receptores simples respondem devagar (precisam abrir o vídeo antes) e podem mandar o estado sem `media`.
     const loaded = await this.#until((m) => m.body.type === 'LOAD_FAILED' || m.body.type === 'INVALID_REQUEST'
-      || m.body.type === 'LOAD_CANCELLED' || (m.body.type === 'MEDIA_STATUS' && m.body.status?.[0]?.media));
-    if (loaded.body.type !== 'MEDIA_STATUS') throw new Error('load');
+      || m.body.type === 'LOAD_CANCELLED'
+      || (m.body.type === 'MEDIA_STATUS' && (m.body.status?.[0]?.media || m.body.status?.[0]?.playerState)), this.timeout * 2);
+    if (loaded.body.type !== 'MEDIA_STATUS') {
+      const detail = loaded.body.reason || loaded.body.detailedErrorCode || '';
+      throw new Error(`load:${loaded.body.type}${detail ? `:${detail}` : ''}`);
+    }
+    // Pediu-se "autoplay"; um receptor que ignora isso fica parado no primeiro quadro.
+    if (this.state === 'paused' || (this.state === 'idle' && loaded.body.status[0].idleReason == null)) this.play();
 
     this.timer = setInterval(() => {
       if (this.link) this.link.send(this.transportId, NS.media, { type: 'GET_STATUS', requestId: ++this.requestId });
@@ -80,8 +98,10 @@ export class CastSession {
     this.timer.unref?.();
   }
 
-  #app(body) {
-    return body.status?.applications?.find((a) => a.appId === APP_ID && a.transportId);
+  /** O aplicativo aberto na TV: o Default Media Receiver; com `strict` falso, qualquer um (menos a tela de descanso). */
+  #app(body, strict = false) {
+    const apps = body.status?.applications?.filter((a) => a.transportId) || [];
+    return apps.find((a) => a.appId === APP_ID) || (strict ? undefined : apps.find((a) => a.appId !== BACKDROP_APP_ID));
   }
 
   #message({ namespace, payload }) {
@@ -89,6 +109,7 @@ export class CastSession {
     try { body = JSON.parse(payload); } catch { return; }
     if (!body || typeof body !== 'object') return;
     const message = { namespace, body };
+    if (namespace === NS.receiver && body.type === 'RECEIVER_STATUS') this.lastReceiver = body;
     if (namespace === NS.media && body.type === 'MEDIA_STATUS') this.#status(body.status?.[0]);
     // O receptor foi encerrado (outra pessoa assumiu a TV, ou a TV foi desligada).
     if (namespace === NS.receiver && body.type === 'RECEIVER_STATUS' && this.transportId
@@ -111,9 +132,9 @@ export class CastSession {
     this.onStatus({ state: this.state, time: this.time, duration: this.duration });
   }
 
-  #until(predicate) {
+  #until(predicate, limit = this.timeout) {
     return new Promise((resolve, reject) => {
-      const timer = setTimeout(() => { this.waiting.delete(check); reject(new Error('timeout')); }, this.timeout);
+      const timer = setTimeout(() => { this.waiting.delete(check); reject(new Error('timeout')); }, limit);
       const check = (message) => {
         if (!predicate(message)) return;
         clearTimeout(timer);

@@ -1,5 +1,11 @@
 # Mudanças
 
+## 1.8.5
+
+- **Miniplayer só com vídeo tocando:** ao sair da publicação, a faixa ou a janela flutuante só aparecem se o vídeo estiver tocando no app ou sendo transmitido para a TV. Vídeo parado é descartado e não deixa mais miniplayer. Em players de terceiros (YouTube, etc.), que não informam o estado, o app usa o áudio do aparelho para saber se está tocando; por isso, um player de terceiros mudo ou recém-aberto pode ser descartado ao sair.
+- **Transmissão para caixas Android (como a Aquário STV-2000):** o Chromecast agora tolera receptores que não são do Google (aceita o aplicativo que a caixa abrir, ignora a tela de descanso, aceita status sem `media` e manda o PLAY se a caixa ficar parada), espera mais pela caixa (abertura e carregamento) e a busca de dispositivos não trava mais se uma resposta da rede não chegar. Quando a TV recusa, o aviso agora mostra o motivo técnico entre parênteses, para facilitar entender o que acontece.
+- **Aviso honesto:** esta correção não pôde ser testada na STV-2000. Se a caixa não tiver um receptor de transmissão (Google Cast/DLNA), é preciso instalar nela um aplicativo receptor (por exemplo AirScreen ou Kodi com o renderizador UPnP ligado).
+
 ## 1.8.4
 
 - **Botão de conexão com a TV sem brilho:** quando está ativo, continua laranja, mas sem o brilho (e sem o fundo suave) ao redor.

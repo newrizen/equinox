@@ -118,6 +118,20 @@ function schedule() {
 addEventListener('scroll', schedule, { passive: true });
 addEventListener('resize', schedule);
 
+/**
+ * Ao sair da tela do item, a miniatura (faixa ou janela) só existe para um vídeo em execução: no app, na
+ * transmissão para a TV, ou (players de terceiros, que não dizem o que fazem) com som saindo do aparelho.
+ * Vídeo parado, ou nunca iniciado, é descartado em vez de virar uma miniatura vazia.
+ */
+function settleAfterLeaving() {
+  if (!current || inPip || slot) return;
+  const live = Boolean(current.cast?.active())
+    || (current.player.kind() === 'embed' ? bridge.audioActive() : current.player.mode() === 'video');
+  if (live) return;
+  destroyCurrent();
+  place();
+}
+
 function destroyCurrent() {
   if (!current) return;
   current.cast?.stop();
@@ -232,11 +246,13 @@ export const dock = {
     return slot;
   },
 
-  /** A tela do item saiu: o vídeo, se houver, vira faixa ou janela. */
+  /** A tela do item saiu: o vídeo, se estiver tocando, vira faixa ou janela; se não estiver, some. */
   detach() {
     slot = null;
     observer?.disconnect();
     schedule();
+    // Redesenhar a mesma tela chama detach e attach em seguida; só decide se a tela de fato foi embora.
+    setTimeout(() => { if (!slot) settleAfterLeaving(); }, 0);
   },
 
   pause() { current?.player.pause(); },
