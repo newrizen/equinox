@@ -763,20 +763,45 @@ const freeSeal = () => h('button', {
   onclick: () => toast(`${freeLabel()} ${t('Declared by the publisher.')}`),
 }, h('span', { 'aria-hidden': 'true' }, '✓'));
 
+/** Quem publicou, de quem tem mais títulos para quem tem menos (uma série conta como um título). */
+function usersByTitles(loading) {
+  const counts = new Map();
+  for (const item of groupSeries(visible())) if (item.pubkey) counts.set(item.pubkey, (counts.get(item.pubkey) || 0) + 1);
+  const list = [...counts].sort((a, b) => b[1] - a[1]);
+  if (!list.length) return h('p', { class: 'muted' }, t(loading ? 'Looking for videos on the relays…' : 'No users with titles yet.'));
+  return h('section', { class: 'followed' }, list.map(([pubkey, count]) => {
+    const row = userRow(pubkey, profiles.peek(pubkey) || {}, () => openUser(pubkey),
+      h('small', { class: 'muted' }, t(count > 1 ? '{count} titles' : '{count} title', { count })));
+    row.classList.add('grow');
+    profiles.get(pubkey).then((meta) => { row.querySelector('strong').textContent = displayName(meta, pubkey); });
+    return h('div', { class: 'follow-row' }, row);
+  }));
+}
+
 const grid = (items) => h('div', { class: 'grid' }, items.map(card));
 // Seções que abrem e fecham ao tocar no título; a escolha fica guardada.
-function fold(id, title, children) {
+function fold(id, title, children, lazy = false) {
   const folds = load('homeFolds', {});
-  const body = h('div', { class: 'fold-body', hidden: folds[id] === false }, children);
-  const toggle = h('button', { type: 'button', class: 'fold-toggle', 'aria-expanded': String(folds[id] !== false) }, h('span', null, title), icon('chevron'));
+  const open0 = lazy ? folds[id] === true : folds[id] !== false;
+  // Seção preguiçosa: começa fechada e só monta os cartões na primeira vez que abre.
+  let built = !lazy;
+  const body = h('div', { class: 'fold-body', hidden: !open0 }, lazy ? [] : children);
+  const fill = () => { if (!built) { built = true; body.replaceChildren(...children()); } };
+  if (open0) fill();
+  const toggle = h('button', { type: 'button', class: 'fold-toggle', 'aria-expanded': String(open0) }, h('span', null, title), icon('chevron'));
   toggle.addEventListener('click', () => {
     const open = body.hidden;
+    if (open) fill();
     body.hidden = !open;
     toggle.setAttribute('aria-expanded', String(open));
     save('homeFolds', { ...load('homeFolds', {}), [id]: open });
   });
   return h('section', { class: 'fold' }, h('h2', null, toggle), body);
 }
+
+// A a Z, com números e símbolos antes das letras, sem diferenciar maiúsculas nem acentos.
+const TITLE_ORDER = new Intl.Collator(['pt', 'es', 'en'], { numeric: true, sensitivity: 'base' });
+const alphabetical = (items) => [...items].sort((a, b) => TITLE_ORDER.compare(String(a.title || ''), String(b.title || '')));
 
 // A ordem das hashtags muda a cada abertura do app, mas não ao atualizar o Início nem ao voltar do segundo plano.
 const TAG_SEED = Math.floor(Math.random() * 2 ** 32);
@@ -827,7 +852,17 @@ function heroButton(pool) {
   return button;
 }
 
-const row = (title, items) => items.length ? h('section', null, h('h2', null, title), h('div', { class: 'row' }, items.slice(0, 20).map(card))) : null;
+const ROW_MAX = 50;
+const ROW_FIRST = 20;
+const whenIdle = (fn) => (window.requestIdleCallback ? window.requestIdleCallback(fn, { timeout: 1500 }) : setTimeout(fn, 60));
+// Os primeiros títulos aparecem na hora; o restante entra quando o navegador está livre, sem atrasar a abertura da página.
+function row(title, items) {
+  if (!items.length) return null;
+  const shown = items.slice(0, ROW_MAX);
+  const strip = h('div', { class: 'row' }, shown.slice(0, ROW_FIRST).map(card));
+  if (shown.length > ROW_FIRST) whenIdle(() => { if (strip.isConnected) strip.append(...shown.slice(ROW_FIRST).map(card)); });
+  return h('section', null, h('h2', null, title), strip);
+}
 /** Foto da conta ativa, no canto do topo: leva à tela de contas. */
 const accountButton = () => (signer
   ? h('button', { class: 'icon', 'aria-label': t('Switch account'), onclick: () => go('accounts') }, authorAvatar(signer.pubkey, ''))
@@ -1141,7 +1176,7 @@ const screens = {
 
   home(state) {
     const selected = state.category || '';
-    const chips = h('div', { class: 'chips' }, [['', 'All'], ...Object.entries(CATEGORIES), ...Object.entries(ARCHIVE_TABS)].map(([key, label]) =>
+    const chips = h('div', { class: 'chips' }, [['', 'All'], ...Object.entries(CATEGORIES), ['users', 'Users'], ...Object.entries(ARCHIVE_TABS)].map(([key, label]) =>
       h('button', { class: 'chip', 'aria-pressed': String(selected === key), onclick: () => { state.category = key; render(); } }, t(label))));
     const page = h('div', null, h('div', { class: 'sticky-top' }, h('header', { class: 'top brand' },
       // A logo e o nome são um botão só: tocar atualiza a página.
@@ -1169,6 +1204,10 @@ const screens = {
       return page;
     }
 
+    if (selected === 'users') {
+      page.append(usersByTitles(loading));
+      return page;
+    }
     const items = visible(selected ? { category: selected } : {});
     const categorized = groupSeries(items);
     if (selected === 'documentario') {
@@ -1203,6 +1242,7 @@ const screens = {
         }
         const byTag = hashtagRows(categorized);
         if (byTag.length) page.append(fold('hashtags', t('Categories'), byTag));
+        page.append(fold('allposts', t('All posts'), () => [grid(alphabetical(categorized))], true));
       }
     }
     return page;

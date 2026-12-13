@@ -281,15 +281,28 @@ with sync_playwright() as p:
     assert heads[:6] == ["Publicações Recentes", "Mais Engajados⚡", "Filmes", "Séries", "Anime", "Animação"] and heads[6:10] == ["Produções por País", "Produções do Brasil", "Produções dos EUA", "Categorias"], heads
     engaged = page.locator("section:not(.fold)", has=page.get_by_role("heading", name="Mais Engajados")).locator(".card")
     assert engaged.count() == 1 and "Espelho Nostr" in engaged.first.inner_text(), engaged.all_inner_texts()  # só quem recebeu zap válido do serviço do autor
-    assert sorted(heads[10:]) == ["#aventura", "#mar"], heads  # só hashtags com pelo menos dois títulos
-    order = heads[10:]
+    assert sorted(heads[10:12]) == ["#aventura", "#mar"] and heads[12:] == ["Todas as Publicações"], heads  # só hashtags com pelo menos dois títulos
+    order = heads[10:12]
     page.locator(".chip", has_text="Filmes").first.click(); page.locator(".chip", has_text="Tudo").first.click()
-    assert page.locator("main h2").all_inner_texts()[10:] == order, "a ordem das hashtags não muda ao navegar"
+    assert page.locator("main h2").all_inner_texts()[10:12] == order, "a ordem das hashtags não muda ao navegar"
     toggle = page.get_by_role("button", name="Produções por País")
     toggle.evaluate("(e) => e.click()"); expect(page.get_by_role("heading", name="Produções do Brasil")).to_be_hidden()
     toggle.evaluate("(e) => e.click()"); expect(page.get_by_role("heading", name="Produções do Brasil")).to_be_visible()
     page.get_by_role("button", name="Categorias").evaluate("(e) => e.click()"); expect(page.get_by_role("heading", name="#mar")).to_be_hidden()
     page.get_by_role("button", name="Categorias").evaluate("(e) => e.click()"); expect(page.get_by_role("heading", name="#mar")).to_be_visible()
+    # Todas as Publicações: começa fechada, abre sob demanda e lista de A a Z.
+    expect(page.locator(".fold", has=page.get_by_role("heading", name="Todas as Publicações")).locator(".card")).to_have_count(0)
+    page.get_by_role("button", name="Todas as Publicações").evaluate("(e) => e.click()")
+    names = page.locator(".fold", has=page.get_by_role("heading", name="Todas as Publicações")).locator(".card-open strong").all_inner_texts()
+    assert len(names) >= 3 and names == sorted(names, key=lambda n: n.casefold()), names
+    page.get_by_role("button", name="Todas as Publicações").evaluate("(e) => e.click()")
+    # Aba Usuários: antes de Internet; quem tem mais títulos aparece primeiro.
+    chips_now = page.locator(".chips").first.locator(".chip").all_inner_texts()
+    assert chips_now.index("Usuários") == chips_now.index("Internet") - 1, chips_now
+    page.locator(".chip", has_text="Usuários").first.click()
+    nums = [int(re.search(r"\d+", x).group()) for x in page.locator(".follow-row .user-row > small.muted").all_inner_texts() if re.search(r"\d+", x)]
+    assert nums and nums == sorted(nums, reverse=True), nums
+    page.locator(".chip", has_text="Tudo").first.click()
     ok("início: seções Produções do Brasil e dos EUA, sem mexer nos botões")
 
     card(page, "Filme do Arquivo")
@@ -422,7 +435,7 @@ with sync_playwright() as p:
     nav(page, "Início")
     ok("hashtags visíveis como pílulas, busca com # só em hashtags, e busca por sinopse e país")
     tabs = page.locator("#app .sticky-top > .chips").first.locator("button")
-    expect(tabs).to_have_text(["Tudo", "Filmes", "Séries", "Curtas", "Anime", "Animação", "Documentários", "Internet", "Clássicos"])
+    expect(tabs).to_have_text(["Tudo", "Filmes", "Séries", "Curtas", "Anime", "Animação", "Documentários", "Usuários", "Internet", "Clássicos"])
     for name in ("Documentários", "Internet", "Clássicos"):
         page.get_by_role("button", name=name, exact=True).click()
         expect(page.locator(".card", has_text="Clássico do Acervo")).to_be_visible()
@@ -585,8 +598,8 @@ with sync_playwright() as p:
     ok("exclusão NIP-09 com registro vazio no lugar")
 
     nav(page, "Ajustes"); page.screenshot(path=SHOTS / "5-ajustes.png")
-    # Botões de conta: "Minha página" e "Editar conta" lado a lado, iguais e ocupando a linha; os outros também.
-    mine_b = page.get_by_role("button", name="Minha página").bounding_box(); edit_b = page.get_by_role("button", name="Editar conta").bounding_box()
+    # Botões de conta: "Meu perfil" e "Editar conta" lado a lado, iguais e ocupando a linha; os outros também.
+    mine_b = page.get_by_role("button", name="Meu perfil").bounding_box(); edit_b = page.get_by_role("button", name="Editar conta").bounding_box()
     swap_b = page.get_by_role("button", name="Trocar ou adicionar conta").bounding_box(); out_b = page.get_by_role("button", name="Sair e retirar este login do app").bounding_box()
     assert abs(mine_b["y"] - edit_b["y"]) < 2 and abs(mine_b["width"] - edit_b["width"]) < 2, (mine_b, edit_b)
     assert abs(mine_b["x"] - 16) < 2 and abs(edit_b["x"] + edit_b["width"] - 374) < 2, (mine_b, edit_b)
@@ -740,7 +753,7 @@ with sync_playwright() as p:
     page.get_by_role("button", name="Browse without signing in").click()
     expect(page.locator("#nav button")).to_contain_text(["Home", "Search", "Publish", "Favorites", "Settings"])
     expect(page.locator("#app .sticky-top > .chips").first.locator("button")).to_have_text(
-        ["All", "Movies", "Series", "Short films", "Anime", "Animation", "Documentaries", "Internet", "Classics"])
+        ["All", "Movies", "Series", "Short films", "Anime", "Animation", "Documentaries", "Users", "Internet", "Classics"])
     card(page, "Espelho Nostr")
     expect(page.get_by_text("Published by Autor Teste")).to_be_visible()
     expect(page.get_by_role("button", name="Donate Bitcoin")).to_be_visible()

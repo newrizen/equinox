@@ -1,5 +1,12 @@
 # Mudanças
 
+## 1.8.6
+
+- **50 títulos por linha no Início** (eram 20). Os 20 primeiros aparecem na hora e os outros entram logo depois, quando o aparelho está livre, então a página não abre mais devagar. As linhas fora da tela também deixam de ser calculadas até aparecerem.
+- **Nova seção "Todas as Publicações"**, depois de "Categorias": todos os títulos em ordem de A a Z (números e símbolos antes das letras, sem diferenciar maiúsculas nem acentos). Ela começa fechada e só monta os cartões quando é aberta.
+- **Nova aba "Usuários"** na barra do Início, antes de "Internet": lista de quem publicou, no mesmo formato dos perfis seguidos, de quem tem mais títulos para quem tem menos (uma série conta como um título), com a quantidade ao lado.
+- Em Ajustes, "Minha página" virou "Meu perfil".
+
 ## 1.8.5
 
 - **Miniplayer só com vídeo tocando:** ao sair da publicação, a faixa ou a janela flutuante só aparecem se o vídeo estiver tocando no app ou sendo transmitido para a TV. Vídeo parado é descartado e não deixa mais miniplayer. Em players de terceiros (YouTube, etc.), que não informam o estado, o app usa o áudio do aparelho para saber se está tocando; por isso, um player de terceiros mudo ou recém-aberto pode ser descartado ao sair.
