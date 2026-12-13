@@ -1,8 +1,12 @@
 # Mudanças
 
+## 1.8.7
+
+- Correção da 1.8.6: o teste de interface falhou no GitHub Actions porque as linhas do Início fora da tela deixavam de ser desenhadas (otimização `content-visibility`), e o teste não conseguia ler os cartões delas. A otimização foi retirada; o carregamento continua leve porque os 20 primeiros títulos de cada linha aparecem na hora e os demais entram quando o aparelho está livre.
+
 ## 1.8.6
 
-- **50 títulos por linha no Início** (eram 20). Os 20 primeiros aparecem na hora e os outros entram logo depois, quando o aparelho está livre, então a página não abre mais devagar. As linhas fora da tela também deixam de ser calculadas até aparecerem.
+- **50 títulos por linha no Início** (eram 20). Os 20 primeiros aparecem na hora e os outros entram logo depois, quando o aparelho está livre, então a página não abre mais devagar.
 - **Nova seção "Todas as Publicações"**, depois de "Categorias": todos os títulos em ordem de A a Z (números e símbolos antes das letras, sem diferenciar maiúsculas nem acentos). Ela começa fechada e só monta os cartões quando é aberta.
 - **Nova aba "Usuários"** na barra do Início, antes de "Internet": lista de quem publicou, no mesmo formato dos perfis seguidos, de quem tem mais títulos para quem tem menos (uma série conta como um título), com a quantidade ao lado.
 - Em Ajustes, "Minha página" virou "Meu perfil".
