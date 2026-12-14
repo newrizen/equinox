@@ -1,5 +1,10 @@
 # Mudanças
 
+## 1.8.9
+
+- **Idioma detectado na primeira abertura:** o app lê o idioma do aparelho (o navegador do app o repassa) e já abre em português, espanhol ou inglês, o que combinar com a primeira preferência aceita. Idiomas sem tradução abrem em inglês. A escolha fica gravada e a seleção de idioma em Ajustes já mostra o idioma detectado; depois disso, vale sempre o que a pessoa escolher em Ajustes. Quem já tinha escolhido o idioma antes não muda.
+- Na tela do receptor de TV, "Sair do modo receptor" virou "Cancelar".
+
 ## 1.8.8
 
 - **Receptor de TV pareado por código.** Uma TV ou caixa Android com o Equinox instalado agora pode receber o que o celular transmite, sem depender de Chromecast nem de DLNA. Funciona para qualquer conteúdo baseado em link (arquivos de vídeo, HLS, YouTube, Odysee, Vimeo, Dailymotion, OK.ru, Internet Archive): o celular manda só o link e a TV o abre com o próprio player.

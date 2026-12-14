@@ -116,8 +116,8 @@ def route(r):
         return r.fulfill(body="<body style='background:#222;color:#999;font:14px sans-serif;text-align:center;padding-top:80px'>player externo (simulado)", content_type="text/html")
     return r.abort()
 
-def start(browser, init=None, ui="pt"):
-    context = browser.new_context(viewport={"width": 390, "height": 844}, device_scale_factor=2, is_mobile=True, has_touch=True)
+def start(browser, init=None, ui="pt", locale=None):
+    context = browser.new_context(viewport={"width": 390, "height": 844}, device_scale_factor=2, is_mobile=True, has_touch=True, **({"locale": locale} if locale else {}))
     context.grant_permissions(["clipboard-read", "clipboard-write"], origin=ORIGIN)
     context.route("**/*", route)
     context.route_web_socket("**/*", relay)
@@ -1541,11 +1541,23 @@ with sync_playwright() as p:
     page.get_by_role("button", name="Novo código").click()
     page.wait_for_function("(old) => document.querySelector('.receiver-code').textContent !== old", arg=first)
     page.screenshot(path=SHOTS / "28-receptor-tv.png")
-    page.get_by_role("button", name="Sair do modo receptor").click()
+    page.get_by_role("button", name="Cancelar").click()
     expect(page.get_by_role("button", name="Entrar com Amber")).to_be_visible()
     expect(page.get_by_role("button", name="Usar este aparelho como receptor de TV")).to_be_visible()
     ok("modo receptor: mostra o código, troca de código e volta ao app normal")
     context.close()
+
+    # ---------- Idioma na primeira abertura: o do aparelho; depois, a escolha da pessoa ----------
+    for locale, button, saved in (("pt-BR", "Entrar com Amber", "pt"), ("es-MX", "Iniciar sesión con Amber", "es"), ("fr-FR", "Sign in with Amber", "en")):
+        context, page = start(browser, ui=None, locale=locale)
+        expect(page.get_by_role("button", name=button)).to_be_visible()
+        assert page.evaluate("localStorage.getItem('equinox:uiLanguage')") == f'"{saved}"', locale
+        context.close()
+    context, page = start(browser, ui=None, locale="pt-BR")
+    page.evaluate("localStorage.setItem('equinox:uiLanguage', '\"en\"')"); page.reload()
+    expect(page.get_by_role("button", name="Sign in with Amber")).to_be_visible()   # a escolha feita em Ajustes vale mais que o idioma do aparelho
+    context.close()
+    ok("idioma: o do aparelho na primeira abertura (pt, es; outro cai no inglês) e a escolha da pessoa prevalece")
 
     # ---------- Receptor de ponta a ponta: a TV e o celular falam pelos relays ----------
     tv_context, tv = start(browser, init=lambda pg: pg.add_init_script("try { if (!localStorage.getItem('equinox:mode')) localStorage.setItem('equinox:mode', 'receiver'); } catch {}"))

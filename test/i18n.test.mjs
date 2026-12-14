@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { PT } from '../src/core/i18n-pt.js';
 import { ES } from '../src/core/i18n-es.js';
-import { t, setUiLanguage, uiLanguage } from '../src/core/i18n.js';
+import { t, setUiLanguage, uiLanguage, detectUiLanguage } from '../src/core/i18n.js';
 import { CATEGORIES, FORMAT_SINGULAR, STYLE_SINGULAR } from '../src/core/video-event.js';
 import { LANGUAGES } from '../src/core/languages.js';
 import { ARCHIVE_SHELVES } from '../src/core/archive-search.js';
@@ -53,4 +53,15 @@ test('i18n: inglês é o padrão, português é opcional e idioma desconhecido v
   assert.equal(t('Settings'), 'Ajustes');
   assert.equal(t('Published by {name}', { name: '$& {x}' }), 'Publicado por $& {x}');
   assert.equal(setUiLanguage('xx'), 'en');
+});
+
+test('idioma do aparelho: a primeira preferência aceita vale; outras caem no inglês', () => {
+  assert.equal(detectUiLanguage(['pt-BR', 'en-US']), 'pt');
+  assert.equal(detectUiLanguage(['fr-FR', 'es-419', 'en']), 'es');
+  assert.equal(detectUiLanguage(['PT_pt']), 'pt');
+  assert.equal(detectUiLanguage(['en-GB', 'pt-BR']), 'en');
+  assert.equal(detectUiLanguage(['fr-FR', 'de']), 'en');
+  assert.equal(detectUiLanguage([]), 'en');
+  assert.equal(detectUiLanguage(undefined), 'en');
+  assert.equal(detectUiLanguage('es-AR'), 'es');
 });

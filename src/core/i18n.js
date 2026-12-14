@@ -5,6 +5,15 @@ import { ES } from './i18n-es.js';
 export const UI_LANGUAGES = { en: 'English', pt: 'Português', es: 'Español' };
 let current = 'en';
 
+/** O idioma da interface para uma lista de preferências do aparelho ou do navegador ("pt-BR", "es-419", "en-US"...). */
+export function detectUiLanguage(preferred) {
+  for (const tag of Array.isArray(preferred) ? preferred : [preferred]) {
+    const primary = String(tag || '').toLowerCase().split(/[-_]/)[0];
+    if (Object.hasOwn(UI_LANGUAGES, primary)) return primary;
+  }
+  return 'en';
+}
+
 export function setUiLanguage(code) {
   current = Object.hasOwn(UI_LANGUAGES, code) ? code : 'en';
   return current;

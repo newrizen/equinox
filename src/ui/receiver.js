@@ -92,7 +92,7 @@ export function showReceiver(root, nav) {
       phones.length ? h('section', null, h('h2', null, t('Paired phones')), phones.map(forget)) : null,
       h('div', { class: 'actions even' },
         h('button', { type: 'button', class: 'btn', id: 'receiver-new', onclick: () => receiver.renew() }, t('New code')),
-        h('button', { type: 'button', class: 'btn ghost', onclick: () => setReceiverMode(false) }, t('Leave receiver mode'))),
+        h('button', { type: 'button', class: 'btn ghost', onclick: () => setReceiverMode(false) }, t('Cancel'))),
     ].filter(Boolean));
   }
 

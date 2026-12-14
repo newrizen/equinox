@@ -27,7 +27,7 @@ import { DEFAULT_RELAYS, normalizeRelay } from '../core/relays.js';
 import { SOURCE_LABELS, parseSource, safeHttpsUrl } from '../core/sources.js';
 import { STREMSTR_TAG, STREMSTR_RELAYS, SEARCH_RELAYS } from '../core/selection.js';
 import { ARCHIVE_SHELVES, archiveSearchUrl, archiveDocToItem } from '../core/archive-search.js';
-import { t, setUiLanguage, uiLanguage, UI_LANGUAGES } from '../core/i18n.js';
+import { t, setUiLanguage, uiLanguage, detectUiLanguage, UI_LANGUAGES } from '../core/i18n.js';
 import { buildRepost } from '../core/social.js';
 import { AMOUNTS, fetchPayParams, buildZapRequest, requestInvoice, parseNwc, payWithNwc } from '../core/lightning.js';
 import { buildProfileEvent, profileForm, parseProfile, latestEvent, lightningTarget } from '../core/profile.js';
@@ -58,7 +58,13 @@ function applyUiLanguage(code) {
   const language = setUiLanguage(code);
   document.documentElement.lang = language === 'pt' ? 'pt-BR' : language;
 }
-applyUiLanguage(load('uiLanguage', 'en'));
+// Na primeira abertura, vale o idioma do aparelho (o navegador do app o repassa); depois, a escolha da pessoa em Ajustes.
+{
+  const chosen = load('uiLanguage', null);
+  const language = Object.hasOwn(UI_LANGUAGES, chosen) ? chosen : detectUiLanguage(navigator.languages?.length ? navigator.languages : [navigator.language]);
+  if (chosen === null) save('uiLanguage', language);
+  applyUiLanguage(language);
+}
 
 let signer = null;
 let stack = [{ name: 'login' }];

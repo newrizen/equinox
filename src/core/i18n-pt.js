@@ -369,7 +369,6 @@ export const PT = {
   'Paired phones': 'Celulares pareados',
   'Forget': 'Esquecer',
   'New code': 'Novo código',
-  'Leave receiver mode': 'Sair do modo receptor',
   'Use this device as a TV receiver': 'Usar este aparelho como receptor de TV',
   'TV receiver': 'Receptor de TV',
   'Use this device (a TV or Android box) to play what your phone casts. It shows a code to pair; the phone only sends links.': 'Use este aparelho (uma TV ou caixa Android) para tocar o que o celular transmite. Ele mostra um código para parear; o celular só envia links.',

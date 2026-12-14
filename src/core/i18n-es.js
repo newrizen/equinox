@@ -501,7 +501,6 @@ export const ES = {
   'Paired phones': 'Móviles vinculados',
   'Forget': 'Olvidar',
   'New code': 'Código nuevo',
-  'Leave receiver mode': 'Salir del modo receptor',
   'Use this device as a TV receiver': 'Usar este dispositivo como receptor de TV',
   'TV receiver': 'Receptor de TV',
   'Use this device (a TV or Android box) to play what your phone casts. It shows a code to pair; the phone only sends links.': 'Usa este dispositivo (una TV o caja Android) para reproducir lo que transmite el móvil. Muestra un código para vincular; el móvil solo envía enlaces.',
