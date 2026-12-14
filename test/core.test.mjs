@@ -80,7 +80,7 @@ test('publicar e ler de volta (série com várias fontes)', () => {
   assert.equal(item.category, 'anime');
   assert.deepEqual([item.series, item.season, item.episode], ['Minha Série', 1, 2]);
   assert.deepEqual(item.sources.map((s) => s.type), ['youtube', 'pomf']);
-  assert.ok(item.tags.includes('ação'));
+  assert.ok(item.tags.includes('acao') && !item.tags.includes('ação'));
 });
 
 test('selo de conteúdo livre: opcional e preservado na leitura', () => {
@@ -479,4 +479,14 @@ test('medalhas: faixa (1 a 6) e lista de níveis', async () => {
   const { badgeLevel, BADGE_LEVELS } = await import('../src/core/badges.js');
   assert.deepEqual([0, 1, 10, 100, 1000, 10000, 100000].map(badgeLevel), [0, 1, 2, 3, 4, 5, 6]);
   assert.deepEqual(BADGE_LEVELS.map((x) => x.emoji), ['🥉', '🥈', '🥇', '🏅', '🎖️', '🏆']);
+});
+
+test('hashtags para navegar: sem acentos, sem as de uma letra, sem repetição; o evento publicado não muda', () => {
+  const ev = sign(buildVideoEvent({ title: 'Filme', category: 'filme', links: `https://youtu.be/${YT}`,
+    hashtags: 'ação acao àquele e é È a Z mecha-grande ça 2' }));
+  const item = parseVideoEvent(ev);
+  assert.deepEqual(item.tags.filter((tag) => !['equinox', 'filme'].includes(tag)), ['acao', 'aquele', 'mecha-grande', 'ca', '2']);
+  // As tags originais seguem no evento, e a edição as lê de lá.
+  assert.ok(ev.tags.some((tag) => tag[0] === 't' && tag[1] === 'ação'));
+  assert.ok(formFromEvent(ev).hashtags.includes('àquele'));
 });

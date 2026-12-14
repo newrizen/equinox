@@ -43,7 +43,11 @@ const all = (ev, name) => ev.tags.filter((t) => t[0] === name);
 const clip = (s, n) => String(s || '').slice(0, n);
 const toInt = (v) => (/^\d{1,5}$/.test(v || '') ? Number(v) : null);
 // "nome" e "#nome" são a mesma hashtag: guardada e lida sem o #.
-const hashtagsOf = (ev) => all(ev, 't').map((t) => clip(String(t[1] || '').replace(/^#+/, ''), 50).toLowerCase()).filter(Boolean);
+// Para navegar, a hashtag perde os acentos ("ação" e "acao" viram a mesma, "àquele" vira "aquele") e as de uma
+// letra só ("e", "é", "È"...) são descartadas. O evento publicado não muda: a edição lê as tags originais.
+export const plainTag = (text) => String(text || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+export const keepTag = (tag) => Boolean(tag) && !/^[a-z]$/.test(tag);
+const hashtagsOf = (ev) => [...new Set(all(ev, 't').map((t) => plainTag(clip(String(t[1] || '').replace(/^#+/, ''), 50))).filter(keepTag))];
 // O mesmo filtro adulto vale para vídeos NIP-71 e para posts.
 const isAdult = (ev, hashtags) => ev.tags.some((t) => t[0] === 'content-warning') || hashtags.some((t) => NSFW_TAGS.has(t));
 

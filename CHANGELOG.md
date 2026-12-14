@@ -1,5 +1,10 @@
 # Mudanças
 
+## 1.9.0
+
+- **Hashtags sem acentos:** ao navegar, as hashtags perdem os acentos ("ação" e "acao" viram a mesma, "àquele" vira "aquele"), então as variações deixam de gerar fileiras repetidas no Início e passam a aparecer juntas. A hashtag publicada não muda: o evento guarda o texto original e a edição da publicação o mostra como foi escrito.
+- **Hashtags de uma letra só** ("e", "é", "è", "E"...) deixam de aparecer (fileiras, botões da publicação e busca por hashtag).
+
 ## 1.8.9
 
 - **Idioma detectado na primeira abertura:** o app lê o idioma do aparelho (o navegador do app o repassa) e já abre em português, espanhol ou inglês, o que combinar com a primeira preferência aceita. Idiomas sem tradução abrem em inglês. A escolha fica gravada e a seleção de idioma em Ajustes já mostra o idioma detectado; depois disso, vale sempre o que a pessoa escolher em Ajustes. Quem já tinha escolhido o idioma antes não muda.
