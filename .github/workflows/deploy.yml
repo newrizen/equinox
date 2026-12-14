@@ -24,18 +24,19 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v6
 
-      - name: Setup Flutter
-        uses: subosito/flutter-action@v2
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
         with:
-          channel: stable
+          node-version: 22
+          cache: npm
 
       - name: Install dependencies
-        run: flutter pub get
+        run: npm ci
 
-      - name: Build Web
-        run: flutter build web --release --base-href /equinox/
+      - name: Build Equinox Web
+        run: npm run web
 
-      - name: Upload artifact
+      - name: Upload website
         uses: actions/upload-pages-artifact@v4
         with:
           path: build/web
@@ -43,6 +44,7 @@ jobs:
   deploy:
     needs: build
     runs-on: ubuntu-latest
+
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
