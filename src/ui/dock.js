@@ -222,8 +222,9 @@ export const dock = {
     const player = createPlayer(item, key, { onMode: () => { sendMode(); cast?.refresh(); } });
     cast = createCast({
       target: () => player.castTarget(),
-      pauseLocal: () => player.pause(),
-      resumeLocal: (at) => player.seek(at),
+      remoteTarget: () => player.remoteTarget(),
+      pauseLocal: () => player.suspend(),
+      resumeLocal: (at) => player.resume(at),
       onChange: () => schedule(),
     });
     current = { player, key, item, signature, cast, windowed: false };

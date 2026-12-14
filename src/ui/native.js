@@ -206,6 +206,10 @@ export const bridge = {
   setSecureScreen: (on) => native?.setSecureScreen(token, on),
   /** "none", "video" ou "embed": permite ao Android sair do app em janela flutuante. */
   /** Há som saindo do aparelho? (Para saber se um player de terceiros, que não diz nada, está tocando. Fora do app, não há como saber: vale "sim".) */
+  /** TV (ou caixa que se anuncia como TV): o app abre como receptor. */
+  isTelevision: () => Boolean(native?.isTelevision?.(token)),
+  /** Receptor ligado: tela acesa e vídeo que começa sozinho. */
+  setReceiver: (on) => native?.setReceiver?.(token, Boolean(on)),
   audioActive: () => (native?.audioActive ? Boolean(native.audioActive(token)) : true),
   setPlayback: (mode) => { if (native) native.setPlayback?.(token, mode); else keepAwake(mode === 'video' || mode === 'embed'); },
   async copyText(text) {

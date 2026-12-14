@@ -7,6 +7,7 @@ import { load, save } from './store.js';
 import { dock } from './dock.js';
 import { Catalog, blockPosts, blockedPosts, groupSeries, keyOf, seriesKey, compareEpisodes } from '../core/catalog.js';
 import { tvButton } from './tvlink.js';
+import { receiverMode, setReceiverMode, showReceiver, receiverBack } from './receiver.js';
 import { createProfileStore, avatar, picture, setBadgeSource, refreshBadges, markMedal } from './profiles.js';
 import { BADGE_LEVELS, badgeFor, badgeLevel, donorTotals } from '../core/badges.js';
 import { donationTotals, rankByDonations } from '../core/engagement.js';
@@ -501,6 +502,7 @@ function tab(name) {
   leaving(() => { stack = name === 'home' ? [{ name }] : [{ name: 'home' }, { name }]; render(); window.scrollTo(0, 0); });
 }
 function back() {
+  if (receiverBack()) return true;
   // Com a pergunta aberta, "voltar" do Android é o mesmo que "Não".
   if (leaveDialog) { leaveDialog.close(); return true; }
   if (stack.length < 2) return false;
@@ -1064,7 +1066,8 @@ const screens = {
       h('button', { class: 'btn wide', onclick: () => go('create') }, t('Create account with Amber')),
       h('form', { onsubmit: withNsec }, input, h('button', { class: 'btn wide', type: 'submit' }, t('Sign in with nsec'))),
       h('p', { class: 'hint' }, t('The nsec is encrypted with the Android Keystore and stays only on this device.')),
-      state.adding ? null : h('button', { class: 'btn ghost wide', onclick: () => activate(null) }, t('Browse without signing in')));
+      state.adding ? null : h('button', { class: 'btn ghost wide', onclick: () => activate(null) }, t('Browse without signing in')),
+      state.adding ? null : h('button', { class: 'btn ghost wide', onclick: () => setReceiverMode(true) }, t('Use this device as a TV receiver')));
   },
 
   // O NIP-55 não permite pedir a criação de uma conta: ela é criada dentro do Amber.
@@ -1809,6 +1812,9 @@ const screens = {
       } }, input, h('button', { class: 'btn', type: 'submit' }, t('Add'))),
       h('button', { class: 'btn ghost', onclick: () => setRelays([...DEFAULT_RELAYS]) }, t('Restore default relays')),
       nwcSettings(),
+      bridge.isAndroid ? h('section', null, h('h2', null, t('TV receiver')),
+        h('p', { class: 'muted' }, t('Use this device (a TV or Android box) to play what your phone casts. It shows a code to pair; the phone only sends links.')),
+        h('button', { class: 'btn ghost wide', onclick: () => setReceiverMode(true) }, t('Use this device as a TV receiver'))) : null,
       h('h2', null, t('About')),
       h('p', { class: 'muted' }, t('Equinox {version}, free software under GPL-3.0-or-later. The app does not host videos and has no server of its own: content comes from the relays and sources you access.', { version: __APP_VERSION__ })),
       equinoxSupport(),
@@ -2030,6 +2036,8 @@ function showLogin() {
 }
 
 function boot() {
+  // TV (ou aparelho escolhido como receptor): sem login nem catálogo, só o código e o player.
+  if (receiverMode()) { showReceiver(root, nav); return; }
   try {
     accounts = normalizeStore(bridge.loadSession(), (nsec) => new LocalSigner(nsec).pubkey);
     const active = findAccount(accounts, accounts.active);

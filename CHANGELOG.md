@@ -1,5 +1,16 @@
 # Mudanças
 
+## 1.8.8
+
+- **Receptor de TV pareado por código.** Uma TV ou caixa Android com o Equinox instalado agora pode receber o que o celular transmite, sem depender de Chromecast nem de DLNA. Funciona para qualquer conteúdo baseado em link (arquivos de vídeo, HLS, YouTube, Odysee, Vimeo, Dailymotion, OK.ru, Internet Archive): o celular manda só o link e a TV o abre com o próprio player.
+  - **Na TV:** o app abre sozinho como receptor quando o aparelho se apresenta como TV. Em caixas que não se apresentam assim, use "Usar este aparelho como receptor de TV" (na tela de entrada ou em Ajustes). A tela mostra um código de 8 letras e números.
+  - **No celular:** botão de TV do Início, "Parear com código" e digitar o código. A TV pareada fica na lista e o celular transmite de novo sem código. O botão "Transmitir" da publicação passa a aparecer também para players de terceiros (YouTube etc.) quando a TV conectada é uma TV com Equinox; o player do celular é desligado enquanto a TV toca.
+  - **Controle remoto:** OK toca/pausa, esquerda e direita voltam e avançam 10 s, Voltar para o vídeo. A tela fica acesa e o vídeo começa sozinho.
+  - **Como funciona:** mensagens efêmeras e cifradas (NIP-44) pelos relays Nostr, com chaves próprias de cada aparelho (não a sua conta). Não precisa de domínio nem de servidor. O código vale um pareamento só e muda sozinho a cada 10 minutos (ou depois de 5 tentativas erradas); quem não está pareado é ignorado pela TV. Os celulares pareados podem ser esquecidos na tela da TV.
+  - Chromecast e DLNA continuam como antes; o código é uma terceira opção na lista do botão de TV.
+  - O app agora aparece na tela inicial de Android TV e não exige tela de toque.
+  - Aviso: não foi possível testar em uma TV ou caixa de verdade (nem na STV-2000); a ponta a ponta foi testada no navegador, com a TV e o celular falando por relays simulados.
+
 ## 1.8.7
 
 - Correção da 1.8.6: o teste de interface falhou no GitHub Actions porque as linhas do Início fora da tela deixavam de ser desenhadas (otimização `content-visibility`), e o teste não conseguia ler os cartões delas. A otimização foi retirada; o carregamento continua leve porque os 20 primeiros títulos de cada linha aparecem na hora e os demais entram quando o aparelho está livre.

@@ -286,3 +286,22 @@ body.pip #app, body.pip #nav, body.pip #toast { display:none; }
 .icon.tv-link { display:inline-flex; align-items:center; justify-content:center; color:var(--muted); border-radius:50%; }
 .icon.tv-link .ico { width:26px; height:26px; color:inherit; }
 .icon.tv-link.on { color:var(--sun); }
+
+/* Modo receptor (TV): tela do código e palco do vídeo, feitos para ler de longe e navegar pelo controle remoto. */
+.receiver { min-height:100vh; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:16px; padding:32px 6vw; text-align:center; }
+.receiver .logo { width:96px; height:96px; }
+.receiver h1 { margin:0; font-size:2rem; }
+.receiver p { max-width:34em; margin:0; font-size:1.15rem; }
+.receiver-code { font-size:clamp(1.9rem,8.5vw,5rem) !important; white-space:nowrap; font-weight:800; letter-spacing:.12em; color:var(--sun); font-variant-numeric:tabular-nums; }
+.receiver section { width:min(34em,100%); }
+.receiver .btn { min-height:56px; font-size:1.1rem; }
+.receiver .actions { display:flex; flex-wrap:wrap; justify-content:center; gap:12px; }
+.receiver :focus-visible { outline-width:4px; }
+.receiver-stage { position:fixed; inset:0; z-index:50; background:#000; display:flex; }
+.receiver-stage[hidden], .receiver[hidden], .receiver-osd[hidden] { display:none; }
+.receiver-stage .stage, .receiver-stage .stage > * { width:100%; height:100%; }
+.receiver-stage video { width:100%; height:100%; object-fit:contain; background:#000; }
+.receiver-stage iframe { width:100%; height:100%; border:0; }
+.receiver-osd { position:fixed; left:0; right:0; bottom:0; z-index:60; padding:18px 6vw; font-size:1.3rem; background:linear-gradient(transparent, rgba(0,0,0,.85)); color:#fff; }
+.code-input { width:100%; font-size:1.6rem; letter-spacing:.12em; text-align:center; text-transform:uppercase; }
+.follow-row .grow { flex:1; min-width:0; text-align:left; }

@@ -8,6 +8,8 @@ import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.database.Cursor;
+import android.app.UiModeManager;
+import android.content.res.Configuration;
 import android.media.AudioManager;
 import android.net.Uri;
 import android.view.WindowManager;
@@ -182,6 +184,24 @@ final class NativeBridge {
     public void setPlayback(String auth, String mode) {
         if (allowed(auth)) {
             activity.setPlayback(mode);
+        }
+    }
+
+    /** O aparelho é uma TV (ou caixa que se anuncia como TV)? Então o app abre como receptor. */
+    @JavascriptInterface
+    public boolean isTelevision(String auth) {
+        if (!allowed(auth)) {
+            return false;
+        }
+        UiModeManager ui = (UiModeManager) activity.getSystemService(Context.UI_MODE_SERVICE);
+        return ui != null && ui.getCurrentModeType() == Configuration.UI_MODE_TYPE_TELEVISION;
+    }
+
+    /** Receptor de TV ligado: tela acesa e vídeo que começa sozinho. */
+    @JavascriptInterface
+    public void setReceiver(String auth, boolean on) {
+        if (allowed(auth)) {
+            activity.setReceiver(on);
         }
     }
 

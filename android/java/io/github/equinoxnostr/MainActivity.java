@@ -69,6 +69,7 @@ public class MainActivity extends Activity {
     private volatile String playback = "none";
     private boolean playbackAwake;
     private boolean uploadAwake;
+    private boolean receiverAwake;
 
     /** Mantém a tela acesa enquanto um vídeo toca ou um envio está em andamento. */
     void setUploadAwake(boolean on) {
@@ -76,11 +77,23 @@ public class MainActivity extends Activity {
         updateScreenAwake();
     }
 
+    /** Modo receptor de TV: a tela fica acesa e o vídeo toca sozinho, sem toque na tela. */
+    void setReceiver(final boolean on) {
+        receiverAwake = on;
+        updateScreenAwake();
+        runOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                web.getSettings().setMediaPlaybackRequiresUserGesture(!on);
+            }
+        });
+    }
+
     private void updateScreenAwake() {
         runOnUiThread(new Runnable() {
             @Override
             public void run() {
-                if (playbackAwake || uploadAwake) {
+                if (playbackAwake || uploadAwake || receiverAwake) {
                     getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
                 } else {
                     getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);

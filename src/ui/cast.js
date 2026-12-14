@@ -4,6 +4,7 @@ import { bridge } from './native.js';
 import { t } from '../core/i18n.js';
 import { CastSession, DlnaSession, guessMime } from '../core/cast.js';
 import { pickDevice, tvLink } from './tvlink.js';
+import { remoteSession } from './remote.js';
 
 const clock = (seconds) => {
   const total = Math.max(0, Math.floor(seconds || 0));
@@ -14,9 +15,10 @@ const clock = (seconds) => {
 /**
  * Botão e controles da transmissão de um player. `target()` devolve o vídeo atual
  * ({ url, mime, title, at }) ou null quando a fonte não pode ser transmitida;
+ * `remoteTarget()` é o link para uma TV com o Equinox (serve também para players de terceiros);
  * `local` pausa a reprodução no celular e retoma de onde a TV parou.
  */
-export function createCast({ target, pauseLocal, resumeLocal, onChange }) {
+export function createCast({ target, remoteTarget = () => null, pauseLocal, resumeLocal, onChange }) {
   if (!bridge.cast) return null;
   let session = null;
   let deviceName = '';
@@ -33,7 +35,8 @@ export function createCast({ target, pauseLocal, resumeLocal, onChange }) {
   const bar = h('div', { class: 'cast-bar', hidden: true }, label, h('div', { class: 'cast-controls' }, back, toggle, ahead), position, stopButton);
 
   function refresh() {
-    const ok = Boolean(target());
+    // Uma TV com o Equinox abre o link por conta própria: toca até o que o celular não consegue transmitir.
+    const ok = tvLink.device()?.kind === 'remote' ? Boolean(remoteTarget() || target()) : Boolean(target());
     button.hidden = !ok || Boolean(session);
     hint.hidden = ok || Boolean(session);
   }
@@ -71,6 +74,11 @@ export function createCast({ target, pauseLocal, resumeLocal, onChange }) {
 
   function failure(error, device) {
     const reason = String(error?.message || '');
+    if (device.kind === 'remote') {
+      if (reason === 'remote:timeout') return t('The TV did not answer. Open Equinox on the TV (receiver mode) and check that both have internet.');
+      if (reason.startsWith('remote:tv-error')) return t('The TV could not open this link. Try another source.');
+      return t('The cast stopped: {reason}', { reason: t('connection lost') });
+    }
     if (reason === 'wifi') return t('Connect the phone to the same Wi-Fi network as the TV to cast.');
     if (reason.startsWith('source')) return t('The phone could not open this video. Try another source.');
     // O motivo técnico vai entre parênteses: ajuda a entender uma TV que não funciona.
@@ -92,9 +100,10 @@ export function createCast({ target, pauseLocal, resumeLocal, onChange }) {
 
   async function begin(device) {
     {
-      const media = target();
+      const remote = device.kind === 'remote';
+      const media = remote ? (remoteTarget() || target()) : target();
       if (!media) return;
-      const next = device.kind === 'cast' ? new CastSession(bridge.cast.transport) : new DlnaSession(bridge.cast.dlna(device.control));
+      const next = remote ? remoteSession(device) : device.kind === 'cast' ? new CastSession(bridge.cast.transport) : new DlnaSession(bridge.cast.dlna(device.control));
       session = next;
       deviceName = device.name;
       label.textContent = t('Connecting to {name}…', { name: deviceName });
@@ -106,12 +115,18 @@ export function createCast({ target, pauseLocal, resumeLocal, onChange }) {
       next.onClose = (reason) => { if (session === next) finish(reason); };
       let contacted = false;
       try {
-        // A TV não abre a fonte: o celular a busca e a entrega em http na rede local (CORS, https, cabeçalhos).
-        const host = device.kind === 'cast' ? device.host : new URL(device.control).hostname;
-        const served = await bridge.cast.serve(media.url, guessMime(media.url, media.mime), host);
-        if (session !== next) { bridge.cast.unserve(); return; }
-        contacted = true;
-        await next.start({ ...media, url: served.url, mime: served.mime, host: device.host, port: device.port });
+        if (remote) {
+          // A TV com o Equinox abre o link sozinha: nada passa pelo celular, só o endereço e os comandos.
+          contacted = true;
+          await next.start(media);
+        } else {
+          // A TV não abre a fonte: o celular a busca e a entrega em http na rede local (CORS, https, cabeçalhos).
+          const host = device.kind === 'cast' ? device.host : new URL(device.control).hostname;
+          const served = await bridge.cast.serve(media.url, guessMime(media.url, media.mime), host);
+          if (session !== next) { bridge.cast.unserve(); return; }
+          contacted = true;
+          await next.start({ ...media, url: served.url, mime: served.mime, host: device.host, port: device.port });
+        }
       } catch (error) {
         if (session !== next) return;
         next.onClose = () => {};
@@ -127,7 +142,7 @@ export function createCast({ target, pauseLocal, resumeLocal, onChange }) {
   }
 
   // Desligar a conexão (e só isso) encerra a transmissão em andamento. O fim do vídeo nunca desliga a conexão.
-  const unlisten = tvLink.onChange((device) => { if (!device && session) session.stop(); });
+  const unlisten = tvLink.onChange((device) => { if (!device && session) session.stop(); refresh(); });
 
   return {
     button,

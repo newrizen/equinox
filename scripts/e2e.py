@@ -29,12 +29,20 @@ for key, spec in {"capa": "gradients=s=600x200:c0=0x40306f:c1=0xffb347", "foto":
     subprocess.run(["ffmpeg", "-loglevel", "error", "-f", "lavfi", "-i", spec, "-frames:v", "1", str(out)], check=True)
     images[key] = out.read_bytes()
 
+live = []   # assinaturas abertas: (socket, id, filtros), para repassar na hora os eventos efêmeros do receptor
+
+def matches(f, ev):
+    if "kinds" in f and ev["kind"] not in f["kinds"]: return False
+    if "authors" in f and ev["pubkey"] not in f["authors"]: return False
+    return not any(k.startswith("#") and not any(t[0] == k[1:] and len(t) > 1 and t[1] in v for t in ev["tags"]) for k, v in f.items())
+
 def relay(ws):
     def on_message(raw):
         sent.append(raw)
         msg = json.loads(raw)
         if msg[0] == "REQ":
             sub, filters = msg[1], msg[2:]
+            live.append((ws, sub, filters))
             for ev in fx["events"] + published + injected:
                 for f in filters:
                     if "search" in f and f["search"].lower() not in ev["content"].lower(): continue
@@ -45,9 +53,18 @@ def relay(ws):
                            for k, v in f.items()): continue
                     ws.send(json.dumps(["EVENT", sub, ev])); break
             ws.send(json.dumps(["EOSE", sub]))
+        elif msg[0] == "CLOSE":
+            live[:] = [x for x in live if not (x[0] is ws and x[1] == msg[1])]
         elif msg[0] == "EVENT":
-            published.append(msg[1])
-            ws.send(json.dumps(["OK", msg[1]["id"], True, ""]))
+            ev = msg[1]
+            if ev["kind"] != 21777: published.append(ev)   # efêmero: não fica guardado, só é repassado
+            else:
+                for other, sub, filters in list(live):
+                    if any(matches(f, ev) for f in filters):
+                        try: other.send(json.dumps(["EVENT", sub, ev]))
+                        except Exception: pass
+            if ev["kind"] == 30777: published.append(ev)
+            ws.send(json.dumps(["OK", ev["id"], True, ""]))
     ws.on_message(on_message)
 
 def route(r):
@@ -1501,7 +1518,63 @@ with sync_playwright() as p:
     page.reload(); nav(page, "Início")
     expect(page.locator("button.tv-link")).to_have_attribute("aria-pressed", "false")
     ok("conexão com a TV: liga e fica ligada, transmite direto, o fim do vídeo não desliga, o botão desliga")
+    # Parear com código: a janela pede o código, recusa o que não tem 8 letras e números e avisa quando nenhuma TV o espera.
+    page.locator("button.tv-link").click()
+    page.get_by_role("button", name="Parear com código").click()
+    pair = page.get_by_role("dialog", name="Parear com código")
+    pair.get_by_label("Código mostrado na TV").fill("abc"); pair.get_by_role("button", name="Parear").click()
+    expect(pair).to_contain_text("Esse código não parece certo")
+    pair.get_by_label("Código mostrado na TV").fill("2222-2222"); pair.get_by_role("button", name="Parear").click()
+    expect(pair).to_contain_text("Nenhuma TV está esperando este código", timeout=15000)
+    pair.get_by_role("button", name="Cancelar").click()
+    expect(page.get_by_role("dialog")).to_have_count(0)
+    ok("parear com código: a janela valida o código e avisa quando nenhuma TV o espera")
     context.close()
+
+    # ---------- Modo receptor (TV): tela do código ----------
+    context, page = start(browser, init=lambda pg: pg.add_init_script("try { if (!localStorage.getItem('equinox:mode')) localStorage.setItem('equinox:mode', 'receiver'); } catch {}"))
+    expect(page.locator(".receiver h1")).to_contain_text("Equinox TV")
+    code = page.locator(".receiver-code")
+    expect(code).to_have_text(re.compile(r"^[2-9A-HJKMNP-Z]{4}-[2-9A-HJKMNP-Z]{4}$"))
+    expect(page.locator("#nav")).to_be_hidden(); expect(page.get_by_role("button", name="Entrar com Amber")).to_have_count(0)
+    first = code.inner_text()
+    page.get_by_role("button", name="Novo código").click()
+    page.wait_for_function("(old) => document.querySelector('.receiver-code').textContent !== old", arg=first)
+    page.screenshot(path=SHOTS / "28-receptor-tv.png")
+    page.get_by_role("button", name="Sair do modo receptor").click()
+    expect(page.get_by_role("button", name="Entrar com Amber")).to_be_visible()
+    expect(page.get_by_role("button", name="Usar este aparelho como receptor de TV")).to_be_visible()
+    ok("modo receptor: mostra o código, troca de código e volta ao app normal")
+    context.close()
+
+    # ---------- Receptor de ponta a ponta: a TV e o celular falam pelos relays ----------
+    tv_context, tv = start(browser, init=lambda pg: pg.add_init_script("try { if (!localStorage.getItem('equinox:mode')) localStorage.setItem('equinox:mode', 'receiver'); } catch {}"))
+    expect(tv.locator(".receiver-code")).to_have_text(re.compile(r"^[2-9A-Z]{4}-[2-9A-Z]{4}$"))
+    tv_code = tv.locator(".receiver-code").inner_text()
+    tv.wait_for_timeout(800)   # a TV publica o sinal do código nos relays
+    context, page = start(browser, cast_init)
+    page.get_by_label("Chave privada nsec").fill(fx["nsec"]); page.get_by_role("button", name="Entrar com nsec").click()
+    nav(page, "Início")
+    page.locator("button.tv-link").click()
+    page.get_by_role("button", name="Parear com código").click()
+    pair = page.get_by_role("dialog", name="Parear com código")
+    pair.get_by_label("Código mostrado na TV").fill(tv_code.lower()); pair.get_by_role("button", name="Parear").click()
+    expect(page.locator("#toast")).to_contain_text("Conectado a Equinox TV", timeout=15000)
+    expect(page.locator("button.tv-link")).to_have_attribute("aria-pressed", "true")
+    expect(tv.locator(".receiver")).to_contain_text("Celulares pareados")
+    assert tv.locator(".receiver-code").inner_text() != tv_code, "o código muda depois de usado"
+    card(page, "Anime Direto"); playing(page)
+    page.get_by_role("button", name="Transmitir para a TV").click()
+    expect(tv.locator(".receiver-stage")).to_be_visible(timeout=15000)
+    expect(page.locator(".cast-bar")).to_contain_text("Transmitindo para Equinox TV", timeout=15000)
+    assert page.evaluate("!window.calls.some(c => c[0] === 'serve')"), "a TV com o Equinox abre o link sozinha: o celular não serve o vídeo"
+    page.get_by_role("button", name="Parar a transmissão").click()
+    expect(tv.locator(".receiver-stage")).to_be_hidden(timeout=15000)
+    expect(tv.locator(".receiver-code")).to_be_visible()
+    nav(page, "Início")
+    expect(page.locator("button.tv-link")).to_have_attribute("aria-pressed", "true")   # parar a transmissão não desliga a conexão
+    ok("receptor: pareia por código, o celular manda o link, a TV toca e para")
+    context.close(); tv_context.close()
 
     # ---------- Medalha: janelinha de agradecimento ----------
     seed = json.dumps({fx["pubkey"]: 150})

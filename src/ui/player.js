@@ -27,6 +27,8 @@ export function createPlayer(item, itemKey, { onMode } = {}) {
   let generation = 0;
   let mode = 'none';
   let castSource = null;
+  let currentSource = null;
+  let parked = null; // iframe retirado enquanto a TV toca (volta, do começo, quando a transmissão termina)
 
   function report() {
     const next = video ? (!video.paused && !video.ended ? 'video' : 'video-paused') : (stage.querySelector('iframe') ? 'embed' : 'none');
@@ -136,6 +138,8 @@ export function createPlayer(item, itemKey, { onMode } = {}) {
   function select(index) {
     const source = item.sources[index];
     clear();
+    parked = null;
+    currentSource = source;
     files.replaceChildren();
     // O autor pode apontar uma página diferente do vídeo que está tocando.
     external.onclick = () => bridge.openExternal(item.originUrl || source.url);
@@ -161,6 +165,24 @@ export function createPlayer(item, itemKey, { onMode } = {}) {
     kind: () => (video ? 'video' : stage.querySelector('iframe') ? 'embed' : 'none'),
     /** O arquivo atual, se puder ser transmitido para a TV (players de terceiros não podem). */
     castTarget: () => (castSource ? { url: castSource.url(), mime: castSource.mime, title: item.title, at: video?.currentTime || 0 } : null),
+    /** O que mandar a uma TV com o Equinox: o link (do arquivo que toca, ou da fonte), para ela abrir por conta própria. */
+    remoteTarget() {
+      if (castSource) return { url: castSource.url(), mime: castSource.mime || '', title: item.title, at: video?.currentTime || 0 };
+      return currentSource?.url ? { url: currentSource.url, mime: '', title: item.title, at: 0 } : null;
+    },
+    /** Silencia o que toca aqui enquanto a TV toca: pausa o arquivo e desliga o player de terceiros (que não tem pausa). */
+    suspend() {
+      saveProgress();
+      video?.pause();
+      const frame = stage.querySelector('iframe');
+      if (frame) { parked = frame; frame.remove(); report(); }
+    },
+    resume(at) {
+      const frame = stage.querySelector('iframe');
+      if (!frame && parked) { stage.replaceChildren(parked); parked = null; report(); }
+      if (video && at > 0) video.currentTime = at;
+    },
+    video: () => video,
     seek: (at) => { if (video && at > 0) video.currentTime = at; },
     toggle: () => { if (video) { if (video.paused) video.play().catch(() => {}); else video.pause(); } },
   };
