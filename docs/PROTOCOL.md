@@ -160,7 +160,7 @@ O link copiado é `https://jumble.social/notes/<naddr>` (links do njump.me e do 
 A primeira tag `imeta` é a fonte preferida.
 
 
-Cada fonte vai em uma tag `imeta`. O NIP-71 prevê em `url` o arquivo de vídeo. Para YouTube, Odysee, Vimeo, Dailymotion, OK.ru e páginas do Internet Archive, o Equinox coloca o link da página em `url`, sem `m`, e repete o link em uma tag `r`. **Isso é uma convenção do Equinox:** outros clientes podem não tocar esses itens.
+Cada fonte vai em uma tag `imeta`. O NIP-71 prevê em `url` o arquivo de vídeo. Para YouTube, Odysee, Vimeo, Dailymotion, OK.ru, BitChute e páginas do Internet Archive, o Equinox coloca o link da página em `url`, sem `m`, e repete o link em uma tag `r`. **Isso é uma convenção do Equinox:** outros clientes podem não tocar esses itens.
 
 Na leitura, o app também aceita a tag `url`, tags `r` e, se nada disso existir, links no texto. Um arquivo sem extensão só é aceito quando o `imeta` informa um tipo de vídeo em `m`.
 

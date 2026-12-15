@@ -56,7 +56,7 @@ export function createUploadPanel({ targets, signer, copy, ownServers = async ()
   const note = h('p', { class: 'muted' });
   const custom = h('input', { type: 'url', autocapitalize: 'off', placeholder: 'https://…', 'aria-label': t('Server address'), value: load('mediaCustom', '') });
   custom.addEventListener('input', () => save('mediaCustom', custom.value.trim()));
-  const select = h('select', { 'aria-label': t('Media server') }, MEDIA_SERVERS.map((s) => h('option', { value: s.id }, s.id === 'custom' ? t(s.name) : s.name)));
+  const select = h('select', { 'aria-label': t('Media server') }, MEDIA_SERVERS.map((s) => h('option', { value: s.id }, t(s.name))));
   const saved = load('mediaServer', '');
   select.value = findServer(saved).id; // sem escolha anterior, o primeiro da lista
   // Servidores da lista da própria pessoa (kind 10063) entram como opções.

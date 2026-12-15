@@ -10,6 +10,7 @@ export const SOURCE_LABELS = {
   vimeo: 'Vimeo',
   dailymotion: 'Dailymotion',
   okru: 'OK.ru',
+  bitchute: 'BitChute',
   archive: 'Internet Archive',
   pomf: 'pomf',
   anondrop: 'AnonDrop',
@@ -132,6 +133,20 @@ function parseOkRu(url) {
   };
 }
 
+function parseBitchute(url) {
+  if (url.hostname.replace(/^www\./, '') !== 'bitchute.com') return undefined;
+  // O próprio BitChute explica o player incorporado: trocar "video" por "embed" no endereço do vídeo.
+  const found = /^\/(video|embed)\/([A-Za-z0-9_-]{6,20})\/?$/.exec(url.pathname);
+  if (!found) return null;
+  const id = found[2];
+  return {
+    type: 'bitchute', player: 'iframe', id,
+    url: `https://www.bitchute.com/video/${id}/`,
+    embed: `https://www.bitchute.com/embed/${id}/`,
+    thumb: '',
+  };
+}
+
 function parseArchive(url) {
   const host = url.hostname.replace(/^www\./, '');
   if (host !== 'archive.org' && !host.endsWith('.archive.org')) return undefined;
@@ -161,7 +176,7 @@ function parseArchive(url) {
 export function parseSource(raw, hint = {}) {
   const url = safeHttpsUrl(raw);
   if (!url) return null;
-  for (const parser of [parseYouTube, parseOdysee, parseVimeo, parseDailymotion, parseOkRu, parseArchive]) {
+  for (const parser of [parseYouTube, parseOdysee, parseVimeo, parseDailymotion, parseOkRu, parseBitchute, parseArchive]) {
     const result = parser(url);
     if (result !== undefined) return result;
   }

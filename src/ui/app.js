@@ -1633,7 +1633,7 @@ const screens = {
     const nsfw = h('input', { type: 'checkbox', checked: Boolean(form.nsfw), onchange: (e) => { form.nsfw = e.target.checked; (state.touched ||= new Set()).add('nsfw'); } });
     const free = h('input', { type: 'checkbox', checked: Boolean(form.free), onchange: (e) => { form.free = e.target.checked; (state.touched ||= new Set()).add('free'); } });
     const submit = h('button', { class: 'btn primary wide', type: 'submit' }, t(editing || wholeSeries ? 'Save changes' : 'Publish'));
-    const sourcesIntro = h('p', { class: 'muted' }, t('Paste links from YouTube, Vimeo, Dailymotion, OK.ru, Odysee, Internet Archive, pomf, AnonDrop or https video files, or upload your own to a media server.'));
+    const sourcesIntro = h('p', { class: 'muted' }, t('Paste links from YouTube, Vimeo, Dailymotion, OK.ru, BitChute, Odysee, Internet Archive, pomf, AnonDrop or https video files, or upload your own to a media server.'));
     preview();
     // O painel vive junto do rascunho: um redesenho não interrompe o envio em andamento.
     if (state.uploaderFor !== signer) {

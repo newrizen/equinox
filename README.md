@@ -46,6 +46,7 @@ Cliente **Nostr** para Android no formato de plataforma de **filmes, séries e a
 | Vimeo (inclusive não listado) | Player incorporado; o dono do vídeo pode bloquear a exibição em outros apps |
 | Dailymotion | Player incorporado |
 | OK.ru | Player incorporado; vídeos privados ou bloqueados não tocam |
+| BitChute | Player incorporado oficial (`/embed/`); o dono pode bloquear a exibição em outros apps |
 | Internet Archive | `<video>` com o arquivo escolhido pela API de metadados; player incorporado como reserva |
 | pomf (pomf2.lain.la) | `<video>` com o link direto |
 | AnonDrop (anondrop.net) | `<video>` com o link direto |

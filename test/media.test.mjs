@@ -63,8 +63,10 @@ test('categorias: formato e tipo separados, curtas e publicações antigas', () 
   assert.equal(formFromEvent(old([['episode', '3']])).category, 'serie');
 });
 
-test('envio: AnonDrop primeiro, depois pomf2, Primal logo depois, LiberMedia antes de "outro servidor"', () => {
-  assert.deepEqual(MEDIA_SERVERS.map((s) => s.id), ['anondrop', 'pomf2', 'primal', 'blossom.band', 'nostrcheck', 'nostrmedia', 'libermedia', 'custom']);
+test('envio: Primal primeiro; pomf2 e AnonDrop (externos) logo acima de "outro servidor"', () => {
+  assert.deepEqual(MEDIA_SERVERS.map((s) => s.id), ['primal', 'blossom.band', 'nostrcheck', 'nostrmedia', 'libermedia', 'pomf2', 'anondrop', 'custom']);
+  assert.deepEqual(MEDIA_SERVERS.filter((s) => s.warn).map((s) => s.name), ['Pomf - Lain.la (External)', 'AnonDrop (External)']);
+  assert.equal(MEDIA_SERVERS[0].name, 'Primal Blossom');
 });
 
 test('envio: Pomf não assina nada e manda o arquivo com nome genérico', async () => {
@@ -80,7 +82,7 @@ test('envio: Pomf não assina nada e manda o arquivo com nome genérico', async 
   await assert.rejects(run({ status: 413, text: JSON.stringify({ success: false, description: 'too big' }) }), /too large.*too big/);
   await assert.rejects(run({ status: 200, text: JSON.stringify({ success: true, files: [{ url: 'http://x.example/a.mp4' }] }) }), /https/);
   const before = sent.length;
-  await assert.rejects(run({}, { hasher: async () => ({ sha256: 'a'.repeat(64), size: 1024 ** 3 + 1 }) }), /1\.00 GB limit of pomf2/);
+  await assert.rejects(run({}, { hasher: async () => ({ sha256: 'a'.repeat(64), size: 1024 ** 3 + 1 }) }), /1\.00 GB limit of Pomf - Lain\.la/);
   assert.equal(sent.length, before);
   assert.equal(neutralName('sem-extensao', 'video/x-estranho'), 'equinox');
 });
@@ -95,7 +97,7 @@ test('upload: arquivo enviado sem extensão continua tocável e leva hash e tama
 });
 
 test('upload: servidores, tipos de arquivo e hash em pedaços', async () => {
-  assert.equal(MEDIA_SERVERS[0].id, 'anondrop');
+  assert.equal(MEDIA_SERVERS[0].id, 'primal');
   assert.ok(MEDIA_SERVERS.every((s) => s.id === 'custom' || s.url.startsWith('https://')));
   assert.equal(normalizeServer('midia.example/caminho?x=1'), 'https://midia.example');
   for (const bad of ['', 'http://midia.example', 'javascript:alert(1)', 'localhost', 'https://usuario:senha@midia.example']) assert.equal(normalizeServer(bad), null, bad);
@@ -225,4 +227,15 @@ test('envio: AnonDrop não assina, manda o campo "file" e aceita respostas em JS
   assert.deepEqual([sent[0].method, sent[0].url, sent[0].fileField, sent[0].fileName], ['POST', 'https://gcc.anondrop.net/upload', 'file', 'equinox.png']);
   await assert.rejects(run({ status: 200, text: 'ok' }), /Unreadable|https/);
   await assert.rejects(run({ status: 200, text: 'http://gcc.anondrop.net/x' }), /Unreadable|https/);
+});
+
+test('fontes: BitChute (página do vídeo ou /embed/) vira o player incorporado oficial', () => {
+  for (const link of ['https://www.bitchute.com/video/UGlrF9o9b-Q/', 'https://bitchute.com/video/UGlrF9o9b-Q', 'https://www.bitchute.com/embed/UGlrF9o9b-Q/']) {
+    const source = parseSource(link);
+    assert.deepEqual([source.type, source.player, source.id, source.url, source.embed],
+      ['bitchute', 'iframe', 'UGlrF9o9b-Q', 'https://www.bitchute.com/video/UGlrF9o9b-Q/', 'https://www.bitchute.com/embed/UGlrF9o9b-Q/'], link);
+  }
+  for (const link of ['https://www.bitchute.com/channel/exemplo/', 'https://www.bitchute.com/video/', 'https://www.bitchute.com/video/a/b/',
+    'http://www.bitchute.com/video/UGlrF9o9b-Q/', 'https://bitchute.com.exemplo.com/video/UGlrF9o9b-Q/', 'https://www.bitchute.com/video/curto/']) assert.equal(parseSource(link), null, link);
+  assert.equal(SOURCE_LABELS.bitchute, 'BitChute');
 });

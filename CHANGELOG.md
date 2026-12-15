@@ -1,5 +1,11 @@
 # Mudanças
 
+## 1.9.1
+
+- **Servidores de mídia:** o primeiro da lista (e o padrão) agora é o "Primal Blossom". "Pomf - Lain.la (Externo)" e "AnonDrop (Externo)" ficam logo acima de "Outro servidor". A nota do Primal Blossom informa que a estimativa é de suporte a uploads de mais de 3 GB por vídeo e que o armazenamento total por conta não pôde ser determinado. A nota do AnonDrop foi reescrita: não reproduz vídeos e imagens, é só para upload e download.
+- **BitChute:** links `bitchute.com/video/...` (e `/embed/...`) são aceitos e abrem no player incorporado oficial do BitChute dentro do Equinox. Não foi possível abrir o BitChute neste ambiente de desenvolvimento, então a reprodução real depende de o BitChute permitir a exibição incorporada, como a página de ajuda dele descreve.
+- **Espelho no ngit:** novo workflow `ngit mirror` copia a `main` e as tags do GitHub para o ngit a cada push, de forma automática. Configuração única descrita em `docs/NGIT.md`; sem ela, o trabalho avisa e termina sem erro.
+
 ## 1.9.0
 
 - **Hashtags sem acentos:** ao navegar, as hashtags perdem os acentos ("ação" e "acao" viram a mesma, "àquele" vira "aquele"), então as variações deixam de gerar fileiras repetidas no Início e passam a aparecer juntas. A hashtag publicada não muda: o evento guarda o texto original e a edição da publicação o mostra como foi escrito.

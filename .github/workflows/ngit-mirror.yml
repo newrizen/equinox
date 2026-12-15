@@ -1,0 +1,72 @@
+name: ngit mirror
+
+# Espelha o repositório do GitHub no ngit (Git sobre Nostr): a branch main a cada push e as tags v*.
+# Precisa de duas configurações no GitHub (veja docs/NGIT.md); sem elas o trabalho avisa e termina sem erro.
+#   secret   NGIT_NSEC    chave (nsec) dedicada, autorizada como mantenedora do repositório no ngit
+#   variable NGIT_REMOTE  endereço do repositório no ngit, como nostr://<npub>/<relay>/<identificador>
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ngit-mirror
+  cancel-in-progress: false
+
+jobs:
+  mirror:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Conferir a configuração
+        id: config
+        env:
+          NGIT_NSEC: ${{ secrets.NGIT_NSEC }}
+          NGIT_REMOTE: ${{ vars.NGIT_REMOTE }}
+        run: |
+          if [ -z "$NGIT_NSEC" ] || [ -z "$NGIT_REMOTE" ]; then
+            echo "::notice::Espelho ngit desligado: configure o segredo NGIT_NSEC e a variável NGIT_REMOTE (docs/NGIT.md)."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            case "$NGIT_REMOTE" in nostr://*) echo "ready=true" >> "$GITHUB_OUTPUT" ;;
+              *) echo "::error::NGIT_REMOTE deve começar com nostr://"; exit 1 ;; esac
+          fi
+
+      - uses: actions/checkout@v5
+        if: steps.config.outputs.ready == 'true'
+        with:
+          fetch-depth: 0
+
+      - name: Instalar o ngit
+        if: steps.config.outputs.ready == 'true'
+        uses: danconwaydev/setup-ngit@v3
+
+      - name: Entrar com a chave do espelho
+        if: steps.config.outputs.ready == 'true'
+        env:
+          NGIT_NSEC: ${{ secrets.NGIT_NSEC }}
+          NGIT_SECRET_STORAGE: file
+        run: |
+          set -euo pipefail
+          umask 077
+          printf '%s' "$NGIT_NSEC" > "$RUNNER_TEMP/ngit.key"
+          ngit --version
+          ngit account login --nsec-file "$RUNNER_TEMP/ngit.key" --local
+          rm -f "$RUNNER_TEMP/ngit.key"
+
+      - name: Enviar main e tags ao ngit
+        if: steps.config.outputs.ready == 'true'
+        env:
+          NGIT_REMOTE: ${{ vars.NGIT_REMOTE }}
+          NGIT_SECRET_STORAGE: file
+        run: |
+          set -euo pipefail
+          git remote add nostr "$NGIT_REMOTE"
+          # O checkout deixa HEAD solto quando o gatilho é uma tag; a main vem sempre do GitHub.
+          git fetch --no-tags origin main
+          git push nostr "origin/main:refs/heads/main"
+          git push nostr --tags

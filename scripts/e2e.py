@@ -1227,16 +1227,18 @@ with sync_playwright() as p:
     assert names[1:] == sorted(names[1:], key=lambda n: __import__("unicodedata").normalize("NFD", n).encode("ascii", "ignore").decode().lower()), names
     assert page.locator("label", has=country).bounding_box()["y"] > page.locator("label", has=kind).bounding_box()["y"], "o país vem depois do tipo"
     country.select_option(label="Brasil")
-    page.get_by_label("Links do vídeo").fill("https://vimeo.com/76979871/abc123def4\nhttps://dai.ly/x8abc12\nhttps://ok.ru/video/1234567890123")
-    expect(page.locator(".detected .ok")).to_have_count(3)
-    for label in ("Vimeo", "Dailymotion", "OK.ru"):
+    page.get_by_label("Links do vídeo").fill("https://vimeo.com/76979871/abc123def4\nhttps://dai.ly/x8abc12\nhttps://ok.ru/video/1234567890123\nhttps://www.bitchute.com/video/UGlrF9o9b-Q/")
+    expect(page.locator(".detected .ok")).to_have_count(4)
+    for label in ("Vimeo", "Dailymotion", "OK.ru", "BitChute"):
         expect(page.locator(".detected")).to_contain_text(label)
 
-    # AnonDrop é o primeiro e o padrão, com o aviso; pomf2 vem em seguida; Primal vem logo após o pomf2; LiberMedia fica antes de "Outro servidor".
+    # Primal Blossom é o primeiro e o padrão; Pomf e AnonDrop (externos) ficam logo acima de "Outro servidor".
     server = page.get_by_label("Servidor de mídia")
-    expect(server.locator("option")).to_have_text(["gcc.anondrop.net (AnonDrop)", "pomf2.lain.la", "Primal", "blossom.band (nostr.build)", "nostrcheck.me", "Nostrmedia", "LiberMedia", "Outro servidor"])
-    expect(server).to_have_value("anondrop")
-    expect(page.locator(".upload-panel p.notice").first).to_contain_text("não é um servidor do Nostr e pertence a terceiros")
+    expect(server.locator("option")).to_have_text(["Primal Blossom", "blossom.band (nostr.build)", "nostrcheck.me", "Nostrmedia", "LiberMedia", "Pomf - Lain.la (Externo)", "AnonDrop (Externo)", "Outro servidor"])
+    expect(server).to_have_value("primal")
+    expect(page.locator(".upload-panel p.muted").first).to_contain_text("Os limites são definidos pelo provedor. A estimativa atual é de que suporte uploads de mais de 3 GB por vídeo.")
+    server.select_option("anondrop")
+    expect(page.locator(".upload-panel p.notice").first).to_contain_text("AnonDrop não reproduz vídeos e imagens aqui, é só para upload e download.")
     video_input = page.locator('input[data-upload="video"]')
     video_input.set_input_files(str(clip))
     page.get_by_role("button", name="Enviar arquivo").click()
@@ -1245,7 +1247,7 @@ with sync_playwright() as p:
     assert sent_anon["method"] == "POST" and "authorization" not in sent_anon["headers"]
     if sent_anon["body"] is not None:
         assert b'name="file"; filename="equinox.webm"' in sent_anon["body"]
-    ok("AnonDrop primeiro, com aviso e envio sem assinatura")
+    ok("AnonDrop (Externo), com aviso e envio sem assinatura")
     uploads.clear()
     page.get_by_label("Links do vídeo").fill("")
     server.select_option("pomf2")
@@ -1259,9 +1261,9 @@ with sync_playwright() as p:
     assert sent_pomf["method"] == "POST" and "authorization" not in sent_pomf["headers"]
     if sent_pomf["body"] is not None:
         assert b'name="files[]"; filename="equinox.webm"' in sent_pomf["body"]
-    ok("pomf2 primeiro, com aviso de uso e envio sem assinatura")
+    ok("Pomf (Externo), com aviso de uso e envio sem assinatura")
     uploads.clear()
-    page.get_by_label("Links do vídeo").fill("https://vimeo.com/76979871/abc123def4\nhttps://dai.ly/x8abc12\nhttps://ok.ru/video/1234567890123")
+    page.get_by_label("Links do vídeo").fill("https://vimeo.com/76979871/abc123def4\nhttps://dai.ly/x8abc12\nhttps://ok.ru/video/1234567890123\nhttps://www.bitchute.com/video/UGlrF9o9b-Q/")
     server.select_option("libermedia")
 
     # LiberMedia: sem protocolo aberto, o app explica e oferece o site, sem assinar nem enviar.
@@ -1286,7 +1288,7 @@ with sync_playwright() as p:
     auth = json.loads(base64.b64decode(sent_video["headers"]["authorization"][6:]))
     assert auth["kind"] == 24242 and ["x", sha] in auth["tags"] and ["server", "blossom.band"] in auth["tags"] and node("verify", json.dumps(auth))
     expect(page.get_by_label("Título")).to_have_value("Rios do Brasil")
-    expect(page.locator(".detected .ok")).to_have_count(4)
+    expect(page.locator(".detected .ok")).to_have_count(5)
     ys = lambda loc: loc.first.bounding_box()["y"]
     assert ys(page.get_by_text("Cole links do YouTube")) < ys(page.locator(".upload-panel")) < ys(page.get_by_label("Capa (link https, opcional)")) < ys(page.get_by_label("Links do vídeo (um por linha; o primeiro é o preferido)")), "ordem: aviso e envio, capa, links"
     ok("publicar: aviso e envio de arquivos acima da capa, capa acima dos links")
@@ -1310,16 +1312,17 @@ with sync_playwright() as p:
     assert ["L", "ISO-3166-1"] in event["tags"] and ["l", "BR", "ISO-3166-1"] in event["tags"]
     assert any(t[0] == "imeta" and f"x {sha}" in t for t in event["tags"])
     expected = ["https://player.vimeo.com/video/76979871?h=abc123def4&playsinline=1&dnt=1",
-                "https://www.dailymotion.com/embed/video/x8abc12", "https://ok.ru/videoembed/1234567890123"]
+                "https://www.dailymotion.com/embed/video/x8abc12", "https://ok.ru/videoembed/1234567890123",
+                "https://www.bitchute.com/embed/UGlrF9o9b-Q/"]
     chips = page.locator(".player .chips button")
-    expect(chips).to_have_count(4)
+    expect(chips).to_have_count(5)
     for index, src in enumerate(expected):
         if index: chips.nth(index).click()
         expect(page.locator("iframe")).to_have_attribute("src", src)
         assert "allow-top-navigation" not in page.locator("iframe").get_attribute("sandbox")
-    chips.nth(3).click(); playing(page)
+    chips.nth(4).click(); playing(page)
     page.screenshot(path=SHOTS / "26-fontes-novas.png", full_page=True)
-    ok("publica documentário; Vimeo, Dailymotion, OK.ru e arquivo enviado abrem no player")
+    ok("publica documentário; Vimeo, Dailymotion, OK.ru, BitChute e arquivo enviado abrem no player")
 
     nav(page, "Início"); page.get_by_role("button", name="Documentários", exact=True).click()
     expect(page.get_by_role("heading", name="No Nostr")).to_be_visible()
@@ -1377,9 +1380,9 @@ with sync_playwright() as p:
     server = page.get_by_label("Servidor de mídia")
     expect(server).to_have_value("list:https://midia.minha.example", timeout=15000)
     expect(page.locator(".upload-panel")).to_contain_text("Da sua lista de servidores")
-    expect(server.locator("option").first).to_have_text("gcc.anondrop.net (AnonDrop)")
+    expect(server.locator("option").first).to_have_text("Primal Blossom")
     expect(server.locator("option").nth(1)).to_have_text("midia.minha.example")
-    expect(server.locator("option").nth(-2)).to_have_text("LiberMedia")
+    expect(server.locator("option").nth(-2)).to_have_text("AnonDrop (Externo)")
     page.locator('button[data-upload="video"]').click()
     expect(page.locator(".upload-status")).to_contain_text("ferias.mp4 · 70.0 MB")
     page.get_by_role("button", name="Enviar arquivo").click()

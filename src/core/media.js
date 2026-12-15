@@ -19,11 +19,7 @@ export const HTTP_AUTH_KIND = 27235;
 // "auto": o app pergunta ao servidor qual protocolo ele aceita.
 // As notas repetem o que cada serviço anunciava quando a versão foi feita; podem mudar.
 export const MEDIA_SERVERS = [
-  { id: 'anondrop', name: 'gcc.anondrop.net (AnonDrop)', url: 'https://gcc.anondrop.net', protocol: 'anondrop', warn: true,
-    note: 'AnonDrop is not a Nostr server and is run by a third party. Free files stay only while they are being used, so videos nobody watches may disappear, and uploads are scanned for malicious content. Equinox could not confirm the upload format with the service; if it fails, upload on the AnonDrop website and paste the link here.' },
-  { id: 'pomf2', name: 'pomf2.lain.la', url: 'https://pomf2.lain.la', protocol: 'pomf', maxBytes: 1024 ** 3, warn: true,
-    note: 'Please do not overdo uploads. The limit is 1 GB per file. This is not a Nostr server, so it is more likely to go offline.' },
-  { id: 'primal', name: 'Primal', url: 'https://blossom.primal.net', protocol: 'blossom', note: 'Limits are set by the provider.' },
+  { id: 'primal', name: 'Primal Blossom', url: 'https://blossom.primal.net', protocol: 'blossom', note: 'Limits are set by the provider. The current estimate is that it supports uploads of more than 3 GB per video. The total storage per account could not be determined.' },
   { id: 'blossom.band', name: 'blossom.band (nostr.build)', url: 'https://blossom.band', protocol: 'blossom',
     note: 'Its page announces free uploads of up to 20 MiB per file; larger files need a plan. Files with GPS data are rejected.' },
   { id: 'nostrcheck', name: 'nostrcheck.me', url: 'https://cdn.nostrcheck.me', protocol: 'blossom', note: 'Limits are set by the provider.' },
@@ -31,6 +27,10 @@ export const MEDIA_SERVERS = [
     note: 'Requires a paid plan. Direct uploads go up to 125 MB.' },
   { id: 'libermedia', name: 'LiberMedia', url: 'https://media.libernet.app', protocol: 'auto', site: 'https://media.libernet.app',
     note: 'LiberMedia\'s published app uploads through its own signed-in website, and Equinox has not confirmed that it accepts other apps. If it refuses, upload on its website and paste the link here.' },
+  { id: 'pomf2', name: 'Pomf - Lain.la (External)', url: 'https://pomf2.lain.la', protocol: 'pomf', maxBytes: 1024 ** 3, warn: true,
+    note: 'Please do not overdo uploads. The limit is 1 GB per file. This is not a Nostr server, so it is more likely to go offline.' },
+  { id: 'anondrop', name: 'AnonDrop (External)', url: 'https://gcc.anondrop.net', protocol: 'anondrop', warn: true,
+    note: 'AnonDrop is not a Nostr server and is run by a third party. AnonDrop does not play videos or images here; it is only for upload and download. Free files stay only while they are being used, so videos nobody watches may disappear, but uploads are scanned for malicious content.' },
   { id: 'custom', name: 'Other server', url: '', protocol: 'auto', note: 'Any Blossom or NIP-96 server.' },
 ];
 
@@ -221,7 +221,7 @@ export function neutralName(name, mime) {
 }
 
 export const tooLarge = (server, size) => (server.maxBytes && size > server.maxBytes
-  ? t('This file is larger than the {limit} limit of {name}.', { limit: formatSize(server.maxBytes), name: server.name })
+  ? t('This file is larger than the {limit} limit of {name}.', { limit: formatSize(server.maxBytes), name: t(server.name) })
   : '');
 
 const related = (a, b) => a === b || a.endsWith(`.${b}`) || b.endsWith(`.${a}`);

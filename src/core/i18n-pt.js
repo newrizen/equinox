@@ -245,8 +245,6 @@ export const PT = {
   'Language': 'Idioma', 'Not specified': 'Não informado',
   'Series name (use the same on every episode)': 'Nome da série (repita igual em todos os episódios)',
   'Season': 'Temporada', 'Episode': 'Episódio', 'Category': 'Categoria', 'Save changes': 'Salvar alterações', 'Edit post': 'Editar publicação',
-  'AnonDrop is not a Nostr server and is run by a third party. Free files stay only while they are being used, so videos nobody watches may disappear, and uploads are scanned for malicious content. Equinox could not confirm the upload format with the service; if it fails, upload on the AnonDrop website and paste the link here.':
-    'O AnonDrop não é um servidor do Nostr e pertence a terceiros. Arquivos gratuitos ficam só enquanto estão sendo usados, então vídeos que ninguém assiste podem sumir, e os envios são verificados contra conteúdo malicioso. O Equinox não conseguiu confirmar com o serviço o formato de envio; se falhar, envie pelo site do AnonDrop e cole o link aqui.',
   'Accepts YouTube, Odysee, Internet Archive, pomf, AnonDrop and https video files from Nostr media servers. Equinox publishes the link; it does not upload the file.':
     'Aceita YouTube, Odysee, Internet Archive, pomf, AnonDrop e arquivos de vídeo https de servidores de mídia do Nostr. O Equinox publica o link, não envia o arquivo.',
   'Changes saved on {count} relay(s).': 'Alterações salvas em {count} relay(s).', 'Published on {count} relay(s).': 'Publicado em {count} relay(s).',
@@ -372,6 +370,10 @@ export const PT = {
   'Use this device as a TV receiver': 'Usar este aparelho como receptor de TV',
   'TV receiver': 'Receptor de TV',
   'Use this device (a TV or Android box) to play what your phone casts. It shows a code to pair; the phone only sends links.': 'Use este aparelho (uma TV ou caixa Android) para tocar o que o celular transmite. Ele mostra um código para parear; o celular só envia links.',
+  'AnonDrop (External)': 'AnonDrop (Externo)',
+  'Pomf - Lain.la (External)': 'Pomf - Lain.la (Externo)',
+  'AnonDrop is not a Nostr server and is run by a third party. AnonDrop does not play videos or images here; it is only for upload and download. Free files stay only while they are being used, so videos nobody watches may disappear, but uploads are scanned for malicious content.': 'O AnonDrop não é um servidor do Nostr e pertence a terceiros. AnonDrop não reproduz vídeos e imagens aqui, é só para upload e download. Arquivos gratuitos ficam só enquanto estão sendo usados, então vídeos que ninguém assiste podem sumir, mas os envios são verificados contra conteúdo malicioso.',
+  'Limits are set by the provider. The current estimate is that it supports uploads of more than 3 GB per video. The total storage per account could not be determined.': 'Os limites são definidos pelo provedor. A estimativa atual é de que suporte uploads de mais de 3 GB por vídeo. Não foi possível determinar o armazenamento total de arquivos por conta.',
   'Users': 'Usuários', 'Title found': 'Título encontrado',
   'Nothing was found with this ID on the relays consulted.': 'Nada foi encontrado com este ID nos relays consultados.',
   'This ID exists, but it is not a title in the Equinox selection.': 'Este ID existe, mas não é um título da seleção do Equinox.',
@@ -385,8 +387,8 @@ export const PT = {
   'Server address': 'Endereço do servidor', 'Enter the https address of the media server.': 'Informe o endereço https do servidor de mídia.',
   'Upload video': 'Enviar vídeo', 'Upload cover image': 'Enviar capa', 'Upload picture': 'Enviar foto', 'Upload banner': 'Enviar imagem de capa',
   'Image uploaded. Tap "Save profile" to apply it.': 'Imagem enviada. Toque em "Salvar perfil" para aplicar.',
-  'Paste links from YouTube, Vimeo, Dailymotion, OK.ru, Odysee, Internet Archive, pomf, AnonDrop or https video files, or upload your own to a media server.':
-    'Cole links do YouTube, Vimeo, Dailymotion, OK.ru, Odysee, Internet Archive, pomf, AnonDrop ou de arquivos de vídeo https, ou envie o seu a um servidor de mídia.',
+  'Paste links from YouTube, Vimeo, Dailymotion, OK.ru, BitChute, Odysee, Internet Archive, pomf, AnonDrop or https video files, or upload your own to a media server.':
+    'Cole links do YouTube, Vimeo, Dailymotion, OK.ru, BitChute, Odysee, Internet Archive, pomf, AnonDrop ou de arquivos de vídeo https, ou envie o seu a um servidor de mídia.',
   'Send file': 'Enviar arquivo', 'Cancel': 'Cancelar', 'Cancel upload': 'Cancelar envio', 'Copy': 'Copiar', 'Open {name}': 'Abrir {name}',
   'Recent uploads ({count})': 'Envios recentes ({count})', 'Upload finished.': 'Envio concluído.',
   'Upload finished. The link is in "Recent uploads".': 'Envio concluído. O link está em "Envios recentes".',
