@@ -1,5 +1,12 @@
 # Mudanças
 
+## 1.9.2
+
+- **Player de transmissão:** os emojis ▶, ⏸, ⏪ e ⏩ foram trocados por ícones simples (tocar, pausar, voltar e avançar 10 s).
+- **Foto da conta** um pouco mais alta no topo (em todas as páginas), para ficar centralizada com a logo e o botão de conexão com a TV.
+- **Busca por fonte:** abaixo da barra de pesquisa, uma linha rolável com os botões Nostr, Internet Archive, BitChute e as demais fontes aceitas (YouTube, Odysee, Vimeo, Dailymotion, OK.ru, pomf e AnonDrop). Tocar em um mostra na hora tudo o que o Equinox tem com link daquela fonte, sem digitar; o texto, se houver, filtra ainda mais; tocar em outro troca a fonte e tocar no mesmo tira o filtro.
+- "Buscar também no Internet Archive" virou "Buscar mais do Internet Archive".
+
 ## 1.9.1
 
 - **Servidores de mídia:** o primeiro da lista (e o padrão) agora é o "Primal Blossom". "Pomf - Lain.la (Externo)" e "AnonDrop (Externo)" ficam logo acima de "Outro servidor". A nota do Primal Blossom informa que a estimativa é de suporte a uploads de mais de 3 GB por vídeo e que o armazenamento total por conta não pôde ser determinado. A nota do AnonDrop foi reescrita: não reproduz vídeos e imagens, é só para upload e download.

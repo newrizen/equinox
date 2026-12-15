@@ -873,10 +873,12 @@ function row(title, items) {
 }
 /** Foto da conta ativa, no canto do topo: leva à tela de contas. */
 const accountButton = () => (signer
-  ? h('button', { class: 'icon', 'aria-label': t('Switch account'), onclick: () => go('accounts') }, authorAvatar(signer.pubkey, ''))
+  ? h('button', { class: 'icon account', 'aria-label': t('Switch account'), onclick: () => go('accounts') }, authorAvatar(signer.pubkey, ''))
   : null);
 const header = (title) => h('header', { class: 'top' }, h('button', { class: 'icon', 'aria-label': t('Back'), onclick: back }, '‹'), h('h1', null, title));
 
+// Fontes de link aceitas, na ordem dos botões da busca: Nostr, Internet Archive e BitChute primeiro.
+const SEARCH_SOURCES = ['nostr', 'archive', 'bitchute', ...Object.keys(SOURCE_LABELS).filter((key) => !['nostr', 'archive', 'bitchute'].includes(key))];
 const visible = (opts = {}) => catalog.list({ showNsfw: settings.showNsfw, muted: settings.muted, language: settings.language, ...opts });
 const languageNotice = () => (settings.language
   ? t('Language filter on: {language} (change it in Settings).', { language: t(FILTER_LANGUAGES[settings.language]) }) : null);
@@ -1264,8 +1266,10 @@ const screens = {
     let generation = 0;
     const showText = () => {
       const q = (state.query || '').trim();
-      const found = q ? groupSeries(visible({ query: q })) : [];
-      results.replaceChildren(!q ? h('p', { class: 'muted' }, t('Search by title, series, synopsis, language, country or #tag. Find people by npub, @name or name@domain, and titles by note ID, nevent or naddr.'))
+      // A fonte escolhida lista tudo o que tem link dela, sem precisar digitar; o texto, se houver, filtra ainda mais.
+      const source = state.source || '';
+      const found = q || source ? groupSeries(visible({ query: q }).filter((item) => !source || item.sources.some((s) => s.type === source))) : [];
+      results.replaceChildren(!q && !source ? h('p', { class: 'muted' }, t('Search by title, series, synopsis, language, country or #tag. Find people by npub, @name or name@domain, and titles by note ID, nevent or naddr.'))
         : found.length ? grid(found) : h('p', { class: 'muted' }, t('No results in the videos loaded from the relays.')));
       if (settings.language) results.append(h('p', { class: 'muted' }, languageNotice()));
     };
@@ -1296,16 +1300,26 @@ const screens = {
         }
       }, 500);
     };
-    state.refresh = () => { if (state.textMode && (state.query || '').trim()) showText(); };
+    state.refresh = () => { if (state.textMode && ((state.query || '').trim() || state.source)) showText(); };
     const input = h('input', { type: 'search', placeholder: t('Title, #tag, npub, @name or note ID'), 'aria-label': t('Search'), autocapitalize: 'off', autocomplete: 'off', spellcheck: 'false', value: state.query || '', oninput: (e) => { state.query = e.target.value; archive.replaceChildren(archiveButton); run(); } });
     const archiveButton = h('button', { class: 'btn ghost wide', onclick: () => {
       const text = input.value.trim();
       if (!text || classifyQuery(text).type !== 'text') { toast(t('Type what to search for.')); return; }
       archive.replaceChildren(...Object.entries(ARCHIVE_SHELVES).flatMap(([key, s]) => [h('h2', null, `Internet Archive: ${t(s.label)}`), archiveShelf(key, text)]));
-    } }, t('Also search the Internet Archive'));
+    } }, t('Search more from the Internet Archive'));
     archive.append(archiveButton);
+    // Uma fonte por vez: tocar em outra troca; tocar na mesma tira o filtro.
+    const sources = h('div', { class: 'chips source-chips', role: 'group', 'aria-label': t('Source') });
+    const markSources = () => { for (const chip of sources.children) chip.setAttribute('aria-pressed', String((state.source || '') === chip.dataset.source)); };
+    for (const key of SEARCH_SOURCES) {
+      sources.append(h('button', { type: 'button', class: 'chip', 'data-source': key, 'aria-pressed': String((state.source || '') === key), onclick: () => {
+        state.source = state.source === key ? '' : key;
+        markSources();
+        run();
+      } }, SOURCE_LABELS[key]));
+    }
     run();
-    return h('div', null, h('header', { class: 'top' }, h('h1', null, t('Search')), accountButton()), input, results, archive);
+    return h('div', null, h('header', { class: 'top' }, h('h1', null, t('Search')), accountButton()), input, sources, results, archive);
   },
 
   user(state) {

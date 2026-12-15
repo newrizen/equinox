@@ -28,9 +28,9 @@ export function createCast({ target, remoteTarget = () => null, pauseLocal, resu
   const hint = h('p', { class: 'muted cast-hint', hidden: true }, t('This player cannot be cast from here. Open it at the source and use that service’s own app.'));
   const label = h('strong', { role: 'status' });
   const position = h('span', { class: 'muted' });
-  const toggle = h('button', { class: 'btn', type: 'button', 'aria-label': t('Play or pause'), onclick: () => (session?.state === 'playing' ? session.pause() : session?.play()) }, '⏸');
-  const back = h('button', { class: 'btn', type: 'button', 'aria-label': t('Back 10 seconds'), onclick: () => session?.seek(session.position() - 10) }, '⏪ 10');
-  const ahead = h('button', { class: 'btn', type: 'button', 'aria-label': t('Forward 10 seconds'), onclick: () => session?.seek(session.position() + 10) }, '10 ⏩');
+  const toggle = h('button', { class: 'btn', type: 'button', 'aria-label': t('Play or pause'), onclick: () => (session?.state === 'playing' ? session.pause() : session?.play()) }, icon('pause'));
+  const back = h('button', { class: 'btn', type: 'button', 'aria-label': t('Back 10 seconds'), onclick: () => session?.seek(session.position() - 10) }, icon('rewind'), ' 10');
+  const ahead = h('button', { class: 'btn', type: 'button', 'aria-label': t('Forward 10 seconds'), onclick: () => session?.seek(session.position() + 10) }, '10 ', icon('forward'));
   const stopButton = h('button', { class: 'btn ghost', type: 'button', onclick: () => session?.stop() }, t('Stop casting'));
   const bar = h('div', { class: 'cast-bar', hidden: true }, label, h('div', { class: 'cast-controls' }, back, toggle, ahead), position, stopButton);
 
@@ -43,7 +43,7 @@ export function createCast({ target, remoteTarget = () => null, pauseLocal, resu
 
   function paint() {
     if (!session) return;
-    toggle.textContent = session.state === 'playing' || session.state === 'buffering' ? '⏸' : '▶';
+    toggle.replaceChildren(icon(session.state === 'playing' || session.state === 'buffering' ? 'pause' : 'play'));
     position.textContent = session.duration ? `${clock(session.position())} / ${clock(session.duration)}` : clock(session.position());
   }
 

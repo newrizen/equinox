@@ -214,7 +214,7 @@ export const PT = {
   '{count} episode': '{count} episódio', '{count} episodes': '{count} episódios',
 
   'No results in the videos loaded from the relays.': 'Nenhum resultado nos vídeos carregados dos relays.',
-  'Type what to search for.': 'Digite o que procurar.', 'Also search the Internet Archive': 'Buscar também no Internet Archive',
+  'Type what to search for.': 'Digite o que procurar.', 'Search more from the Internet Archive': 'Buscar mais do Internet Archive',
 
   // Página do vídeo e player
   '★ Favorited': '★ Favoritado', '☆ Favorite': '☆ Favoritar',
@@ -374,6 +374,7 @@ export const PT = {
   'Pomf - Lain.la (External)': 'Pomf - Lain.la (Externo)',
   'AnonDrop is not a Nostr server and is run by a third party. AnonDrop does not play videos or images here; it is only for upload and download. Free files stay only while they are being used, so videos nobody watches may disappear, but uploads are scanned for malicious content.': 'O AnonDrop não é um servidor do Nostr e pertence a terceiros. AnonDrop não reproduz vídeos e imagens aqui, é só para upload e download. Arquivos gratuitos ficam só enquanto estão sendo usados, então vídeos que ninguém assiste podem sumir, mas os envios são verificados contra conteúdo malicioso.',
   'Limits are set by the provider. The current estimate is that it supports uploads of more than 3 GB per video. The total storage per account could not be determined.': 'Os limites são definidos pelo provedor. A estimativa atual é de que suporte uploads de mais de 3 GB por vídeo. Não foi possível determinar o armazenamento total de arquivos por conta.',
+  'Source': 'Fonte',
   'Users': 'Usuários', 'Title found': 'Título encontrado',
   'Nothing was found with this ID on the relays consulted.': 'Nada foi encontrado com este ID nos relays consultados.',
   'This ID exists, but it is not a title in the Equinox selection.': 'Este ID existe, mas não é um título da seleção do Equinox.',
