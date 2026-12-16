@@ -17,7 +17,7 @@ import { createUploadPanel } from './uploader.js';
 import { userServers, SERVER_LIST_KIND } from '../core/media.js';
 import { classifyQuery, resolveNip05, profileMatches } from '../core/lookup.js';
 import { normalizeStore, upsertAccount, removeAccount, findAccount } from '../core/accounts.js';
-import { VIDEO_KINDS, CATEGORY_TAGS, CATEGORIES, COUNTRIES, FORMAT_SINGULAR, STYLE_SINGULAR, buildVideoEvent, parseVideoEvent, formFromEvent, isEditable, isSelected, addressOf, ignoredHashtags, redundantHashtags } from '../core/video-event.js';
+import { VIDEO_KINDS, linesOf, CATEGORY_TAGS, CATEGORIES, COUNTRIES, FORMAT_SINGULAR, STYLE_SINGULAR, buildVideoEvent, parseVideoEvent, formFromEvent, isEditable, isSelected, addressOf, ignoredHashtags, redundantHashtags } from '../core/video-event.js';
 import { planEpisodes, blocksFromItems, commonExtras, baseTitle, MAX_EPISODES } from '../core/episodes.js';
 import { LANGUAGES, languageText } from '../core/languages.js';
 import { FILTER_LANGUAGES, matchesLanguage } from '../core/language-filter.js';
@@ -877,8 +877,8 @@ const accountButton = () => (signer
   : null);
 const header = (title) => h('header', { class: 'top' }, h('button', { class: 'icon', 'aria-label': t('Back'), onclick: back }, '‹'), h('h1', null, title));
 
-// Fontes de link aceitas, na ordem dos botões da busca: Nostr, Internet Archive e BitChute primeiro.
-const SEARCH_SOURCES = ['nostr', 'archive', 'bitchute', ...Object.keys(SOURCE_LABELS).filter((key) => !['nostr', 'archive', 'bitchute'].includes(key))];
+// Fontes de link aceitas, na ordem dos botões da busca: Nostr, Internet Archive, Pomf e BitChute primeiro.
+const SEARCH_SOURCES = ['nostr', 'archive', 'pomf', 'bitchute', ...Object.keys(SOURCE_LABELS).filter((key) => !['nostr', 'archive', 'pomf', 'bitchute'].includes(key))];
 const visible = (opts = {}) => catalog.list({ showNsfw: settings.showNsfw, muted: settings.muted, language: settings.language, ...opts });
 const languageNotice = () => (settings.language
   ? t('Language filter on: {language} (change it in Settings).', { language: t(FILTER_LANGUAGES[settings.language]) }) : null);
@@ -980,8 +980,8 @@ async function publishEpisodes(form, base, existing, state, { byNumber = false, 
   if (!entries.length) throw new Error(t('Add at least one episode link.'));
   if (entries.length > MAX_EPISODES) throw new Error(t('At most 100 episodes at a time.'));
   const series = (form.series || form.title || '').trim();
-  const shared = (form.links || '').split(/\s+/).filter(Boolean);
-  const baseShared = new Set((base.links || '').split(/\s+/).filter(Boolean));
+  const shared = linesOf(form.links);
+  const baseShared = new Set(linesOf(base.links));
   const entryLinks = new Set(entries.map((entry) => entry.link));
   const titleChanged = form.title !== base.title;
   const stamp = now();
@@ -1000,7 +1000,7 @@ async function publishEpisodes(form, base, existing, state, { byNumber = false, 
       // Campo mexido na tela vale para todos os episódios, mesmo que o valor seja igual ao do primeiro (os demais podem diferir).
       for (const key of SET_FIELDS) if (form[key] !== base[key] || state.touched?.has(key)) fields[key] = form[key];
       if (!titleChanged) title = own.title;
-      const ownLinks = own.links.split(/\s+/).filter(Boolean);
+      const ownLinks = linesOf(own.links);
       // Fontes próprias ficam, menos as que são o episódio de outro (sobra de versões antigas com links embaralhados).
       if (ownLinks[0] === entry.link) kept = ownLinks.slice(1).filter((url) => !baseShared.has(url) && !entryLinks.has(url));
     }
@@ -1580,7 +1580,7 @@ const screens = {
     // Na edição, links que já estavam no evento continuam válidos mesmo sem extensão.
     const knownSources = editing ? parseVideoEvent(editing).sources : wholeSeries ? existing.flatMap((ev) => parseVideoEvent(ev).sources) : [];
     const preview = () => {
-      const lines = (form.links || '').split(/\s+/).filter(Boolean);
+      const lines = linesOf(form.links);
       detected.replaceChildren(...lines.map((link, index) => {
         const source = knownSources.find((s) => s.url === link) || parseSource(link, { mime: form.uploads?.[link]?.mime });
         const name = source ? SOURCE_LABELS[source.type] : t('Unsupported link');
@@ -1661,7 +1661,7 @@ const screens = {
       state.uploader = createUploadPanel({ signer, copy, ownServers: () => mediaServerList(signer.pubkey), targets: [
         { id: 'video', kind: 'video', label: t('Upload video'), done: finished((draft, result) => {
           draft.uploads = { ...draft.uploads, [result.url]: { mime: result.mime, sha256: result.sha256, size: result.size } };
-          const lines = (draft.links || '').split(/\s+/).filter(Boolean);
+          const lines = linesOf(draft.links);
           draft.links = [...new Set([...lines, result.url])].join('\n');
         }) },
         episodeEdit ? null : { id: 'cover', kind: 'image', label: t('Upload cover image'), done: finished((draft, result) => { draft.image = result.url; }) },

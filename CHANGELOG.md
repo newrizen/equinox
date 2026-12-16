@@ -1,5 +1,12 @@
 # Mudanças
 
+## 1.9.3
+
+- **Busca por fonte:** o botão **Pomf** (agora escrito assim, em todo o app) fica logo à direita de Internet Archive.
+- **Publicar, links:** os links só são separados por quebra de linha (Enter). Espaços dentro do endereço não quebram o link nem criam outros links (viram %20).
+- **Publicar, tipo:** "Curta-metragem" virou **Curta**; nova opção **Entrevista** logo abaixo de Documentário (também aparece como aba/fileira "Entrevistas" no início; classificada pelas hashtags entrevista, entrevistas, interview e interviews).
+- **Hashtags:** pontos saem ("." sozinho some; ".acao", "ac.ao" e "acao." viram "acao") e "ficção científica", com ou sem acento, vira "ficcaocientifica".
+
 ## 1.9.2
 
 - **Player de transmissão:** os emojis ▶, ⏸, ⏪ e ⏩ foram trocados por ícones simples (tocar, pausar, voltar e avançar 10 s).

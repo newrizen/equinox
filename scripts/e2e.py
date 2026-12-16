@@ -452,7 +452,7 @@ with sync_playwright() as p:
     # Botões de fonte: listam tudo o que tem link daquela fonte, sem digitar; o texto filtra mais; outro botão troca a fonte.
     box = page.get_by_label("Buscar", exact=True); box.fill("")
     sources = page.locator(".source-chips .chip")
-    assert sources.all_inner_texts()[:3] == ["Nostr", "Internet Archive", "BitChute"], sources.all_inner_texts()
+    assert sources.all_inner_texts()[:4] == ["Nostr", "Internet Archive", "Pomf", "BitChute"], sources.all_inner_texts()
     assert "YouTube" in sources.all_inner_texts() and "Odysee" in sources.all_inner_texts()
     page.locator(".source-chips .chip", has_text="Internet Archive").click()
     expect(page.locator(".card", has_text="Filme do Arquivo").first).to_be_visible()
@@ -471,7 +471,7 @@ with sync_playwright() as p:
     nav(page, "Início")
     ok("hashtags visíveis como pílulas, busca com # só em hashtags, e busca por sinopse e país")
     tabs = page.locator("#app .sticky-top > .chips").first.locator("button")
-    expect(tabs).to_have_text(["Tudo", "Filmes", "Séries", "Curtas", "Anime", "Animação", "Documentários", "Usuários", "Internet", "Clássicos"])
+    expect(tabs).to_have_text(["Tudo", "Filmes", "Séries", "Curtas", "Anime", "Animação", "Documentários", "Entrevistas", "Usuários", "Internet", "Clássicos"])
     for name in ("Documentários", "Internet", "Clássicos"):
         page.get_by_role("button", name=name, exact=True).click()
         expect(page.locator(".card", has_text="Clássico do Acervo")).to_be_visible()
@@ -588,7 +588,7 @@ with sync_playwright() as p:
     page.get_by_label("Qual idioma?").fill("Tupi")
     page.get_by_label("Links do vídeo").fill("https://video.nostr.build/curta.webm\nhttps://pomf2.lain.la/f/teste.webm\nhttps://youtu.be/dQw4w9WgXcQ")
     page.get_by_role("button", name="Tornar o link 2 preferido").click()
-    expect(page.locator(".detected li").first).to_contain_text("1. pomf (preferido)")
+    expect(page.locator(".detected li").first).to_contain_text("1. Pomf (preferido)")
     page.get_by_label("Link da fonte (opcional)").fill("https://exemplo.org/obra")
     page.get_by_label("Link oficial (opcional)").fill("https://oficial.example/obra")
     page.screenshot(path=SHOTS / "7-editar.png", full_page=True)
@@ -599,7 +599,7 @@ with sync_playwright() as p:
     d = lambda ev: [t[1] for t in ev["tags"] if t[0] == "d"]
     assert d(edited) == d(first_event) and edited["created_at"] > first_event["created_at"] and node("verify", json.dumps(edited))
     chips = page.locator(".player .chips button")
-    expect(chips).to_have_text(["pomf", "Nostr", "YouTube"])
+    expect(chips).to_have_text(["Pomf", "Nostr", "YouTube"])
     playing(page); assert "pomf2.lain.la" in page.locator("video").get_attribute("src")
     chips.nth(2).click(); expect(page.locator("iframe")).to_have_count(1)
     chips.nth(1).click(); playing(page); assert "nostr.build" in page.locator("video").get_attribute("src")
@@ -789,7 +789,7 @@ with sync_playwright() as p:
     page.get_by_role("button", name="Browse without signing in").click()
     expect(page.locator("#nav button")).to_contain_text(["Home", "Search", "Publish", "Favorites", "Settings"])
     expect(page.locator("#app .sticky-top > .chips").first.locator("button")).to_have_text(
-        ["All", "Movies", "Series", "Short films", "Anime", "Animation", "Documentaries", "Users", "Internet", "Classics"])
+        ["All", "Movies", "Series", "Short films", "Anime", "Animation", "Documentaries", "Interviews", "Users", "Internet", "Classics"])
     card(page, "Espelho Nostr")
     expect(page.get_by_text("Published by Autor Teste")).to_be_visible()
     expect(page.get_by_role("button", name="Donate Bitcoin")).to_be_visible()
@@ -1228,15 +1228,15 @@ with sync_playwright() as p:
     page.get_by_label("Chave privada nsec").fill(fx["nsec"]); page.get_by_role("button", name="Entrar com nsec").click()
     nav(page, "Publicar")
     categories = page.get_by_label("Categoria").locator("option")
-    expect(categories).to_have_text(["Filme", "Série", "Curta-metragem"])
+    expect(categories).to_have_text(["Filme", "Série", "Curta"])
     kind = page.get_by_label("Tipo (opcional)")
-    expect(kind.locator("option")).to_have_text(["Nenhum", "Anime", "Animação", "Documentário"])
+    expect(kind.locator("option")).to_have_text(["Nenhum", "Anime", "Animação", "Documentário", "Entrevista"])
     series_name = page.get_by_label("Nome da série (repita igual em todos os episódios)")
     expect(series_name).to_be_hidden()
     page.get_by_label("Categoria").select_option(label="Série")
     expect(series_name).to_be_visible()
     page.get_by_label("Título").fill("Rios do Brasil")
-    page.get_by_label("Categoria").select_option(label="Curta-metragem")
+    page.get_by_label("Categoria").select_option(label="Curta")
     expect(series_name).to_be_hidden()
     kind.select_option(label="Documentário")
     country = page.get_by_label("País de origem (opcional)")
@@ -1246,6 +1246,10 @@ with sync_playwright() as p:
     assert names[1:] == sorted(names[1:], key=lambda n: __import__("unicodedata").normalize("NFD", n).encode("ascii", "ignore").decode().lower()), names
     assert page.locator("label", has=country).bounding_box()["y"] > page.locator("label", has=kind).bounding_box()["y"], "o país vem depois do tipo"
     country.select_option(label="Brasil")
+    # Espaço dentro do endereço não quebra o link nem cria outro; só a quebra de linha separa links.
+    page.get_by_label("Links do vídeo").fill("https://pomf2.lain.la/f/meu video.mp4")
+    expect(page.locator(".detected .ok")).to_have_count(1)
+    expect(page.locator(".detected")).to_contain_text("Pomf")
     page.get_by_label("Links do vídeo").fill("https://vimeo.com/76979871/abc123def4\nhttps://dai.ly/x8abc12\nhttps://ok.ru/video/1234567890123\nhttps://www.bitchute.com/video/UGlrF9o9b-Q/")
     expect(page.locator(".detected .ok")).to_have_count(4)
     for label in ("Vimeo", "Dailymotion", "OK.ru", "BitChute"):

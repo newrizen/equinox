@@ -375,6 +375,7 @@ export const PT = {
   'AnonDrop is not a Nostr server and is run by a third party. AnonDrop does not play videos or images here; it is only for upload and download. Free files stay only while they are being used, so videos nobody watches may disappear, but uploads are scanned for malicious content.': 'O AnonDrop não é um servidor do Nostr e pertence a terceiros. AnonDrop não reproduz vídeos e imagens aqui, é só para upload e download. Arquivos gratuitos ficam só enquanto estão sendo usados, então vídeos que ninguém assiste podem sumir, mas os envios são verificados contra conteúdo malicioso.',
   'Limits are set by the provider. The current estimate is that it supports uploads of more than 3 GB per video. The total storage per account could not be determined.': 'Os limites são definidos pelo provedor. A estimativa atual é de que suporte uploads de mais de 3 GB por vídeo. Não foi possível determinar o armazenamento total de arquivos por conta.',
   'Source': 'Fonte',
+  'Interviews': 'Entrevistas', 'Interview': 'Entrevista',
   'Users': 'Usuários', 'Title found': 'Título encontrado',
   'Nothing was found with this ID on the relays consulted.': 'Nada foi encontrado com este ID nos relays consultados.',
   'This ID exists, but it is not a title in the Equinox selection.': 'Este ID existe, mas não é um título da seleção do Equinox.',
@@ -424,7 +425,7 @@ export const PT = {
   'Please do not overdo uploads. The limit is 1 GB per file. This is not a Nostr server, so it is more likely to go offline.':
     'Não exagere nos envios. O limite é de 1 GB por arquivo. Este não é um servidor do Nostr, por isso pode cair com mais facilidade.',
   'This file is larger than the {limit} limit of {name}.': 'Este arquivo é maior que o limite de {limit} do {name}.',
-  'None': 'Nenhum', 'Short films': 'Curtas', 'Short film': 'Curta-metragem', 'Type (optional)': 'Tipo (opcional)',
+  'None': 'Nenhum', 'Short films': 'Curtas', 'Short film': 'Curta', 'Type (optional)': 'Tipo (opcional)',
   'From your Nostr media server list.': 'Da sua lista de servidores de mídia no Nostr.',
   'File sent. Waiting for the server to answer…': 'Arquivo enviado. Aguardando a resposta do servidor…',
   'Technical details': 'Detalhes técnicos', 'Copy details': 'Copiar detalhes', 'Details copied.': 'Detalhes copiados.',

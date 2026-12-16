@@ -9,14 +9,15 @@ export const VIDEO_KINDS = [21, 22, 34235, 34236];
 // Rótulos em inglês; a interface traduz com t().
 // Um título tem um formato e, se for o caso, também um tipo (anime, animação ou documentário).
 export const FORMATS = { filme: 'Movies', serie: 'Series', curta: 'Short films' };
-export const STYLES = { anime: 'Anime', animacao: 'Animation', documentario: 'Documentaries' };
+export const STYLES = { anime: 'Anime', animacao: 'Animation', documentario: 'Documentaries', entrevista: 'Interviews' };
 export const CATEGORIES = { ...FORMATS, ...STYLES };
 export const FORMAT_SINGULAR = { filme: 'Movie', serie: 'TV series', curta: 'Short film' };
-export const STYLE_SINGULAR = { anime: 'Anime', animacao: 'Animation', documentario: 'Documentary' };
+export const STYLE_SINGULAR = { anime: 'Anime', animacao: 'Animation', documentario: 'Documentary', entrevista: 'Interview' };
 
 // Em cada grupo a ordem importa: um curta costuma ter também a tag "filme".
 export const CATEGORY_TAGS = {
   documentario: ['documentario', 'documentário', 'documentarios', 'documentários', 'documentary', 'documentaries'],
+  entrevista: ['entrevista', 'entrevistas', 'interview', 'interviews'],
   anime: ['anime', 'animes'],
   animacao: ['animacao', 'animação', 'animation', 'cartoon', 'cartoons'],
   serie: ['serie', 'series', 'série', 'séries', 'seriado', 'tvshow', 'tvseries'],
@@ -36,6 +37,9 @@ export function readCountry(tags) {
   return /^[A-Za-z]{2}$/.test(code) ? code.toUpperCase() : '';
 }
 
+/** Os links de um campo de texto: um por linha. Espaços dentro de uma linha fazem parte do endereço. */
+export const linesOf = (text) => String(text || '').split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+
 const NSFW_TAGS = new Set(['nsfw', 'porn', 'porno', 'hentai', 'xxx', 'adult', 'sex', 'nude', 'nudes']);
 
 const first = (ev, name) => ev.tags.find((t) => t[0] === name)?.[1];
@@ -45,7 +49,9 @@ const toInt = (v) => (/^\d{1,5}$/.test(v || '') ? Number(v) : null);
 // "nome" e "#nome" são a mesma hashtag: guardada e lida sem o #.
 // Para navegar, a hashtag perde os acentos ("ação" e "acao" viram a mesma, "àquele" vira "aquele") e as de uma
 // letra só ("e", "é", "È"...) são descartadas. O evento publicado não muda: a edição lê as tags originais.
-export const plainTag = (text) => String(text || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+// Pontos saem (".acao", "ac.ao" e "acao." viram "acao"; "." sozinho some) e "ficção científica" vira "ficcaocientifica".
+export const plainTag = (text) => String(text || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+  .replace(/\./g, '').replace(/ficcao[\s_-]*cientifica/g, 'ficcaocientifica');
 export const keepTag = (tag) => Boolean(tag) && !/^[a-z]$/.test(tag);
 const hashtagsOf = (ev) => [...new Set(all(ev, 't').map((t) => plainTag(clip(String(t[1] || '').replace(/^#+/, ''), 50))).filter(keepTag))];
 // O mesmo filtro adulto vale para vídeos NIP-71 e para posts.
@@ -254,7 +260,7 @@ export function buildVideoEvent(form, now = Math.floor(Date.now() / 1000), dTag 
   if (!title) throw new Error(t('Enter a title.'));
   const style = form.style || '';
   if (!Object.hasOwn(FORMATS, form.category) || (style && !Object.hasOwn(STYLES, style))) throw new Error(t('Choose a category.'));
-  const links = (form.links || '').split(/\s+/).filter(Boolean);
+  const links = linesOf(form.links);
   if (!links.length) throw new Error(t('Enter at least one video link.'));
 
   // Metadados que já existiam para cada link (mime, dimensão, espelhos...).

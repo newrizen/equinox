@@ -12,7 +12,7 @@ export const SOURCE_LABELS = {
   okru: 'OK.ru',
   bitchute: 'BitChute',
   archive: 'Internet Archive',
-  pomf: 'pomf',
+  pomf: 'Pomf',
   anondrop: 'AnonDrop',
   nostr: 'Nostr',
 };

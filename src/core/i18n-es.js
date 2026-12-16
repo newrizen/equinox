@@ -508,6 +508,7 @@ export const ES = {
   'AnonDrop is not a Nostr server and is run by a third party. AnonDrop does not play videos or images here; it is only for upload and download. Free files stay only while they are being used, so videos nobody watches may disappear, but uploads are scanned for malicious content.': 'AnonDrop no es un servidor de Nostr y lo gestiona un tercero. AnonDrop no reproduce videos ni imágenes aquí, solo sirve para subir y descargar. Los archivos gratuitos permanecen solo mientras se usan, así que los videos que nadie ve pueden desaparecer, pero las subidas se analizan en busca de contenido malicioso.',
   'Limits are set by the provider. The current estimate is that it supports uploads of more than 3 GB per video. The total storage per account could not be determined.': 'Los límites los fija el proveedor. Se estima que admite subidas de más de 3 GB por video. No se pudo determinar el almacenamiento total por cuenta.',
   'Source': 'Fuente',
+  'Interviews': 'Entrevistas', 'Interview': 'Entrevista',
   'Users': 'Usuarios',
   'Title found': 'Título encontrado',
   'Nothing was found with this ID on the relays consulted.': 'No se encontró nada con este ID en los relays consultados.',

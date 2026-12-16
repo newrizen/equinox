@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { generateSecretKey, getPublicKey, finalizeEvent, verifyEvent } from 'nostr-tools/pure';
 import * as nip19 from 'nostr-tools/nip19';
 import { parseSource, pickArchiveFiles } from '../src/core/sources.js';
-import { COUNTRIES, buildVideoEvent, parseVideoEvent, formFromEvent } from '../src/core/video-event.js';
+import { COUNTRIES, CATEGORIES, linesOf, buildVideoEvent, parseVideoEvent, formFromEvent } from '../src/core/video-event.js';
 import { languageText } from '../src/core/languages.js';
 import { naddrFor, shareLink } from '../src/core/share.js';
 import { Catalog, groupSeries, blockPosts } from '../src/core/catalog.js';
@@ -192,7 +192,7 @@ test('links do AnonDrop tocam como vídeo mesmo sem extensão; imagem não', () 
 
 test('rótulo pomf', async () => {
   const { SOURCE_LABELS } = await import('../src/core/sources.js');
-  assert.equal(SOURCE_LABELS.pomf, 'pomf');
+  assert.equal(SOURCE_LABELS.pomf, 'Pomf');
 });
 
 test('link original é separado das fontes de reprodução', () => {
@@ -291,8 +291,8 @@ test('trocar a categoria remove sinônimos que mudariam a classificação', () =
 });
 
 test('trocar a ordem muda a fonte preferida; kinds não endereçáveis não são editáveis', () => {
-  const prev = video({ links: `https://youtu.be/${YT} https://pomf2.lain.la/f/a.mp4` });
-  const swapped = edit(prev, { links: `https://pomf2.lain.la/f/a.mp4 https://www.youtube.com/watch?v=${YT}` });
+  const prev = video({ links: `https://youtu.be/${YT}\nhttps://pomf2.lain.la/f/a.mp4` });
+  const swapped = edit(prev, { links: `https://pomf2.lain.la/f/a.mp4\nhttps://www.youtube.com/watch?v=${YT}` });
   assert.deepEqual(parseVideoEvent(swapped).sources.map((s) => s.type), ['pomf', 'youtube']);
   const regular = sign({ kind: 21, created_at: 1, content: '', tags: [['title', 'x'], ['imeta', 'url https://a.example/v.mp4']] });
   assert.throws(() => edit(regular, {}), /não pode ser editado/);
@@ -489,4 +489,30 @@ test('hashtags para navegar: sem acentos, sem as de uma letra, sem repetição; 
   // As tags originais seguem no evento, e a edição as lê de lá.
   assert.ok(ev.tags.some((tag) => tag[0] === 't' && tag[1] === 'ação'));
   assert.ok(formFromEvent(ev).hashtags.includes('àquele'));
+});
+
+test('links: só a quebra de linha separa; espaço dentro do endereço fica no link', () => {
+  assert.deepEqual(linesOf('  https://a.org/x \r\n\nhttps://b.org/meu video.mp4\n  '), ['https://a.org/x', 'https://b.org/meu video.mp4']);
+  assert.deepEqual(linesOf(undefined), []);
+  const source = parseSource('https://pomf2.lain.la/f/meu video.mp4');
+  assert.equal(source.type, 'pomf');
+  assert.equal(source.url, 'https://pomf2.lain.la/f/meu%20video.mp4');
+  const ev = sign(buildVideoEvent({ title: 'Filme', category: 'filme', links: `https://pomf2.lain.la/f/meu video.mp4\nhttps://youtu.be/${YT}` }));
+  assert.deepEqual(parseVideoEvent(ev).sources.map((s) => s.type), ['pomf', 'youtube']);
+});
+
+test('entrevista é um tipo: classifica pelas hashtags e aparece como categoria', () => {
+  assert.equal(CATEGORIES.entrevista, 'Interviews');
+  const ev = sign(buildVideoEvent({ title: 'Conversa', category: 'filme', style: 'entrevista', links: `https://youtu.be/${YT}` }));
+  const item = parseVideoEvent(ev);
+  assert.equal(item.category, 'entrevista');
+  const tagged = parseVideoEvent({ ...ev, tags: [...ev.tags.filter((t) => t[0] !== 't'), ['t', 'Entrevistas']] });
+  assert.ok(['entrevista', 'filme'].includes(tagged.category));
+});
+
+test('hashtags: pontos saem e "ficção científica" vira ficcaocientifica', () => {
+  const ev = sign(buildVideoEvent({ title: 'Filme', category: 'filme', links: `https://youtu.be/${YT}`, hashtags: '. .acao ac.ao acao. a.' }));
+  ev.tags.push(['t', 'Ficção Científica'], ['t', 'ficcao-cientifica'], ['t', 'FICÇÃO.CIENTÍFICA']);
+  const tags = parseVideoEvent(ev).tags.filter((tag) => !['equinox', 'filme'].includes(tag));
+  assert.deepEqual(tags, ['acao', 'ficcaocientifica']);
 });
