@@ -29,10 +29,17 @@ export function createCast({ target, remoteTarget = () => null, pauseLocal, resu
   const label = h('strong', { role: 'status' });
   const position = h('span', { class: 'muted' });
   const toggle = h('button', { class: 'btn', type: 'button', 'aria-label': t('Play or pause'), onclick: () => (session?.state === 'playing' ? session.pause() : session?.play()) }, icon('pause'));
-  const back = h('button', { class: 'btn', type: 'button', 'aria-label': t('Back 10 seconds'), onclick: () => session?.seek(session.position() - 10) }, icon('rewind'), ' 10');
-  const ahead = h('button', { class: 'btn', type: 'button', 'aria-label': t('Forward 10 seconds'), onclick: () => session?.seek(session.position() + 10) }, '10 ', icon('forward'));
+  const back = h('button', { class: 'btn', type: 'button', 'aria-label': t('Back 10 seconds'), onclick: () => session?.seek(session.position() - 10) }, icon('rewind'), h('span', {}, '10'));
+  const ahead = h('button', { class: 'btn', type: 'button', 'aria-label': t('Forward 10 seconds'), onclick: () => session?.seek(session.position() + 10) }, h('span', {}, '10'), icon('forward'));
   const stopButton = h('button', { class: 'btn ghost', type: 'button', onclick: () => session?.stop() }, t('Stop casting'));
-  const bar = h('div', { class: 'cast-bar', hidden: true }, label, h('div', { class: 'cast-controls' }, back, toggle, ahead), position, stopButton);
+  // Volume da TV: só símbolos. Falha (TV sem controle de volume) vira um aviso.
+  const loud = (label, name, act) => h('button', { class: 'btn', type: 'button', 'aria-label': label, title: label,
+    onclick: () => { Promise.resolve(session && act(session)).then((ok) => { if (ok === false) toast(t('This TV does not allow volume control from here.')); }, () => {}); } }, icon(name));
+  const volume = h('div', { class: 'cast-volume' },
+    loud(t('Mute'), 'mute', (s) => s.mute?.()),
+    loud(t('Volume down'), 'volume-down', (s) => s.volume?.(-5)),
+    loud(t('Volume up'), 'volume-up', (s) => s.volume?.(5)));
+  const bar = h('div', { class: 'cast-bar', hidden: true }, label, h('div', { class: 'cast-controls' }, back, toggle, ahead), position, h('div', { class: 'cast-end' }, stopButton, volume));
 
   function refresh() {
     // Uma TV com o Equinox abre o link por conta própria: toca até o que o celular não consegue transmitir.

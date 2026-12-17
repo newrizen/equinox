@@ -343,6 +343,9 @@ final class CastTransport {
         }
     }
 
+    /** Endereço do controle de volume (RenderingControl) de cada TV, guardado ao descrevê-la: AVTransport -> RenderingControl. */
+    private static final java.util.Map<String, String> RENDERING = new java.util.concurrent.ConcurrentHashMap<String, String>();
+
     interface Found {
         void renderer(Renderer renderer);
     }
@@ -535,6 +538,18 @@ final class CastTransport {
             Element root = document.getDocumentElement();
             String name = first(root, "friendlyName");
             NodeList services = root.getElementsByTagName("service");
+            String rendering = null;
+            for (int i = 0; i < services.getLength(); i++) {
+                Element service = (Element) services.item(i);
+                String type = first(service, "serviceType");
+                String control = first(service, "controlURL");
+                if (type != null && control != null && type.startsWith("urn:schemas-upnp-org:service:RenderingControl:")) {
+                    URL volume = new URL(url, control);
+                    if ("http".equals(volume.getProtocol()) && volume.getHost().equals(url.getHost())) {
+                        rendering = volume.toString();
+                    }
+                }
+            }
             for (int i = 0; i < services.getLength(); i++) {
                 Element service = (Element) services.item(i);
                 String type = first(service, "serviceType");
@@ -544,6 +559,9 @@ final class CastTransport {
                     // O controle fica no mesmo aparelho que respondeu à busca.
                     if (!"http".equals(resolved.getProtocol()) || !resolved.getHost().equals(url.getHost())) {
                         return null;
+                    }
+                    if (rendering != null) {
+                        RENDERING.put(resolved.toString(), rendering);
                     }
                     return new Renderer(name == null || name.isEmpty() ? url.getHost() : name, resolved.toString());
                 }
@@ -579,11 +597,17 @@ final class CastTransport {
     private static final String SERVICE = "urn:schemas-upnp-org:service:AVTransport:1";
 
     private static Http soap(String control, String name, String args, int readMillis) throws IOException {
+        return soap(SERVICE, control, name, args, readMillis);
+    }
+
+    private static final String RENDERING_SERVICE = "urn:schemas-upnp-org:service:RenderingControl:1";
+
+    private static Http soap(String service, String control, String name, String args, int readMillis) throws IOException {
         String envelope = "<?xml version=\"1.0\" encoding=\"utf-8\"?><s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\""
-                + " s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:" + name + " xmlns:u=\"" + SERVICE
+                + " s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:" + name + " xmlns:u=\"" + service
                 + "\">" + args + "</u:" + name + "></s:Body></s:Envelope>";
         return http("POST", new URL(control), new String[] {
-            "Content-Type: text/xml; charset=\"utf-8\"", "SOAPACTION: \"" + SERVICE + "#" + name + "\""}, envelope, readMillis);
+            "Content-Type: text/xml; charset=\"utf-8\"", "SOAPACTION: \"" + service + "#" + name + "\""}, envelope, readMillis);
     }
 
     /** O código de erro UPnP de uma resposta de falha (701 = transição não permitida, 714 = formato não aceito...), ou 0. */
@@ -632,6 +656,62 @@ final class CastTransport {
             String.valueOf(seconds(tag(position.body, "TrackDuration"))), state == null ? "" : state};
     }
 
+
+    /** O controle de volume da TV: o descrito por ela, ou o do mesmo nome do AVTransport (o padrão da maioria). */
+    static String renderingControl(String control) throws IOException {
+        String known = RENDERING.get(control);
+        if (known != null) {
+            return known;
+        }
+        String guess = control.replace("AVTransport", "RenderingControl");
+        if (guess.equals(control)) {
+            throw new IOException("no volume control");
+        }
+        local(new URL(guess).getHost());
+        return guess;
+    }
+
+    private static final String MASTER = "<InstanceID>0</InstanceID><Channel>Master</Channel>";
+
+    /** Muda o volume da TV em `delta` pontos (0 a 100) e devolve a resposta do SetVolume. */
+    static Http volume(String control, double delta) throws IOException {
+        String rendering = renderingControl(control);
+        Http current = soap(RENDERING_SERVICE, rendering, "GetVolume", MASTER, 8000);
+        if (current.status < 200 || current.status >= 300) {
+            return current;
+        }
+        String level = tag(current.body, "CurrentVolume");
+        int now;
+        try {
+            now = level == null ? 0 : Integer.parseInt(level);
+        } catch (NumberFormatException error) {
+            now = 0;
+        }
+        int next = (int) Math.max(0, Math.min(100, now + Math.round(delta)));
+        // Mexer no volume tira a TV do mudo, como no controle remoto.
+        Http reply = soap(RENDERING_SERVICE, rendering, "SetVolume", MASTER + "<DesiredVolume>" + next + "</DesiredVolume>", 8000);
+        if (reply.status >= 200 && reply.status < 300 && delta > 0) {
+            try {
+                soap(RENDERING_SERVICE, rendering, "SetMute", MASTER + "<DesiredMute>0</DesiredMute>", 8000);
+            } catch (IOException ignored) {
+                // Só o volume já serve.
+            }
+        }
+        return reply;
+    }
+
+    /** Liga ou desliga o mudo da TV. */
+    static Http mute(String control) throws IOException {
+        String rendering = renderingControl(control);
+        Http current = soap(RENDERING_SERVICE, rendering, "GetMute", MASTER, 8000);
+        if (current.status < 200 || current.status >= 300) {
+            return current;
+        }
+        String muted = tag(current.body, "CurrentMute");
+        boolean on = "1".equals(muted) || "true".equalsIgnoreCase(muted);
+        return soap(RENDERING_SERVICE, rendering, "SetMute", MASTER + "<DesiredMute>" + (on ? 0 : 1) + "</DesiredMute>", 8000);
+    }
+
     /**
      * Comando AVTransport. `uri`, `mime` e `title` valem para "load"; `seconds`, para "seek".
      * Só estas ações existem: a interface não escolhe o texto do pedido.
@@ -641,6 +721,11 @@ final class CastTransport {
         String name;
         String args;
         int wait = 8000;
+        if ("volume".equals(action)) {
+            return volume(control, seconds);
+        } else if ("mute".equals(action)) {
+            return mute(control);
+        }
         if ("load".equals(action)) {
             if (uri == null || !(uri.startsWith("https://") || uri.startsWith("http://")) || mime == null
                     || !mime.matches("[A-Za-z]+/[A-Za-z0-9.+-]{1,100}")) {

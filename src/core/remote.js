@@ -279,6 +279,9 @@ export class RemoteSession {
     this.onClose(reason);
   }
 
+  volume(delta) { this.#send({ t: 'volume', delta: Math.max(-100, Math.min(100, Math.round(delta))) }); return true; }
+  mute() { this.#send({ t: 'mute' }); return true; }
+
   play() { this.#send({ t: 'play' }); this.#local('playing'); }
   pause() { this.#send({ t: 'pause' }); this.#local('paused'); }
   seek(seconds) {

@@ -91,6 +91,12 @@ body.pip #app, body.pip #nav, body.pip #toast { display:none; }
 .cast-devices { display:flex; flex-direction:column; gap:8px; }
 .cast-bar { display:flex; flex-wrap:wrap; align-items:center; gap:10px; margin:10px 0; padding:12px; border:1px solid var(--sun); border-radius:12px; }
 .cast-controls { display:flex; gap:8px; }
+.cast-controls .btn, .cast-volume .btn { display:inline-flex; align-items:center; justify-content:center; gap:5px; }
+.cast-controls .btn .ico, .cast-volume .btn .ico { margin:0; flex:none; }
+.cast-end { display:flex; flex-wrap:wrap; align-items:center; gap:8px 14px; }
+.cast-end > .btn { padding-left:14px; padding-right:14px; }
+.cast-volume { display:flex; gap:6px; }
+.cast-volume .btn { padding-left:10px; padding-right:10px; }
 .cast-hint { font-size:13px; }
 .stage iframe, .stage video { width:100%; height:100%; border:0; display:block; }
 .player-msg { color:var(--sun); font-size:13px; margin:6px 0; }

@@ -161,6 +161,23 @@ export class CastSession {
     this.link.send(this.transportId, NS.media, { type, mediaSessionId: this.mediaSessionId, requestId: ++this.requestId, ...extra });
   }
 
+  /** Volume do aparelho (0 a 1): o receptor guarda o nível, e o último RECEIVER_STATUS diz qual é. */
+  #volume(extra) {
+    if (!this.link) return false;
+    this.link.send('receiver-0', NS.receiver, { type: 'SET_VOLUME', requestId: ++this.requestId, volume: extra });
+    const now = this.lastReceiver?.status?.volume;
+    if (now) Object.assign(now, extra);
+    return true;
+  }
+
+  volume(delta) {
+    const now = this.lastReceiver?.status?.volume?.level;
+    const level = Math.min(1, Math.max(0, (typeof now === 'number' ? now : 0.5) + delta / 100));
+    return this.#volume({ level, muted: false });
+  }
+
+  mute() { return this.#volume({ muted: !this.lastReceiver?.status?.volume?.muted }); }
+
   play() { this.#media('PLAY'); }
   pause() { this.#media('PAUSE'); }
   seek(seconds) { this.#media('SEEK', { currentTime: Math.max(0, seconds) }); this.time = Math.max(0, seconds); this.stamp = Date.now(); }
@@ -271,6 +288,10 @@ export class DlnaSession {
     this.state = reason === 'ended' ? 'ended' : 'idle';
     this.onClose(reason);
   }
+
+  /** Volume e mudo da TV (RenderingControl); resolve falso quando a TV não deixa. */
+  volume(delta) { return this.call('volume', { seconds: delta }).then((reply) => Boolean(reply?.ok), () => false); }
+  mute() { return this.call('mute', {}).then((reply) => Boolean(reply?.ok), () => false); }
 
   play() { this.#run('play', {}).then(() => this.#set('playing'), () => {}); }
   pause() { this.#run('pause', {}).then(() => this.#set('paused'), () => {}); }

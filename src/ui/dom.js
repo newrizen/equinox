@@ -21,7 +21,11 @@ const ICONS = {
   // Duas folhas: só os contornos, vazado.
   copy: { line: 'M9 9h10a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9a1 1 0 0 1-1-1V10a1 1 0 0 1 1-1z M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1' },
   pause: { fill: 'M6.5 4.5h4v15h-4z M13.5 4.5h4v15h-4z' },
-  play: { fill: 'M7 4.5l13 7.5-13 7.5z' },
+  play: { fill: 'M8 4.5l11 7.5-11 7.5z' },
+  // Alto-falante com ondas (volume), e com um X (mudo): só contornos.
+  'volume-down': { line: 'M3 9.5v5h4l5 4v-13l-5 4H3z M15.5 9.5a3.5 3.5 0 0 1 0 5' },
+  'volume-up': { line: 'M3 9.5v5h4l5 4v-13l-5 4H3z M15.5 9.5a3.5 3.5 0 0 1 0 5 M18 7a7 7 0 0 1 0 10' },
+  mute: { line: 'M3 9.5v5h4l5 4v-13l-5 4H3z M16 9.5l5 5 M21 9.5l-5 5' },
   // Dois triângulos: voltar e avançar.
   rewind: { fill: 'M11.5 6v12L3 12z M21 6v12l-8.5-6z' },
   forward: { fill: 'M12.5 6v12L21 12z M3 6v12l8.5-6z' },

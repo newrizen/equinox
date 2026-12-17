@@ -1,5 +1,10 @@
 # Mudanças
 
+## 1.9.5
+
+- **Controles da transmissão:** o ícone de pausar/tocar fica centralizado no botão, e "10" fica com o mesmo espaço do ícone tanto em voltar quanto em avançar.
+- **Volume da TV:** ao lado de "Parar a transmissão", um pouco afastados, três botões só com símbolo: silenciar, diminuir e aumentar o volume (passos de 5%). Funciona em TVs DLNA (controle de volume da própria TV), Chromecast e na TV com o Equinox (volume do player). Se a TV não deixar, aparece um aviso.
+
 ## 1.9.4
 
 - **Transmissão para TV (DLNA, ex.: Samsung UN46FH6203):** se a fonte do vídeo derrubar a conexão no meio do arquivo, o celular agora pede só o que faltou (Range) e continua do mesmo byte, sem a TV perceber. Antes, a TV recebia o arquivo cortado e parava depois de algumas dezenas de segundos.

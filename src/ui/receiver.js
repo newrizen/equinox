@@ -175,6 +175,8 @@ export function showReceiver(root, nav) {
       case 'play': v?.play().catch(() => {}); break;
       case 'pause': v?.pause(); break;
       case 'seek': if (v && Number.isFinite(message.at)) v.currentTime = Math.max(0, message.at); break;
+      case 'volume': if (v && Number.isFinite(message.delta)) { v.muted = false; v.volume = Math.min(1, Math.max(0, v.volume + message.delta / 100)); } break;
+      case 'mute': if (v) v.muted = !v.muted; break;
       case 'stop': if (player) { stopPlayback(); } receiver.report({ state: 'idle' }); break;
       case 'hello': push(true); break;
       default: break;

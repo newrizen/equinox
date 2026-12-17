@@ -1473,6 +1473,25 @@ with sync_playwright() as p:
     assert page.evaluate("window.calls.find(c => c[0] === 'dlna' && c[1] === 'load')[2]") == "http://192.168.0.5:4000/v/abc.mp4"
     assert page.evaluate("document.querySelector('video').paused"), "o celular pausa quando a TV assume"
     page.screenshot(path=SHOTS / "22-transmitindo.png")
+    # Volume: três botões só com símbolo (sem texto), à direita de "Parar a transmissão" e um pouco afastados.
+    vol = page.locator(".cast-volume .btn")
+    expect(vol).to_have_count(3)
+    assert [vol.nth(i).get_attribute("aria-label") for i in range(3)] == ["Silenciar", "Diminuir volume", "Aumentar volume"]
+    assert all(vol.nth(i).inner_text().strip() == "" and vol.nth(i).locator("svg").count() == 1 for i in range(3))
+    stop_box = page.get_by_role("button", name="Parar a transmissão").bounding_box(); vol_box = vol.first.bounding_box()
+    assert vol_box["x"] >= stop_box["x"] + stop_box["width"] + 8 and abs(vol_box["y"] - stop_box["y"]) <= 2, "volume fica à direita de Parar, na mesma linha, com folga"
+    vol.nth(2).click(); vol.nth(1).click(); vol.nth(0).click()
+    page.wait_for_function("window.calls.filter(c => c[0] === 'dlna' && (c[1] === 'volume' || c[1] === 'mute')).length === 3", timeout=5000)
+    assert page.evaluate("window.calls.filter(c => c[0] === 'dlna' && c[1] === 'volume').map(c => c[3])") == [5, -5]
+    # Ícones centralizados nos botões: o centro do desenho coincide com o do botão (±1px); "10" e o ícone com o mesmo espaço.
+    centre = page.evaluate("""() => [...document.querySelectorAll('.cast-controls .btn')].map((b) => {
+      const r = b.getBoundingClientRect(); const i = b.querySelector('svg').getBoundingClientRect(); const x = b.querySelector('span');
+      const gap = x ? (x.getBoundingClientRect().left > i.left ? x.getBoundingClientRect().left - i.right : i.left - x.getBoundingClientRect().right) : null;
+      return { dx: (i.left + i.width / 2) - (r.left + r.width / 2), gap };
+    })""")
+    assert abs(centre[1]["dx"]) <= 1, centre
+    assert abs(centre[0]["gap"] - centre[2]["gap"]) <= 1, centre
+    page.screenshot(path=SHOTS / "22b-volume.png")
     page.get_by_role("button", name="Parar a transmissão").click()
     expect(page.locator(".cast-bar")).to_be_hidden()
     expect(page.get_by_role("button", name="Transmitir para a TV")).to_be_visible()

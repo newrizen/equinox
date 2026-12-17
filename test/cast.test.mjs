@@ -255,3 +255,23 @@ test('Chromecast: um status sem `media` já conta como vídeo carregado; um rece
   assert.equal(session.state, 'playing');
   session.stop();
 });
+
+test('volume: DLNA manda volume/mudo e diz se a TV deixou; Chromecast ajusta pelo nível do receptor', async () => {
+  const calls = [];
+  const dlna = new DlnaSession(async (action, params) => { calls.push([action, params]); return { ok: action !== 'mute' }; });
+  assert.equal(await dlna.volume(5), true);
+  assert.equal(await dlna.mute(), false, 'TV que recusa devolve falso (a tela avisa)');
+  assert.deepEqual(calls, [['volume', { seconds: 5 }], ['mute', {}]]);
+
+  const tv = fakeChromecast();
+  const cast = new CastSession(tv.transport);
+  await cast.start({ host: '10.0.0.9', port: 8009, url: 'http://10.0.0.2/v.mp4', mime: 'video/mp4', title: 'x' });
+  tv.log.length = 0;
+  cast.lastReceiver = { status: { volume: { level: 0.5, muted: true } } };
+  cast.volume(-10);
+  cast.mute();
+  const sent = tv.log.filter((m) => m.body.type === 'SET_VOLUME').map((m) => [m.destination, m.namespace, m.body.volume]);
+  assert.deepEqual(sent[0], ['receiver-0', NS.receiver, { level: 0.4, muted: false }]);
+  assert.deepEqual(sent[1], ['receiver-0', NS.receiver, { muted: true }]);
+  cast.stop();
+});

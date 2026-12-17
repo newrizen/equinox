@@ -113,6 +113,10 @@ test('DLNA: busca SSDP, descrição do aparelho e comandos SOAP', { skip: !ready
         res.end('<?xml version="1.0"?><!DOCTYPE x [<!ENTITY a SYSTEM "file:///etc/passwd">]><root><friendlyName>&a;</friendlyName></root>');
       } else if (req.url === '/other.xml') {
         res.end('<root><friendlyName>Outro</friendlyName><service><serviceType>urn:schemas-upnp-org:service:AVTransport:1</serviceType><controlURL>http://8.8.8.8/x</controlURL></service></root>');
+      } else if (req.url === '/ctl/RenderingControl1' && /GetVolume/.test(req.headers.soapaction || '')) {
+        res.end('<s:Envelope><s:Body><u:GetVolumeResponse><CurrentVolume>30</CurrentVolume></u:GetVolumeResponse></s:Body></s:Envelope>');
+      } else if (req.url === '/ctl/RenderingControl1' && /GetMute/.test(req.headers.soapaction || '')) {
+        res.end('<s:Envelope><s:Body><u:GetMuteResponse><CurrentMute>0</CurrentMute></u:GetMuteResponse></s:Body></s:Envelope>');
       } else if (req.url === '/avt/control' && /Seek/.test(req.headers.soapaction || '')) {
         res.statusCode = 500; res.end('<s:Fault/>');
       } else if (req.url === '/avt/control' && /GetPositionInfo/.test(req.headers.soapaction || '')) {
@@ -170,5 +174,16 @@ test('DLNA: busca SSDP, descrição do aparelho e comandos SOAP', { skip: !ready
   assert.match(await java('dlna', control, 'load', 'https://x/f.mp4', 'video/mp4"><x', 'dA==', '0'), /^erro/);
   assert.match(await java('dlna', 'http://8.8.8.8/control', 'stop', '-', '-', 'LQ==', '0'), /^erro/);
   assert.match(await java('dlna', 'https://127.0.0.1/control', 'stop', '-', '-', 'LQ==', '0'), /^erro/);
+  // Volume e mudo: o controle é o RenderingControl com o mesmo nome do AVTransport; sobe/desce a partir do nível atual.
+  const tvControl = `${base}/ctl/AVTransport1`;
+  assert.equal(await java('dlna', tvControl, 'volume', '-', '-', 'LQ==', '5'), '200');
+  const sets = requests.filter((r) => r.url === '/ctl/RenderingControl1' && /Set/.test(r.action || ''));
+  assert.ok(sets[0].body.includes('<DesiredVolume>35</DesiredVolume>') && sets[0].body.includes('<Channel>Master</Channel>'), sets[0].body);
+  assert.ok(sets[1].body.includes('<DesiredMute>0</DesiredMute>'), 'subir o volume tira do mudo');
+  assert.equal(await java('dlna', tvControl, 'volume', '-', '-', 'LQ==', '-40'), '200');
+  assert.ok(requests.filter((r) => /SetVolume/.test(r.action || '')).at(-1).body.includes('<DesiredVolume>0</DesiredVolume>'), 'não passa de zero');
+  assert.equal(await java('dlna', tvControl, 'mute', '-', '-', 'LQ==', '0'), '200');
+  assert.ok(requests.filter((r) => /SetMute/.test(r.action || '')).at(-1).body.includes('<DesiredMute>1</DesiredMute>'));
+  assert.match(await java('dlna', control, 'mute', '-', '-', 'LQ==', '0'), /^erro/); // sem como achar o controle de volume
   player.close();
 });
