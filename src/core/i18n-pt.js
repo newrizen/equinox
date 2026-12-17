@@ -376,6 +376,7 @@ export const PT = {
   'Limits are set by the provider. The current estimate is that it supports uploads of more than 3 GB per video. The total storage per account could not be determined.': 'Os limites são definidos pelo provedor. A estimativa atual é de que suporte uploads de mais de 3 GB por vídeo. Não foi possível determinar o armazenamento total de arquivos por conta.',
   'Source': 'Fonte',
   'Interviews': 'Entrevistas', 'Interview': 'Entrevista',
+  'The TV stopped the video before the end. If it keeps happening, try another link or a smaller file.': 'A TV parou o vídeo antes do fim. Se continuar acontecendo, tente outro link ou um arquivo menor.',
   'Users': 'Usuários', 'Title found': 'Título encontrado',
   'Nothing was found with this ID on the relays consulted.': 'Nada foi encontrado com este ID nos relays consultados.',
   'This ID exists, but it is not a title in the Equinox selection.': 'Este ID existe, mas não é um título da seleção do Equinox.',

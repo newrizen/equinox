@@ -184,6 +184,7 @@ test('DLNA: parar na TV (ou o fim do vídeo) encerra a transmissão, com o motiv
     tv.state = 'STOPPED'; tv.time = 0; // muitas TVs zeram o relógio ao parar
     await later();
     assert.equal(closed, reason);
+    assert.equal(Boolean(session.tvStopped), reason === 'stopped', 'só a parada antes do fim pede aviso na tela');
     assert.ok(session.position() >= time - 1, 'a posição guardada é a última vista, não zero');
   }
 });

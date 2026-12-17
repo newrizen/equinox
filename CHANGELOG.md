@@ -1,5 +1,10 @@
 # Mudanças
 
+## 1.9.4
+
+- **Transmissão para TV (DLNA, ex.: Samsung UN46FH6203):** se a fonte do vídeo derrubar a conexão no meio do arquivo, o celular agora pede só o que faltou (Range) e continua do mesmo byte, sem a TV perceber. Antes, a TV recebia o arquivo cortado e parava depois de algumas dezenas de segundos.
+- **Aviso na tela:** se a TV parar o vídeo antes do fim, o Equinox mostra "A TV parou o vídeo antes do fim…" em vez de encerrar a transmissão calado.
+
 ## 1.9.3
 
 - **Busca por fonte:** o botão **Pomf** (agora escrito assim, em todo o app) fica logo à direita de Internet Archive.

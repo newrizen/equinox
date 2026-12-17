@@ -56,6 +56,7 @@ export function createCast({ target, remoteTarget = () => null, pauseLocal, resu
     refresh();
     bridge.cast.unserve();
     resumeLocal(ended ? ended.position() : 0);
+    if (reason === 'stopped' && ended?.tvStopped) { toast(t('The TV stopped the video before the end. If it keeps happening, try another link or a smaller file.')); return; }
     if (reason === 'stopped' || reason === 'ended') return;
     toast(t('The cast stopped: {reason}', { reason: reason === 'timeout' ? t('the TV stopped responding') : t('connection lost') }));
   }

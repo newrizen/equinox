@@ -509,6 +509,7 @@ export const ES = {
   'Limits are set by the provider. The current estimate is that it supports uploads of more than 3 GB per video. The total storage per account could not be determined.': 'Los límites los fija el proveedor. Se estima que admite subidas de más de 3 GB por video. No se pudo determinar el almacenamiento total por cuenta.',
   'Source': 'Fuente',
   'Interviews': 'Entrevistas', 'Interview': 'Entrevista',
+  'The TV stopped the video before the end. If it keeps happening, try another link or a smaller file.': 'El televisor detuvo el video antes del final. Si sigue pasando, prueba otro enlace o un archivo más pequeño.',
   'Users': 'Usuarios',
   'Title found': 'Título encontrado',
   'Nothing was found with this ID on the relays consulted.': 'No se encontró nada con este ID en los relays consultados.',

@@ -43,6 +43,16 @@ const origin = createServer((req, res) => {
     res.end(body.subarray(from, to + 1));
   };
   if (path === '/movie.mp4') send(movie);
+  else if (path === '/cut.mp4') {
+    // Uma fonte que derruba a conexão no meio do arquivo (só o começo é cortado; os pedaços seguintes vêm inteiros).
+    const range = /^bytes=(\d+)-/.exec(req.headers.range || '');
+    if (range && Number(range[1]) > 0) send(movie);
+    else {
+      res.setHeader('accept-ranges', 'bytes'); res.setHeader('content-length', movie.length);
+      res.write(movie.subarray(0, 300));
+      setTimeout(() => res.socket.destroy(), 30);
+    }
+  }
   else if (path === '/page') send(Buffer.from('<html></html>'), 'text/html; charset=utf-8');
   else if (path === '/gone.mp4') { res.statusCode = 404; res.end('x'); }
   else if (path === '/live/master.m3u8') {
@@ -185,4 +195,14 @@ test('segurança: a fonte só pode ser https e nunca um endereço da rede local 
   assert.equal(await java('guard', 'https://192.168.0.1:8080/f.mp4'), 'source:private');
   assert.equal(await java('guard', 'https://localhost/f.mp4'), 'source:private');
   assert.equal(await java('guard', 'https://8.8.8.8/f.mp4'), 'ok');
+});
+
+test('entrega: a fonte corta a conexão no meio e o celular retoma do mesmo byte, sem a TV perceber', { skip: !ready }, async () => {
+  const proxy = await serve('/cut.mp4', 'video/mp4');
+  try {
+    const reply = await ask(proxy.line);
+    assert.equal(reply.status, 200);
+    assert.deepEqual(reply.body, movie);
+    assert.ok(seen.some((s) => s.url === '/cut.mp4' && s.range === 'bytes=300-999'), 'pediu só o que faltava');
+  } finally { proxy.stop(); }
 });

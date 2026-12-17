@@ -45,6 +45,7 @@ final class CastProxy {
     private static final int MAX_HEADERS = 16 * 1024;
     private static final int MAX_PLAYLIST = 4 * 1024 * 1024;
     private static final int MAX_PARTS = 100000;
+    private static final int MAX_RESUMES = 8;
     private static final Pattern MAIN = Pattern.compile("^/v/([0-9a-f]{32})(\\.[a-z0-9]{1,5})?$");
     private static final Pattern PART = Pattern.compile("^/s/([0-9a-f]{32})/([0-9]{1,6})(\\.[a-z0-9]{1,5})?$");
     private static final Pattern RANGE = Pattern.compile("^bytes=[0-9]*-[0-9]*$");
@@ -526,14 +527,84 @@ final class CastProxy {
             if (head || reply.body == null) {
                 return;
             }
-            byte[] buffer = new byte[64 * 1024];
-            int count;
-            while ((count = reply.body.read(buffer)) != -1) {
-                out.write(buffer, 0, count);
-            }
+            stream(out, reply, code, length, contentRange, target, current);
             out.flush();
         } finally {
             reply.close();
+        }
+    }
+
+    /**
+     * Entrega o corpo à TV. Se a fonte cortar a conexão antes do fim (comum em servidores que limitam o tempo de uma
+     * conexão), pede o resto com Range e continua do mesmo byte: para a TV o arquivo nunca foi interrompido. Só
+     * retoma quando o tamanho do trecho é conhecido e a fonte responde 206 a partir do byte certo.
+     */
+    private void stream(OutputStream out, Reply first, int code, long length, String contentRange, String target,
+            Session current) throws IOException {
+        long start = 0;
+        long end = length >= 0 ? length - 1 : -1;
+        if (code == 206 && contentRange != null) {
+            long[] span = spanOf(contentRange);
+            start = span[0];
+            end = span[1];
+        }
+        byte[] buffer = new byte[64 * 1024];
+        long sent = 0;
+        int retries = 0;
+        Reply live = first;
+        try {
+            while (true) {
+                int count;
+                try {
+                    count = live.body.read(buffer);
+                } catch (IOException error) {
+                    count = -2;
+                }
+                if (count > 0) {
+                    out.write(buffer, 0, count);
+                    sent += count;
+                    continue;
+                }
+                if (count == -1 && (end < 0 || start + sent > end)) {
+                    return;
+                }
+                if (end < 0 || retries >= MAX_RESUMES) {
+                    return;
+                }
+                retries++;
+                Reply next = null;
+                try {
+                    next = upstream.open(target, "bytes=" + (start + sent) + "-" + end, current.agent);
+                } catch (IOException error) {
+                    return;
+                }
+                long[] span = next.status == 206 ? spanOf(next.contentRange) : new long[] {-1, -1};
+                if (span[0] != start + sent || next.body == null) {
+                    next.close();
+                    return;
+                }
+                if (live != first) {
+                    live.close();
+                }
+                live = next;
+            }
+        } finally {
+            if (live != first) {
+                live.close();
+            }
+        }
+    }
+
+    /** "bytes 100-199/1000" em { 100, 199 }; { -1, -1 } quando não dá para ler. */
+    static long[] spanOf(String contentRange) {
+        Matcher match = Pattern.compile("bytes\\s+(\\d+)-(\\d+)/(?:\\d+|\\*)").matcher(contentRange == null ? "" : contentRange);
+        if (!match.find()) {
+            return new long[] {-1, -1};
+        }
+        try {
+            return new long[] {Long.parseLong(match.group(1)), Long.parseLong(match.group(2))};
+        } catch (NumberFormatException error) {
+            return new long[] {-1, -1};
         }
     }
 

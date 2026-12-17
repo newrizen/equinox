@@ -245,7 +245,12 @@ export class DlnaSession {
       if (state === 'idle') {
         // Depois de tocar, parar é o fim do vídeo ou alguém ter parado na TV. O tempo vale o último que se viu:
         // muitas TVs voltam o relógio a zero ao parar.
-        if (this.heard) this.#end(this.duration > 0 && this.time >= this.duration - 3 ? 'ended' : 'stopped');
+        if (this.heard) {
+          const finished = this.duration > 0 && this.time >= this.duration - 3;
+          // Parou antes do fim: a TV desistiu do vídeo (ou alguém parou nela). A interface avisa, em vez de sumir calada.
+          this.tvStopped = !finished;
+          this.#end(finished ? 'ended' : 'stopped');
+        }
         return;
       }
       if (info.time >= 0 && state !== 'buffering') { this.time = info.time; this.stamp = Date.now(); }
