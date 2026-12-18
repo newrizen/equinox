@@ -1,5 +1,12 @@
 # Mudanças
 
+## 1.9.8
+
+- **Lista de arquivos do Internet Archive:** passa a ficar no mesmo lugar da lista de episódios (logo abaixo de Transmitir), e não mais acima dele.
+- **Série com episódios:** a lista de episódios só aparece com o primeiro botão de servidor (o dos episódios). Ao escolher outro botão, ela some e dá lugar à lista de arquivos do Internet Archive (se o link for de lá) ou a nada (se a fonte não tiver lista). Voltar ao primeiro botão traz os episódios de volta.
+- **Internet Archive sem MP4:** quando o item não tem MP4, M4V, WebM nem OGV, o Equinox passa a tocar os arquivos **MKV**, com lista quando houver mais de um.
+- **Legendas:** as legendas do item (`.srt` e `.vtt`, com o idioma tirado do nome, como `filme.pt-BR.srt`) entram no player, e dá para escolher e trocar no menu de legendas (CC) do player. Vale também para links diretos do Archive. Legendas embutidas dentro do arquivo MKV não são expostas pelo navegador do Android e não aparecem.
+
 ## 1.9.7
 
 - **Publicar, categoria:** nova opção **Outro**, logo abaixo de Curta (também vira a aba/fileira "Outros" no início; hashtags outro, outros, other e others; títulos sem classificação caem aí).

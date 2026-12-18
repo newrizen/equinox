@@ -1,6 +1,8 @@
 // Reconhece e normaliza as fontes de vídeo aceitas pelo Equinox.
 // Módulo puro (sem DOM), coberto por test/sources.test.mjs.
 
+import { subtitleInfo } from './subtitles.js';
+
 const VIDEO_EXT = /\.(mp4|m4v|webm|mov|ogv|mkv|m3u8)$/i;
 const YT_ID = /^[A-Za-z0-9_-]{11}$/;
 
@@ -211,10 +213,40 @@ export function parseSource(raw, hint = {}) {
   return { type: isPomf ? 'pomf' : isAnon ? 'anondrop' : 'nostr', player: 'video', url: url.href, src: url.href, mime, thumb: '' };
 }
 
-/** Escolhe os arquivos tocáveis da resposta de https://archive.org/metadata/{id} */
+const downloadUrl = (identifier, name) => `https://archive.org/download/${identifier}/${name.split('/').map(encodeURIComponent).join('/')}`;
+const stemOf = (name) => name.replace(/\.[^.]+$/, '').replace(/\.ia$/, '');
+
+// "ep1" combina com "ep1" e "ep1 pt", mas não com "ep10".
+const prefixed = (a, b) => a.startsWith(b) && (a.length === b.length || !/[a-z0-9]/i.test(a[b.length]));
+const related = (a, b) => prefixed(a, b) || prefixed(b, a);
+
+/** Legendas (.srt/.vtt) do item que combinam com o arquivo `stem` (ou todas, quando só há um vídeo). */
+function archiveSubtitles(identifier, files, stem, only) {
+  const list = [];
+  for (const f of files) {
+    if (typeof f?.name !== 'string' || !/\.(srt|vtt)$/i.test(f.name) || f.private === 'true' || f.private === true) continue;
+    const info = subtitleInfo(f.name);
+    const base = info.stem.toLowerCase();
+    const mine = stem.toLowerCase();
+    if (!only && !related(base, mine)) continue;
+    list.push({ src: downloadUrl(identifier, f.name), ext: /\.vtt$/i.test(f.name) ? 'vtt' : 'srt', lang: info.lang, label: info.label, name: f.name });
+  }
+  return list.sort((x, y) => x.name.localeCompare(y.name, undefined, { numeric: true }));
+}
+
+/** Legendas de um arquivo de vídeo do item (para links diretos), pela resposta de /metadata. */
+export function archiveSubtitlesFor(identifier, metadata, fileName) {
+  const files = Array.isArray(metadata?.files) ? metadata.files : [];
+  return archiveSubtitles(identifier, files, stemOf(String(fileName).split('/').pop()), false);
+}
+
+/**
+ * Escolhe os arquivos tocáveis da resposta de https://archive.org/metadata/{id}.
+ * Prefere os formatos que o navegador toca (MP4, M4V, WebM, OGV); só se o item não tiver nenhum deles usa os MKV.
+ */
 export function pickArchiveFiles(identifier, metadata) {
   const files = Array.isArray(metadata?.files) ? metadata.files : [];
-  const score = (f) => {
+  const web = (f) => {
     const n = String(f.name).toLowerCase();
     if (n.endsWith('.mp4')) return /h\.264/i.test(f.format || '') ? 4 : 3;
     if (n.endsWith('.m4v')) return 2;
@@ -222,19 +254,25 @@ export function pickArchiveFiles(identifier, metadata) {
     if (n.endsWith('.ogv')) return 1;
     return 0;
   };
-  // Um mesmo episódio costuma ter original e derivados: agrupa pelo original.
-  const groups = new Map();
-  for (const f of files) {
-    if (typeof f?.name !== 'string' || !score(f) || f.private === 'true' || f.private === true) continue;
-    const origin = typeof f.original === 'string' ? f.original : f.name;
-    const key = origin.replace(/\.[^.]+$/, '').replace(/\.ia$/, '');
-    const best = groups.get(key);
-    if (!best || score(f) > score(best)) groups.set(key, f);
-  }
-  return [...groups.entries()]
-    .sort((a, b) => a[0].localeCompare(b[0], undefined, { numeric: true }))
-    .map(([key, f]) => {
-      const src = `https://archive.org/download/${identifier}/${f.name.split('/').map(encodeURIComponent).join('/')}`;
-      return { label: key.split('/').pop(), src, mime: mimeFromPath(f.name) };
-    });
+  const matroska = (f) => (String(f.name).toLowerCase().endsWith('.mkv') ? 1 : 0);
+  const pick = (score) => {
+    // Um mesmo episódio costuma ter original e derivados: agrupa pelo original.
+    const groups = new Map();
+    for (const f of files) {
+      if (typeof f?.name !== 'string' || !score(f) || f.private === 'true' || f.private === true) continue;
+      const origin = typeof f.original === 'string' ? f.original : f.name;
+      const key = stemOf(origin);
+      const best = groups.get(key);
+      if (!best || score(f) > score(best)) groups.set(key, f);
+    }
+    return [...groups.entries()].sort((a, b) => a[0].localeCompare(b[0], undefined, { numeric: true }));
+  };
+  let found = pick(web);
+  if (!found.length) found = pick(matroska);
+  return found.map(([key, f]) => ({
+    label: key.split('/').pop(),
+    src: downloadUrl(identifier, f.name),
+    mime: mimeFromPath(f.name),
+    subtitles: archiveSubtitles(identifier, files, key.split('/').pop(), found.length === 1),
+  }));
 }

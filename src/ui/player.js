@@ -2,7 +2,8 @@ import Hls from 'hls.js';
 import { h } from './dom.js';
 import { bridge } from './native.js';
 import { load, save } from './store.js';
-import { SOURCE_LABELS, pickArchiveFiles } from '../core/sources.js';
+import { SOURCE_LABELS, pickArchiveFiles, archiveSubtitlesFor } from '../core/sources.js';
+import { srtToVtt } from '../core/subtitles.js';
 import { t } from '../core/i18n.js';
 
 /**
@@ -21,13 +22,17 @@ export function createPlayer(item, itemKey, { onMode } = {}) {
   const external = h('button', { class: 'btn ghost' }, t('Open at the Source'));
   const official = item.officialUrl ? h('button', { class: 'btn ghost', onclick: () => bridge.openExternal(item.officialUrl) }, t('Official Link')) : null;
   const pickerLabel = item.sources.length > 1 ? h('p', { class: 'muted picker-label' }, t('Choose the video source:')) : null;
-  const element = h('div', { class: 'player' }, message, pickerLabel, picker, files, h('div', { class: 'actions' }, external, official));
+  // A lista de arquivos (Internet Archive) não fica aqui: a tela do item a põe no mesmo lugar da lista de episódios.
+  const element = h('div', { class: 'player' }, message, pickerLabel, picker, h('div', { class: 'actions' }, external, official));
   let hls = null;
   let video = null;
   let generation = 0;
   let mode = 'none';
   let castSource = null;
   let currentSource = null;
+  let sourceIndex = 0;
+  let sourceListener = null;
+  let blobs = []; // legendas convertidas em blob:, liberadas quando o vídeo sai
   let parked = null; // iframe retirado enquanto a TV toca (volta, do começo, quando a transmissão termina)
 
   function report() {
@@ -43,6 +48,8 @@ export function createPlayer(item, itemKey, { onMode } = {}) {
     hls?.destroy();
     hls = null;
     castSource = null;
+    for (const url of blobs) URL.revokeObjectURL(url);
+    blobs = [];
     if (video) { video.pause(); video.removeAttribute('src'); video.load(); video = null; }
     stage.replaceChildren();
     message.textContent = '';
@@ -70,7 +77,23 @@ export function createPlayer(item, itemKey, { onMode } = {}) {
     report();
   }
 
-  function direct(urls, mime, progressKey) {
+  /** Põe as legendas no vídeo (menu CC do player). Baixa o texto e entrega como WebVTT local; se falhar, segue sem legenda. */
+  async function addSubtitles(current, mine, subtitles) {
+    for (const sub of subtitles || []) {
+      try {
+        const response = await fetch(sub.src);
+        if (!response.ok) continue;
+        const text = await response.text();
+        if (mine !== generation || current !== video) return;
+        const vtt = sub.ext === 'vtt' ? text : srtToVtt(text);
+        const url = URL.createObjectURL(new Blob([vtt], { type: 'text/vtt' }));
+        blobs.push(url);
+        current.append(h('track', { kind: 'subtitles', src: url, srclang: sub.lang || 'und', label: sub.label || t('Subtitles') }));
+      } catch { /* sem legenda */ }
+    }
+  }
+
+  function direct(urls, mime, progressKey, subtitles) {
     clear();
     const mine = generation;
     let index = 0;
@@ -109,6 +132,7 @@ export function createPlayer(item, itemKey, { onMode } = {}) {
     castSource = { url: () => urls[index], mime };
     attach();
     report();
+    addSubtitles(current, mine, subtitles);
   }
 
   async function archive(source) {
@@ -121,7 +145,7 @@ export function createPlayer(item, itemKey, { onMode } = {}) {
       if (mine !== generation) return;
       if (!list.length) { message.textContent = ''; iframe(source.embed); return; }
       const play = (i) => {
-        direct([list[i].src], list[i].mime, `${itemKey}#${list[i].label}`);
+        direct([list[i].src], list[i].mime, `${itemKey}#${list[i].label}`, list[i].subtitles);
         files.querySelectorAll('button').forEach((b, n) => b.setAttribute('aria-pressed', String(n === i)));
       };
       files.replaceChildren(...(list.length > 1
@@ -139,6 +163,8 @@ export function createPlayer(item, itemKey, { onMode } = {}) {
     const source = item.sources[index];
     clear();
     parked = null;
+    sourceIndex = index;
+    sourceListener?.(index);
     currentSource = source;
     files.replaceChildren();
     // O autor pode apontar uma página diferente do vídeo que está tocando.
@@ -146,7 +172,22 @@ export function createPlayer(item, itemKey, { onMode } = {}) {
     picker.querySelectorAll('button').forEach((b, n) => b.setAttribute('aria-pressed', String(n === index)));
     if (source.player === 'iframe') iframe(source.embed);
     else if (source.player === 'archive') archive(source);
-    else direct([source.src, ...(source.fallbacks || [])], source.mime, itemKey);
+    else {
+      direct([source.src, ...(source.fallbacks || [])], source.mime, itemKey);
+      if (source.type === 'archive' && source.id) archiveSubs(source);
+    }
+  }
+
+  /** Link direto do Internet Archive: procura legendas do mesmo arquivo no item. */
+  async function archiveSubs(source) {
+    const mine = generation;
+    const current = video;
+    try {
+      const response = await fetch(`https://archive.org/metadata/${source.id}`);
+      if (!response.ok) return;
+      const name = decodeURIComponent(new URL(source.src).pathname.split(`/${source.id}/`).slice(1).join(`/${source.id}/`));
+      if (mine === generation) addSubtitles(current, mine, archiveSubtitlesFor(source.id, await response.json(), name));
+    } catch { /* sem legenda */ }
   }
 
   // Duas fontes do mesmo serviço são numeradas para dar para distinguir.
@@ -159,6 +200,11 @@ export function createPlayer(item, itemKey, { onMode } = {}) {
   return {
     stage,
     panel: element,
+    /** Lista de arquivos do Internet Archive (vazia quando a fonte não tem). */
+    files,
+    /** Qual botão de fonte está selecionado, e aviso de quando a pessoa troca. */
+    sourceIndex: () => sourceIndex,
+    onSource: (listener) => { sourceListener = listener; },
     destroy: clear,
     pause: () => { saveProgress(); video?.pause(); },
     mode: () => mode,

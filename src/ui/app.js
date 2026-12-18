@@ -1535,7 +1535,11 @@ const screens = {
       const pencil = h('button', { type: 'button', class: 'btn ghost episode-edit', 'aria-label': t('Edit episode {title}', { title: ep.title }), title: t('Edit this episode'), onclick: () => go('publish', { editing: ep.event }) }, icon('edit'));
       return h('div', { class: 'episode-row' }, open, pencil);
     })) : null;
-    return h('div', null, header(item.series || item.title), dock.attach(), player.panel, ...dock.castControls(), episodeList,
+    // Os episódios pertencem ao primeiro botão de fonte; nos outros, some a lista (e aparecem os arquivos do Archive, se houver).
+    const syncList = () => { if (episodeList) episodeList.hidden = player.sourceIndex() !== 0; };
+    player.onSource(syncList);
+    syncList();
+    return h('div', null, header(item.series || item.title), dock.attach(), player.panel, ...dock.castControls(), episodeList, player.files,
       h('h2', { class: 'title' }, active.title), author,
       active.language ? h('p', { class: 'muted' }, t('Language: {language}', { language: languageText(active) })) : null,
       mainRow,

@@ -2,8 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { generateSecretKey, getPublicKey, finalizeEvent, verifyEvent } from 'nostr-tools/pure';
 import * as nip19 from 'nostr-tools/nip19';
-import { parseSource, pickArchiveFiles } from '../src/core/sources.js';
+import { parseSource, pickArchiveFiles, archiveSubtitlesFor } from '../src/core/sources.js';
 import { COUNTRIES, CATEGORIES, FORMAT_SINGULAR, linesOf, buildVideoEvent, parseVideoEvent, formFromEvent } from '../src/core/video-event.js';
+import { srtToVtt, subtitleInfo } from '../src/core/subtitles.js';
 import { languageText } from '../src/core/languages.js';
 import { naddrFor, shareLink } from '../src/core/share.js';
 import { Catalog, groupSeries, blockPosts } from '../src/core/catalog.js';
@@ -544,4 +545,28 @@ test('categoria Outro: entra no formulário depois de Curta e volta como Outro',
   const ev = sign(buildVideoEvent({ title: 'Coisa', category: 'outro', links: `https://youtu.be/${YT}` }));
   assert.equal(parseVideoEvent(ev).category, 'outro');
   assert.equal(CATEGORIES.outro, 'Others');
+});
+
+test('Internet Archive: sem MP4 toca os MKV, em lista, com as legendas do item', () => {
+  const metadata = { files: [
+    { name: 'ep1.mkv' }, { name: 'ep2.mkv' }, { name: 'capa.jpg' },
+    { name: 'ep1.pt-BR.srt' }, { name: 'ep10.pt.srt' }, { name: 'ep1.en.vtt' }, { name: 'ep2.por.srt' }, { name: 'ep2.srt' }, { name: 'segredo.pt.srt', private: 'true' },
+  ] };
+  const list = pickArchiveFiles('item', metadata);
+  assert.deepEqual(list.map((f) => [f.label, f.mime]), [['ep1', 'video/x-matroska'], ['ep2', 'video/x-matroska']]);
+  assert.deepEqual(list[0].subtitles.map((x) => [x.lang, x.label, x.ext]), [['en', 'English', 'vtt'], ['pt-br', 'Português (Brasil)', 'srt']]);
+  assert.deepEqual(list[1].subtitles.map((x) => x.lang), ['por', ''], 'cada episódio só com as legendas dele');
+  assert.ok(list[0].subtitles[1].src.endsWith('/ep1.pt-BR.srt'));
+  // Com um MP4 no item, o MKV fica de fora (o navegador toca o MP4).
+  assert.deepEqual(pickArchiveFiles('item', { files: [{ name: 'a.mkv' }, { name: 'a.mp4', original: 'a.mkv' }] }).map((f) => f.mime), ['video/mp4']);
+  // Um vídeo só: todas as legendas são dele.
+  assert.equal(pickArchiveFiles('item', { files: [{ name: 'filme.mp4' }, { name: 'legenda-qualquer.srt' }] })[0].subtitles.length, 1);
+  assert.deepEqual(archiveSubtitlesFor('item', metadata, 'ep2.mkv').map((x) => x.name), ['ep2.por.srt', 'ep2.srt']);
+});
+
+test('legendas: SRT vira WebVTT e o idioma sai do nome do arquivo', () => {
+  assert.equal(srtToVtt('\uFEFF1\r\n00:00:01,500 --> 00:00:03,000\r\nOlá\r\n'), 'WEBVTT\n\n1\n00:00:01.500 --> 00:00:03.000\nOlá\n');
+  assert.deepEqual(subtitleInfo('pasta/filme.pt.srt'), { stem: 'filme', lang: 'pt', label: 'Português' });
+  assert.equal(subtitleInfo('filme.srt').lang, '');
+  assert.equal(subtitleInfo('filme.xyz.srt').lang, '');
 });

@@ -1159,6 +1159,12 @@ with sync_playwright() as p:
     expect(page.locator(".episode-edit")).to_have_count(3)
     assert page.locator(".episodes").bounding_box()["y"] < page.locator("h2.title").bounding_box()["y"], "lista acima do título"
     assert page.locator(".episode-edit").first.bounding_box()["x"] > page.locator(".episodes .file").first.bounding_box()["x"], "✎ à direita"
+    # Os episódios pertencem ao primeiro botão de fonte: outro botão esconde a lista, e voltar ao primeiro a traz de volta.
+    fonts = page.locator(".player .chips .chip")
+    fonts.nth(1).click()
+    expect(page.locator(".episodes")).to_be_hidden()
+    fonts.nth(0).click()
+    expect(page.locator(".episodes")).to_be_visible()
     # Na própria publicação, "Engajar" vira se promover pagando ao Equinox (mesmo endereço do Incentivar).
     page.get_by_role("button", name="Engajar").click()
     expect(page.get_by_role("heading", name="Se Promover Pagando ao Equinox:")).to_be_visible()
