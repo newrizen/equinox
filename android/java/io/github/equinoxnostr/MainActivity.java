@@ -70,6 +70,34 @@ public class MainActivity extends Activity {
     private boolean playbackAwake;
     private boolean uploadAwake;
     private boolean receiverAwake;
+    /** Há uma transmissão para a TV em andamento: a interface não pode ser pausada ao sair do app. */
+    private volatile boolean castKeep;
+    private boolean askedNotifications;
+
+    /** Transmissão em andamento: notificação, serviço em primeiro plano e a página sem pausa em segundo plano. */
+    void setCastKeep(boolean on, String tv, String video, boolean playing) {
+        castKeep = on;
+        if (on) {
+            CastKeepAlive.show(this, tv, video, playing);
+            if (!askedNotifications && Build.VERSION.SDK_INT >= 33) {
+                askedNotifications = true;
+                runOnUiThread(new Runnable() {
+                    @Override
+                    public void run() {
+                        try {
+                            if (checkSelfPermission("android.permission.POST_NOTIFICATIONS") != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                                requestPermissions(new String[] {"android.permission.POST_NOTIFICATIONS"}, 77);
+                            }
+                        } catch (RuntimeException ignored) {
+                            // Sem permissão a transmissão segue; só a notificação não aparece.
+                        }
+                    }
+                });
+            }
+        } else {
+            CastKeepAlive.hide(this);
+        }
+    }
 
     /** Mantém a tela acesa enquanto um vídeo toca ou um envio está em andamento. */
     void setUploadAwake(boolean on) {
@@ -403,7 +431,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onPause() {
         // Em miniatura o vídeo segue; fora dela não há reprodução em segundo plano.
-        if (!pipActive) {
+        if (!pipActive && !castKeep) {
             web.evaluateJavascript("window.__equinoxPause && window.__equinoxPause()", null);
             web.onPause();
         }
@@ -430,18 +458,25 @@ public class MainActivity extends Activity {
 
     /** Recebe o toque no botão central da janela flutuante. */
     private void registerPipReceiver() {
-        if (pipReceiver != null || Build.VERSION.SDK_INT < 26) {
+        if (pipReceiver != null) {
             return;
         }
         pipReceiver = new BroadcastReceiver() {
             @Override
             public void onReceive(Context context, Intent intent) {
-                if (intent != null && PIP_TOGGLE.equals(intent.getAction())) {
+                String action = intent == null ? null : intent.getAction();
+                if (PIP_TOGGLE.equals(action)) {
                     runScript("window.__equinoxPipToggle && window.__equinoxPipToggle()");
+                } else if (CastKeepAlive.ACTION_TOGGLE.equals(action)) {
+                    runScript("window.__equinoxCastToggle && window.__equinoxCastToggle()");
+                } else if (CastKeepAlive.ACTION_STOP.equals(action)) {
+                    runScript("window.__equinoxCastStop && window.__equinoxCastStop()");
                 }
             }
         };
         IntentFilter filter = new IntentFilter(PIP_TOGGLE);
+        filter.addAction(CastKeepAlive.ACTION_TOGGLE);
+        filter.addAction(CastKeepAlive.ACTION_STOP);
         if (Build.VERSION.SDK_INT >= 33) {
             registerReceiver(pipReceiver, filter, Context.RECEIVER_NOT_EXPORTED);
         } else {
@@ -455,6 +490,8 @@ public class MainActivity extends Activity {
             unregisterReceiver(pipReceiver);
             pipReceiver = null;
         }
+        castKeep = false;
+        CastKeepAlive.hide(this);
         bridge.cast.closeAll();
         leaveFullscreen();
         root.removeView(web);

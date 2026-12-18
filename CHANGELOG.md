@@ -1,5 +1,13 @@
 # Mudanças
 
+## 1.9.6
+
+- **Transmissão em segundo plano:** enquanto transmite, o app roda como serviço em primeiro plano (mídia) com uma notificação "Transmitindo para …", com o título do vídeo e botões de pausar/tocar e parar. A página deixa de ser pausada ao sair do app, mesmo sem miniatura (PiP). No Android 13+ o app pede a permissão de notificações na primeira transmissão.
+- **Barra da transmissão:** no lugar de "Parar a transmissão" fica **Pular abertura** (+1m30s), com o volume à direita. Na linha de baixo, **Retomar (x)**, que volta à última posição conhecida (x em 0:00, 00:00 ou 0:00:00), e à direita **Parar transmissão**.
+- **Retomar após queda:** se a TV parar o vídeo, a conexão cair ou o vídeo for fechado na TV, a barra fica com "Transmissão interrompida em …" e **Retomar** recomeça a transmissão na última posição, no mesmo aparelho. Uma volta ao zero feita pela própria TV não apaga a última posição.
+- **Mudo:** com o mudo ligado, o botão fica laranja (lido da TV nas TVs DLNA e Chromecast).
+- **Parar transmissão:** o primeiro toque deixa o botão vermelho (volta ao normal em 4 s); o segundo fecha a transmissão e devolve o vídeo ao celular. O botão da notificação para direto.
+
 ## 1.9.5
 
 - **Controles da transmissão:** o ícone de pausar/tocar fica centralizado no botão, e "10" fica com o mesmo espaço do ícone tanto em voltar quanto em avançar.

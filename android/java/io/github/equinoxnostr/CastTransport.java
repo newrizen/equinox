@@ -693,6 +693,7 @@ final class CastTransport {
         if (reply.status >= 200 && reply.status < 300 && delta > 0) {
             try {
                 soap(RENDERING_SERVICE, rendering, "SetMute", MASTER + "<DesiredMute>0</DesiredMute>", 8000);
+                return new Http(reply.status, "unmuted");
             } catch (IOException ignored) {
                 // Só o volume já serve.
             }
@@ -707,9 +708,20 @@ final class CastTransport {
         if (current.status < 200 || current.status >= 300) {
             return current;
         }
-        String muted = tag(current.body, "CurrentMute");
-        boolean on = "1".equals(muted) || "true".equalsIgnoreCase(muted);
-        return soap(RENDERING_SERVICE, rendering, "SetMute", MASTER + "<DesiredMute>" + (on ? 0 : 1) + "</DesiredMute>", 8000);
+        boolean on = isMuted(current.body);
+        Http reply = soap(RENDERING_SERVICE, rendering, "SetMute", MASTER + "<DesiredMute>" + (on ? 0 : 1) + "</DesiredMute>", 8000);
+        return reply.status >= 200 && reply.status < 300 ? new Http(reply.status, on ? "unmuted" : "muted") : reply;
+    }
+
+    private static boolean isMuted(String body) {
+        String muted = tag(body, "CurrentMute");
+        return "1".equals(muted) || "true".equalsIgnoreCase(muted);
+    }
+
+    /** Pergunta se a TV está no mudo; o corpo da resposta é "muted" ou "unmuted". */
+    static Http muteState(String control) throws IOException {
+        Http current = soap(RENDERING_SERVICE, renderingControl(control), "GetMute", MASTER, 8000);
+        return current.status >= 200 && current.status < 300 ? new Http(current.status, isMuted(current.body) ? "muted" : "unmuted") : current;
     }
 
     /**
@@ -725,6 +737,8 @@ final class CastTransport {
             return volume(control, seconds);
         } else if ("mute".equals(action)) {
             return mute(control);
+        } else if ("mute-state".equals(action)) {
+            return muteState(control);
         }
         if ("load".equals(action)) {
             if (uri == null || !(uri.startsWith("https://") || uri.startsWith("http://")) || mime == null

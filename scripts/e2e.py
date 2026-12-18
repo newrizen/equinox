@@ -131,6 +131,15 @@ def start(browser, init=None, ui="pt", locale=None):
     page.goto(f"{ORIGIN}/index.html")
     return context, page
 
+def stop_cast(page):
+    """'Parar transmissão' pede um segundo toque: o primeiro deixa o botão vermelho."""
+    button = page.get_by_role("button", name="Parar transmissão")
+    button.click()
+    assert "danger" in button.get_attribute("class"), "o primeiro toque só deixa o botão vermelho"
+    expect(page.locator(".cast-bar")).to_be_visible()
+    button.click()
+
+
 def ok(text): print("✓", text)
 def nav(page, name): page.locator("#nav button", has_text=name).click()
 def card(page, title): page.locator(".card", has_text=title).first.click()
@@ -1453,7 +1462,8 @@ with sync_playwright() as p:
             : { id, event: 'served', url: 'http://192.168.0.5:4000/v/abc.mp4', mime }), 10);
         },
         castUnserve: (t) => { check(t); window.calls.push(['unserve']); },
-        castDlna: (t, id, control, action, uri, mime, title, seconds) => { check(t); window.calls.push(['dlna', action, uri, seconds]); setTimeout(() => window.__equinoxCast({ id, ok: true, status: 200 }), 10); },
+        castDlna: (t, id, control, action, uri, mime, title, seconds) => { check(t); window.calls.push(['dlna', action, uri, seconds]); setTimeout(() => window.__equinoxCast(Object.assign({ id, ok: true, status: 200 }, action === 'mute' ? { state: 'muted' } : {}, action === 'info' ? (window.tvInfo || {}) : {})), 10); },
+        castKeep: (t, on, tv, title, playing) => { check(t); window.calls.push(['keep', on, tv, title, playing]); },
       };""")
     context, page = start(browser, cast_init)
     page.get_by_label("Chave privada nsec").fill(fx["nsec"]); page.get_by_role("button", name="Entrar com nsec").click()
@@ -1473,13 +1483,13 @@ with sync_playwright() as p:
     assert page.evaluate("window.calls.find(c => c[0] === 'dlna' && c[1] === 'load')[2]") == "http://192.168.0.5:4000/v/abc.mp4"
     assert page.evaluate("document.querySelector('video').paused"), "o celular pausa quando a TV assume"
     page.screenshot(path=SHOTS / "22-transmitindo.png")
-    # Volume: três botões só com símbolo (sem texto), à direita de "Parar a transmissão" e um pouco afastados.
+    # Volume: três botões só com símbolo (sem texto), à direita de "Pular abertura", na mesma linha.
     vol = page.locator(".cast-volume .btn")
     expect(vol).to_have_count(3)
     assert [vol.nth(i).get_attribute("aria-label") for i in range(3)] == ["Silenciar", "Diminuir volume", "Aumentar volume"]
     assert all(vol.nth(i).inner_text().strip() == "" and vol.nth(i).locator("svg").count() == 1 for i in range(3))
-    stop_box = page.get_by_role("button", name="Parar a transmissão").bounding_box(); vol_box = vol.first.bounding_box()
-    assert vol_box["x"] >= stop_box["x"] + stop_box["width"] + 8 and abs(vol_box["y"] - stop_box["y"]) <= 2, "volume fica à direita de Parar, na mesma linha, com folga"
+    stop_box = page.get_by_role("button", name="Pular abertura").bounding_box(); vol_box = vol.first.bounding_box()
+    assert vol_box["x"] >= stop_box["x"] + stop_box["width"] + 8 and abs(vol_box["y"] - stop_box["y"]) <= 2, "volume fica à direita de Pular abertura, na mesma linha, com folga"
     vol.nth(2).click(); vol.nth(1).click(); vol.nth(0).click()
     page.wait_for_function("window.calls.filter(c => c[0] === 'dlna' && (c[1] === 'volume' || c[1] === 'mute')).length === 3", timeout=5000)
     assert page.evaluate("window.calls.filter(c => c[0] === 'dlna' && c[1] === 'volume').map(c => c[3])") == [5, -5]
@@ -1491,8 +1501,40 @@ with sync_playwright() as p:
     })""")
     assert abs(centre[1]["dx"]) <= 1, centre
     assert abs(centre[0]["gap"] - centre[2]["gap"]) <= 1, centre
+    # Mudo ligado: o botão fica laranja (a cor do app).
+    expect(vol.first).to_have_class(re.compile(r"\bon\b"))
+    assert vol.first.evaluate("(b) => getComputedStyle(b).backgroundColor") != vol.nth(1).evaluate("(b) => getComputedStyle(b).backgroundColor")
+    # Notificação em segundo plano: a TV e o título foram para o serviço do Android.
+    keep = page.evaluate("window.calls.filter(c => c[0] === 'keep' && c[1]).at(-1)")
+    assert keep[2] == "TV da Sala" and keep[3] == "Anime Direto", keep
+    # Pular abertura: +1m30s; "Retomar" mostra a última posição e volta para ela.
+    page.get_by_role("button", name="Pular abertura").click()
+    page.wait_for_function("window.calls.some(c => c[0] === 'dlna' && c[1] === 'seek' && c[3] >= 90 && c[3] < 95)", timeout=5000)
+    expect(page.get_by_role("button", name=re.compile(r"^Retomar \(1:3\d\)$"))).to_be_visible()
+    n = page.evaluate("window.calls.filter(c => c[0] === 'dlna' && c[1] === 'seek').length")
+    page.get_by_role("button", name=re.compile(r"^Retomar")).click()
+    page.wait_for_function("(n) => window.calls.filter(c => c[0] === 'dlna' && c[1] === 'seek').length > n", arg=n, timeout=5000)
+    # Retomar fica à esquerda de "Parar transmissão", na linha de baixo.
+    r_box = page.get_by_role("button", name=re.compile(r"^Retomar")).bounding_box(); s_box = page.get_by_role("button", name="Parar transmissão").bounding_box()
+    assert s_box["x"] > r_box["x"] + r_box["width"] and abs(s_box["y"] - r_box["y"]) <= 2 and r_box["y"] > vol_box["y"], (r_box, s_box)
     page.screenshot(path=SHOTS / "22b-volume.png")
-    page.get_by_role("button", name="Parar a transmissão").click()
+    # A TV para o vídeo por conta própria: a barra fica, com "Retomar", e recomeça de onde estava.
+    # A TV só conta como "tocou" depois de responder tocando a uma pergunta; espera a primeira resposta.
+    page.wait_for_timeout(3500)
+    assert page.evaluate("window.calls.some(c => c[0] === 'dlna' && c[1] === 'info')"), "a TV foi perguntada"
+
+    page.evaluate("window.tvInfo = { state: 'STOPPED' }")
+    expect(page.locator(".cast-bar")).to_contain_text("Transmissão interrompida em TV da Sala", timeout=10000)
+    assert page.get_by_role("button", name="Pular abertura").is_disabled()
+    assert page.evaluate("window.calls.at(-1)[0] === 'keep' && window.calls.at(-1)[1] === false || window.calls.some(c => c[0] === 'keep' && c[1] === false)"), "a notificação some quando a transmissão cai"
+    page.screenshot(path=SHOTS / "22c-interrompida.png")
+    page.evaluate("window.tvInfo = null")
+    loads = page.evaluate("window.calls.filter(c => c[0] === 'dlna' && c[1] === 'load').length")
+    page.get_by_role("button", name=re.compile(r"^Retomar")).click()
+    expect(page.locator(".cast-bar")).to_contain_text("Transmitindo para TV da Sala", timeout=10000)
+    assert page.evaluate("window.calls.filter(c => c[0] === 'dlna' && c[1] === 'load').length") == loads + 1
+    page.wait_for_function("window.calls.filter(c => c[0] === 'dlna' && c[1] === 'seek' && c[3] >= 90).length >= 2", timeout=6000)
+    stop_cast(page)
     expect(page.locator(".cast-bar")).to_be_hidden()
     expect(page.get_by_role("button", name="Transmitir para a TV")).to_be_visible()
     assert page.evaluate("window.calls.some(c => c[0] === 'dlna' && c[1] === 'stop')")
@@ -1543,7 +1585,7 @@ with sync_playwright() as p:
     expect(page.locator(".sheet")).to_have_count(0)
     assert page.evaluate("window.calls.find(c => c[0] === 'serve')[2]") == "192.168.0.9"
     # Parar a transmissão (ou o vídeo acabar) não desliga a conexão.
-    page.get_by_role("button", name="Parar a transmissão").click()
+    stop_cast(page)
     expect(page.locator(".cast-bar")).to_be_hidden()
     nav(page, "Início")
     expect(page.locator("button.tv-link")).to_have_attribute("aria-pressed", "true")
@@ -1625,7 +1667,7 @@ with sync_playwright() as p:
     expect(tv.locator(".receiver-stage")).to_be_visible(timeout=15000)
     expect(page.locator(".cast-bar")).to_contain_text("Transmitindo para Equinox TV", timeout=15000)
     assert page.evaluate("!window.calls.some(c => c[0] === 'serve')"), "a TV com o Equinox abre o link sozinha: o celular não serve o vídeo"
-    page.get_by_role("button", name="Parar a transmissão").click()
+    stop_cast(page)
     expect(tv.locator(".receiver-stage")).to_be_hidden(timeout=15000)
     expect(tv.locator(".receiver-code")).to_be_visible()
     nav(page, "Início")

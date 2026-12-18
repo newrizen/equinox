@@ -164,6 +164,9 @@ export class CastSession {
   /** Volume do aparelho (0 a 1): o receptor guarda o nível, e o último RECEIVER_STATUS diz qual é. */
   #volume(extra) {
     if (!this.link) return false;
+    if (!this.lastReceiver) this.lastReceiver = { status: {} };
+    if (!this.lastReceiver.status) this.lastReceiver.status = {};
+    if (!this.lastReceiver.status.volume) this.lastReceiver.status.volume = {};
     this.link.send('receiver-0', NS.receiver, { type: 'SET_VOLUME', requestId: ++this.requestId, volume: extra });
     const now = this.lastReceiver?.status?.volume;
     if (now) Object.assign(now, extra);
@@ -176,7 +179,9 @@ export class CastSession {
     return this.#volume({ level, muted: false });
   }
 
-  mute() { return this.#volume({ muted: !this.lastReceiver?.status?.volume?.muted }); }
+  mute() { return this.#volume({ muted: !this.muted }); }
+
+  get muted() { return Boolean(this.lastReceiver?.status?.volume?.muted); }
 
   play() { this.#media('PLAY'); }
   pause() { this.#media('PAUSE'); }
@@ -290,8 +295,16 @@ export class DlnaSession {
   }
 
   /** Volume e mudo da TV (RenderingControl); resolve falso quando a TV não deixa. */
-  volume(delta) { return this.call('volume', { seconds: delta }).then((reply) => Boolean(reply?.ok), () => false); }
-  mute() { return this.call('mute', {}).then((reply) => Boolean(reply?.ok), () => false); }
+  #muteReply(reply) {
+    if (reply?.state === 'muted') this.muted = true;
+    else if (reply?.state === 'unmuted') this.muted = false;
+    return Boolean(reply?.ok);
+  }
+
+  volume(delta) { return this.call('volume', { seconds: delta }).then((reply) => this.#muteReply(reply), () => false); }
+  mute() { return this.call('mute', {}).then((reply) => this.#muteReply(reply), () => false); }
+  /** Pergunta à TV se está no mudo (para pintar o botão certo desde o começo). */
+  readMute() { return this.call('mute-state', {}).then((reply) => this.#muteReply(reply), () => false); }
 
   play() { this.#run('play', {}).then(() => this.#set('playing'), () => {}); }
   pause() { this.#run('pause', {}).then(() => this.#set('paused'), () => {}); }

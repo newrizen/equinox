@@ -23,61 +23,149 @@ export function createCast({ target, remoteTarget = () => null, pauseLocal, resu
   let session = null;
   let deviceName = '';
   let tick = 0;
+  // Última posição conhecida (para "Retomar"), a mídia em uso e, se a TV desistiu, o que falta para recomeçar.
+  let lastPos = 0;
+  let current = null;       // { device, media }
+  let interrupted = null;   // { device, media }
+  let closing = false;      // fechamento pedido pela pessoa (botão, notificação ou desligar a conexão)
+  let notified = '';
 
   const button = h('button', { class: 'btn ghost', type: 'button', hidden: true, 'aria-label': t('Cast to TV'), onclick: () => start() }, icon('tv'), t('Cast'));
   const hint = h('p', { class: 'muted cast-hint', hidden: true }, t('This player cannot be cast from here. Open it at the source and use that service’s own app.'));
   const label = h('strong', { role: 'status' });
   const position = h('span', { class: 'muted' });
   const toggle = h('button', { class: 'btn', type: 'button', 'aria-label': t('Play or pause'), onclick: () => (session?.state === 'playing' ? session.pause() : session?.play()) }, icon('pause'));
-  const back = h('button', { class: 'btn', type: 'button', 'aria-label': t('Back 10 seconds'), onclick: () => session?.seek(session.position() - 10) }, icon('rewind'), h('span', {}, '10'));
-  const ahead = h('button', { class: 'btn', type: 'button', 'aria-label': t('Forward 10 seconds'), onclick: () => session?.seek(session.position() + 10) }, h('span', {}, '10'), icon('forward'));
-  const stopButton = h('button', { class: 'btn ghost', type: 'button', onclick: () => session?.stop() }, t('Stop casting'));
-  // Volume da TV: só símbolos. Falha (TV sem controle de volume) vira um aviso.
+  // Posição escolhida pela pessoa vira a "última posição"; uma queda sozinha da TV (volta ao zero) não a apaga.
+  const go = (to) => { if (!session) return; const at = Math.max(0, session.duration ? Math.min(to, session.duration - 1) : to); lastPos = at; session.seek(at); paint(); };
+  const back = h('button', { class: 'btn', type: 'button', 'aria-label': t('Back 10 seconds'), onclick: () => session && go(session.position() - 10) }, icon('rewind'), h('span', {}, '10'));
+  const ahead = h('button', { class: 'btn', type: 'button', 'aria-label': t('Forward 10 seconds'), onclick: () => session && go(session.position() + 10) }, h('span', {}, '10'), icon('forward'));
+  const skip = h('button', { class: 'btn', type: 'button', onclick: () => session && go(session.position() + 90) }, t('Skip intro'));
+  const resume = h('button', { class: 'btn', type: 'button', onclick: () => doResume() });
+  const stopButton = h('button', { class: 'btn ghost', type: 'button', onclick: () => pressStop() }, t('Stop casting'));
+  // Volume da TV: só símbolos. Falha (TV sem controle de volume) vira um aviso. O mudo ligado deixa o botão laranja.
   const loud = (label, name, act) => h('button', { class: 'btn', type: 'button', 'aria-label': label, title: label,
-    onclick: () => { Promise.resolve(session && act(session)).then((ok) => { if (ok === false) toast(t('This TV does not allow volume control from here.')); }, () => {}); } }, icon(name));
-  const volume = h('div', { class: 'cast-volume' },
-    loud(t('Mute'), 'mute', (s) => s.mute?.()),
-    loud(t('Volume down'), 'volume-down', (s) => s.volume?.(-5)),
-    loud(t('Volume up'), 'volume-up', (s) => s.volume?.(5)));
-  const bar = h('div', { class: 'cast-bar', hidden: true }, label, h('div', { class: 'cast-controls' }, back, toggle, ahead), position, h('div', { class: 'cast-end' }, stopButton, volume));
+    onclick: () => { Promise.resolve(session && act(session)).then((ok) => { if (ok === false) toast(t('This TV does not allow volume control from here.')); paint(); }, () => {}); } }, icon(name));
+  const muteButton = loud(t('Mute'), 'mute', (x) => x.mute?.());
+  const volumeButtons = [muteButton, loud(t('Volume down'), 'volume-down', (x) => x.volume?.(-5)), loud(t('Volume up'), 'volume-up', (x) => x.volume?.(5))];
+  const bar = h('div', { class: 'cast-bar', hidden: true }, label, h('div', { class: 'cast-controls' }, back, toggle, ahead), position,
+    h('div', { class: 'cast-row' }, skip, h('div', { class: 'cast-volume' }, ...volumeButtons)),
+    h('div', { class: 'cast-row' }, resume, stopButton));
+  const controls = [back, toggle, ahead, skip, ...volumeButtons];
+
+  // "Parar transmissão" pede um segundo toque: o primeiro deixa o botão vermelho (e volta ao normal depois de 4 s).
+  let armTimer = 0;
+  const disarm = () => { clearTimeout(armTimer); stopButton.classList.remove('danger'); };
+  function pressStop() {
+    if (!stopButton.classList.contains('danger')) { stopButton.classList.add('danger'); armTimer = setTimeout(disarm, 4000); return; }
+    disarm();
+    closeNow();
+  }
+  /** Fecha a transmissão (ou o aviso de transmissão interrompida) e devolve o vídeo ao celular. */
+  function closeNow() {
+    if (session) { closing = true; session.stop(); return; }
+    if (!interrupted) return;
+    interrupted = null;
+    bar.hidden = true;
+    refresh();
+    resumeLocal(lastPos);
+  }
+
+  function enableControls(on) { for (const control of controls) control.disabled = !on; }
+
+  function doResume() {
+    if (session) { go(lastPos); session.play(); return; }
+    if (interrupted) begin(interrupted.device, { ...interrupted.media, at: lastPos }, true);
+  }
+
+  /** Notificação com a TV e o título (o Android mantém o app vivo em segundo plano); só muda quando o estado muda. */
+  function notify() {
+    if (!session) return;
+    const playing = session.state === 'playing' || session.state === 'buffering';
+    const key = `${deviceName}|${current?.media?.title || ''}|${playing}`;
+    if (key === notified) return;
+    notified = key;
+    bridge.cast.keep?.(true, deviceName, current?.media?.title || '', playing);
+  }
+
+  const hooks = {
+    toggle: () => { if (session) (session.state === 'playing' ? session.pause() : session.play()); },
+    stop: () => { if (session) { closing = true; session.stop(); } },
+  };
+  function claimHooks() { window.__equinoxCastToggle = hooks.toggle; window.__equinoxCastStop = hooks.stop; }
+  function dropHooks() { if (window.__equinoxCastStop === hooks.stop) { delete window.__equinoxCastToggle; delete window.__equinoxCastStop; } }
 
   function refresh() {
     // Uma TV com o Equinox abre o link por conta própria: toca até o que o celular não consegue transmitir.
     const ok = tvLink.device()?.kind === 'remote' ? Boolean(remoteTarget() || target()) : Boolean(target());
-    button.hidden = !ok || Boolean(session);
-    hint.hidden = ok || Boolean(session);
+    button.hidden = !ok || Boolean(session) || Boolean(interrupted);
+    hint.hidden = ok || Boolean(session) || Boolean(interrupted);
   }
 
   function paint() {
     if (!session) return;
     toggle.replaceChildren(icon(session.state === 'playing' || session.state === 'buffering' ? 'pause' : 'play'));
-    position.textContent = session.duration ? `${clock(session.position())} / ${clock(session.duration)}` : clock(session.position());
+    const now = session.position();
+    position.textContent = session.duration ? `${clock(now)} / ${clock(session.duration)}` : clock(now);
+    if ((session.state === 'playing' || session.state === 'paused') && now + 5 >= lastPos) lastPos = now;
+    resume.textContent = t('Resume ({time})', { time: clock(lastPos) });
+    muteButton.classList.toggle('on', Boolean(session.muted));
+    muteButton.setAttribute('aria-pressed', session.muted ? 'true' : 'false');
+    notify();
   }
 
   function finish(reason) {
     clearInterval(tick);
+    disarm();
+    dropHooks();
+    notified = '';
+    bridge.cast.keep?.(false);
     const ended = session;
+    const requested = closing;
+    closing = false;
     session = null;
-    bar.hidden = true;
+    bridge.cast.unserve();
+    // Acabou o vídeo ou a pessoa fechou: volta tudo ao celular. Qualquer outra coisa é uma interrupção: a barra fica,
+    // com "Retomar", para recomeçar na última posição.
+    if (requested || reason === 'ended' || !current) {
+      interrupted = null;
+      bar.hidden = true;
+      onChange?.(null);
+      refresh();
+      resumeLocal(ended ? ended.position() : lastPos);
+      return;
+    }
+    interrupted = current;
+    showInterrupted();
     onChange?.(null);
     refresh();
-    bridge.cast.unserve();
-    resumeLocal(ended ? ended.position() : 0);
     if (reason === 'stopped' && ended?.tvStopped) { toast(t('The TV stopped the video before the end. If it keeps happening, try another link or a smaller file.')); return; }
-    if (reason === 'stopped' || reason === 'ended') return;
-    toast(t('The cast stopped: {reason}', { reason: reason === 'timeout' ? t('the TV stopped responding') : t('connection lost') }));
+    toast(t('The cast stopped: {reason}', { reason: reason === 'timeout' ? t('the TV stopped responding') : reason === 'stopped' ? t('the TV stopped the video') : t('connection lost') }));
+  }
+
+  function showInterrupted() {
+    bar.hidden = false;
+    label.textContent = t('Cast interrupted on {name}', { name: interrupted?.device?.name || deviceName });
+    position.textContent = '';
+    resume.textContent = t('Resume ({time})', { time: clock(lastPos) });
+    enableControls(false);
+    muteButton.classList.remove('on');
   }
 
   /** Desfaz uma transmissão que não chegou a começar e avisa por quê; o vídeo volta de onde estava no celular. */
-  function abort(at, text) {
+  function abort(at, text, again = false) {
     clearInterval(tick);
     session = null;
-    bar.hidden = true;
-    onChange?.(null);
-    refresh();
     bridge.cast.unserve();
-    resumeLocal(at);
+    bridge.cast.keep?.(false);
+    dropHooks();
+    notified = '';
+    onChange?.(null);
     toast(text);
+    if (again && interrupted) { showInterrupted(); refresh(); return; }  // "Retomar" não deu certo: continua podendo tentar
+    interrupted = null;
+    bar.hidden = true;
+    refresh();
+    resumeLocal(at);
   }
 
   function failure(error, device) {
@@ -106,11 +194,13 @@ export function createCast({ target, remoteTarget = () => null, pauseLocal, resu
     });
   }
 
-  async function begin(device) {
+  async function begin(device, again = null, retry = false) {
     {
       const remote = device.kind === 'remote';
-      const media = remote ? (remoteTarget() || target()) : target();
+      const media = again || (remote ? (remoteTarget() || target()) : target());
       if (!media) return;
+      if (!retry) lastPos = media.at || 0;
+      current = { device, media };
       const next = remote ? remoteSession(device) : device.kind === 'cast' ? new CastSession(bridge.cast.transport) : new DlnaSession(bridge.cast.dlna(device.control));
       session = next;
       deviceName = device.name;
@@ -119,6 +209,9 @@ export function createCast({ target, remoteTarget = () => null, pauseLocal, resu
       onChange?.(deviceName);
       refresh();
       pauseLocal();
+      enableControls(true);
+      muteButton.classList.remove('on');
+      claimHooks();
       next.onStatus = paint;
       next.onClose = (reason) => { if (session === next) finish(reason); };
       let contacted = false;
@@ -139,18 +232,20 @@ export function createCast({ target, remoteTarget = () => null, pauseLocal, resu
         if (session !== next) return;
         next.onClose = () => {};
         if (contacted) next.stop();
-        abort(media.at, failure(error, device));
+        abort(media.at, failure(error, device), retry);
         return;
       }
       if (session !== next) return;
+      interrupted = null;
       label.textContent = t('Casting to {name}', { name: deviceName });
+      next.readMute?.().then(paint);
       paint();
       tick = setInterval(paint, 1000);
     }
   }
 
   // Desligar a conexão (e só isso) encerra a transmissão em andamento. O fim do vídeo nunca desliga a conexão.
-  const unlisten = tvLink.onChange((device) => { if (!device && session) session.stop(); refresh(); });
+  const unlisten = tvLink.onChange((device) => { if (!device) closeNow(); refresh(); });
 
   return {
     button,
@@ -159,7 +254,9 @@ export function createCast({ target, remoteTarget = () => null, pauseLocal, resu
     /** Chamado quando a fonte muda: só arquivos de vídeo podem ser transmitidos. */
     refresh,
     active: () => session,
-    stop: () => session?.stop(),
+    /** Há transmissão em andamento ou interrompida esperando "Retomar". */
+    open: () => Boolean(session || interrupted),
+    stop: () => closeNow(),
     dispose: () => unlisten(),
   };
 }

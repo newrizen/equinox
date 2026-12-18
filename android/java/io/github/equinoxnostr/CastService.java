@@ -483,6 +483,10 @@ final class CastService {
                     boolean ok = reply.status >= 200 && reply.status < 300;
                     JSONObject message = new JSONObject().put("id", id).put("event", "reply")
                             .put("ok", ok).put("status", reply.status);
+                    if (ok && ("mute".equals(action) || "mute-state".equals(action) || "volume".equals(action))
+                            && ("muted".equals(reply.body) || "unmuted".equals(reply.body))) {
+                        message.put("state", reply.body);
+                    }
                     if (!ok) {
                         message.put("code", CastTransport.fault(reply));
                     }

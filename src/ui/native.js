@@ -141,6 +141,8 @@ const nativeCast = {
     native.castServe(token, id, url, mime, host);
   }),
   unserve: () => native.castUnserve(token),
+  /** Mantém a transmissão viva em segundo plano, com notificação (o app antigo não tem: ignora). */
+  keep: (on, tv = '', title = '', playing = false) => { try { native.castKeep?.(token, on, tv, title, playing); } catch { /* sem notificação */ } },
   /** Comando DLNA para o aparelho em `control`. */
   dlna: (control) => (action, params = {}) => new Promise((resolve) => {
     const id = castId('dlna');

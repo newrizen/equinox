@@ -262,6 +262,13 @@ test('volume: DLNA manda volume/mudo e diz se a TV deixou; Chromecast ajusta pel
   assert.equal(await dlna.volume(5), true);
   assert.equal(await dlna.mute(), false, 'TV que recusa devolve falso (a tela avisa)');
   assert.deepEqual(calls, [['volume', { seconds: 5 }], ['mute', {}]]);
+  // O mudo vem da resposta da TV: ligar, perguntar e desligar ao subir o volume.
+  const states = [];
+  const tvSide = new DlnaSession(async (action) => ({ ok: true, state: { mute: 'muted', 'mute-state': 'unmuted', volume: 'unmuted' }[action] }));
+  await tvSide.mute(); states.push(tvSide.muted);
+  await tvSide.readMute(); states.push(tvSide.muted);
+  await tvSide.mute(); await tvSide.volume(5); states.push(tvSide.muted);
+  assert.deepEqual(states, [true, false, false]);
 
   const tv = fakeChromecast();
   const cast = new CastSession(tv.transport);
@@ -273,5 +280,8 @@ test('volume: DLNA manda volume/mudo e diz se a TV deixou; Chromecast ajusta pel
   const sent = tv.log.filter((m) => m.body.type === 'SET_VOLUME').map((m) => [m.destination, m.namespace, m.body.volume]);
   assert.deepEqual(sent[0], ['receiver-0', NS.receiver, { level: 0.4, muted: false }]);
   assert.deepEqual(sent[1], ['receiver-0', NS.receiver, { muted: true }]);
+  assert.equal(cast.muted, true, 'o mudo do Chromecast vem do último estado do receptor');
+  cast.mute();
+  assert.equal(cast.muted, false);
   cast.stop();
 });

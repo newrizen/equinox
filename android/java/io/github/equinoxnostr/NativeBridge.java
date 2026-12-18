@@ -179,6 +179,14 @@ final class NativeBridge {
         }
     }
 
+    /** Transmissão em andamento: notificação e serviço em primeiro plano (on=false desliga). */
+    @JavascriptInterface
+    public void castKeep(String auth, boolean on, String tv, String title, boolean playing) {
+        if (allowed(auth)) {
+            activity.setCastKeep(on, tv, title, playing);
+        }
+    }
+
     /** "none", "video" ou "embed": o que está tocando, para a saída em miniatura. */
     @JavascriptInterface
     public void setPlayback(String auth, String mode) {
