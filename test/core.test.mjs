@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { generateSecretKey, getPublicKey, finalizeEvent, verifyEvent } from 'nostr-tools/pure';
 import * as nip19 from 'nostr-tools/nip19';
 import { parseSource, pickArchiveFiles } from '../src/core/sources.js';
-import { COUNTRIES, CATEGORIES, linesOf, buildVideoEvent, parseVideoEvent, formFromEvent } from '../src/core/video-event.js';
+import { COUNTRIES, CATEGORIES, FORMAT_SINGULAR, linesOf, buildVideoEvent, parseVideoEvent, formFromEvent } from '../src/core/video-event.js';
 import { languageText } from '../src/core/languages.js';
 import { naddrFor, shareLink } from '../src/core/share.js';
 import { Catalog, groupSeries, blockPosts } from '../src/core/catalog.js';
@@ -515,4 +515,33 @@ test('hashtags: pontos saem e "ficção científica" vira ficcaocientifica', () 
   ev.tags.push(['t', 'Ficção Científica'], ['t', 'ficcao-cientifica'], ['t', 'FICÇÃO.CIENTÍFICA']);
   const tags = parseVideoEvent(ev).tags.filter((tag) => !['equinox', 'filme'].includes(tag));
   assert.deepEqual(tags, ['acao', 'ficcaocientifica']);
+});
+
+test('Internet Archive: o endereço colado não é trocado e os servidores dnNNNNNN.xx.archive.org tocam', () => {
+  // details/ID/arquivo continua details (só a reprodução usa o link de download) e download continua download.
+  const details = parseSource('https://archive.org/details/abc/Epis%C3%B3dio%2001.mp4');
+  assert.equal(details.url, 'https://archive.org/details/abc/Epis%C3%B3dio%2001.mp4');
+  assert.equal(details.src, 'https://archive.org/download/abc/Epis%C3%B3dio%2001.mp4');
+  assert.equal(details.player, 'video');
+  assert.equal(parseSource(details.url).url, details.url, 'ler de novo dá o mesmo');
+  const download = parseSource('https://archive.org/download/abc/f.mp4');
+  assert.equal(download.url, 'https://archive.org/download/abc/f.mp4');
+  // Servidores de arquivos: seis dígitos e país de duas letras.
+  const server = parseSource('https://dn721802.us.archive.org/35/items/meu-filme/video%20um.mp4?cnt=0');
+  assert.equal(server.type, 'archive');
+  assert.equal(server.player, 'video');
+  assert.equal(server.src, 'https://dn721802.us.archive.org/35/items/meu-filme/video%20um.mp4?cnt=0');
+  assert.equal(server.mime, 'video/mp4');
+  assert.equal(server.id, 'meu-filme');
+  assert.equal(parseSource('https://dn721802.br.archive.org/items/x/a.webm').type, 'archive');
+  assert.equal(parseSource('https://dn72180.us.archive.org/35/items/x/a.mp4'), null, 'cinco dígitos não é servidor');
+  assert.equal(parseSource('https://dn721802.us.archive.org/35/items/x/capa.jpg'), null, 'só vídeo');
+  assert.equal(parseSource('https://dn721802.us.archive.org/'), null);
+});
+
+test('categoria Outro: entra no formulário depois de Curta e volta como Outro', () => {
+  assert.deepEqual(Object.keys(FORMAT_SINGULAR), ['filme', 'serie', 'curta', 'outro']);
+  const ev = sign(buildVideoEvent({ title: 'Coisa', category: 'outro', links: `https://youtu.be/${YT}` }));
+  assert.equal(parseVideoEvent(ev).category, 'outro');
+  assert.equal(CATEGORIES.outro, 'Others');
 });

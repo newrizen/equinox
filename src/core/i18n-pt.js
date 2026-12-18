@@ -385,6 +385,8 @@ export const PT = {
   'Resume ({time})': 'Retomar ({time})',
   'Cast interrupted on {name}': 'Transmissão interrompida em {name}',
   'the TV stopped the video': 'a TV parou o vídeo',
+  'Others': 'Outros',
+  'Click to stop': 'Clique para parar',
   'Users': 'Usuários', 'Title found': 'Título encontrado',
   'Nothing was found with this ID on the relays consulted.': 'Nada foi encontrado com este ID nos relays consultados.',
   'This ID exists, but it is not a title in the Equinox selection.': 'Este ID existe, mas não é um título da seleção do Equinox.',

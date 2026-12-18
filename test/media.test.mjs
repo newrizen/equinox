@@ -38,7 +38,7 @@ test('fontes: Dailymotion e OK.ru', () => {
 });
 
 test('documentários: categoria depois de Animação, hashtags e publicação', () => {
-  assert.deepEqual(Object.keys(CATEGORIES), ['filme', 'serie', 'curta', 'anime', 'animacao', 'documentario', 'entrevista']);
+  assert.deepEqual(Object.keys(CATEGORIES), ['filme', 'serie', 'curta', 'outro', 'anime', 'animacao', 'documentario', 'entrevista']);
   assert.equal(detectCategory(['serie', 'documentary']), 'documentario');
   const built = buildVideoEvent({ title: 'Doc', category: 'serie', style: 'documentario', links: 'https://vimeo.com/76979871', series: 'Planeta', season: '1', episode: '2', hashtags: 'film natureza' }, 100, 'd1');
   const item = parseVideoEvent({ ...built, id: '1'.repeat(64), pubkey: '2'.repeat(64) });

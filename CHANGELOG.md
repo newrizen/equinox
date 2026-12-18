@@ -1,5 +1,12 @@
 # Mudanças
 
+## 1.9.7
+
+- **Publicar, categoria:** nova opção **Outro**, logo abaixo de Curta (também vira a aba/fileira "Outros" no início; hashtags outro, outros, other e others; títulos sem classificação caem aí).
+- **Parar transmissão:** ao ficar vermelho, o botão passa a dizer **Clique para parar**.
+- **Internet Archive:** o endereço colado não é mais trocado. Um link `archive.org/details/ID/arquivo.mp4` continua `details` (só a reprodução usa o link de download); antes ele era gravado como `download` e alguns quebravam.
+- **Servidores do Internet Archive:** links como `https://dn123456.us.archive.org/…/items/ID/arquivo.mp4` (seis dígitos e país de duas letras, também `ia123456`) são reconhecidos como Internet Archive e tocam no Equinox.
+
 ## 1.9.6
 
 - **Transmissão em segundo plano:** enquanto transmite, o app roda como serviço em primeiro plano (mídia) com uma notificação "Transmitindo para …", com o título do vídeo e botões de pausar/tocar e parar. A página deixa de ser pausada ao sair do app, mesmo sem miniatura (PiP). No Android 13+ o app pede a permissão de notificações na primeira transmissão.

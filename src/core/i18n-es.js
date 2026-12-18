@@ -518,6 +518,8 @@ export const ES = {
   'Resume ({time})': 'Reanudar ({time})',
   'Cast interrupted on {name}': 'Transmisión interrumpida en {name}',
   'the TV stopped the video': 'el televisor detuvo el video',
+  'Others': 'Otros',
+  'Click to stop': 'Haz clic para detener',
   'Users': 'Usuarios',
   'Title found': 'Título encontrado',
   'Nothing was found with this ID on the relays consulted.': 'No se encontró nada con este ID en los relays consultados.',

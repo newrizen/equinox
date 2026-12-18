@@ -147,9 +147,28 @@ function parseBitchute(url) {
   };
 }
 
+// Servidores de arquivos do Internet Archive: dn123456.us.archive.org (ou ia123456), com o país em 2 letras.
+const ARCHIVE_SERVER = /^(?:dn|ia)\d{6}\.[a-z]{2}\.archive\.org$/;
+
+/** Link direto de um servidor do Internet Archive: /NN/items/ID/arquivo.mp4 (ou /items/ID/arquivo.mp4). */
+function parseArchiveServer(url) {
+  const parts = url.pathname.split('/').filter(Boolean);
+  const at = parts.indexOf('items');
+  const id = parts[at + 1];
+  const file = parts.slice(at + 2).join('/');
+  if (at < 0 || at > 1 || !id || !/^[A-Za-z0-9._-]{1,200}$/.test(id) || !file || !VIDEO_EXT.test(file)) return null;
+  url.hash = '';
+  return {
+    type: 'archive', id, player: 'video', url: url.href, src: url.href, mime: mimeFromPath(file),
+    thumb: `https://archive.org/services/img/${id}`,
+    embed: `https://archive.org/embed/${id}`,
+  };
+}
+
 function parseArchive(url) {
   const host = url.hostname.replace(/^www\./, '');
   if (host !== 'archive.org' && !host.endsWith('.archive.org')) return undefined;
+  if (ARCHIVE_SERVER.test(host)) return parseArchiveServer(url);
   const parts = url.pathname.split('/').filter(Boolean);
   if (!['details', 'embed', 'download'].includes(parts[0])) return null;
   const id = parts[1];
@@ -161,8 +180,10 @@ function parseArchive(url) {
     embed: `https://archive.org/embed/${id}`,
   };
   if (file && VIDEO_EXT.test(file)) {
+    // O endereço fica como a pessoa colou (details ou download); só a reprodução usa o link de download.
     const direct = `https://archive.org/download/${id}/${file}`;
-    return { ...base, player: 'video', url: direct, src: direct, mime: mimeFromPath(file) };
+    const kept = parts[0] === 'download' ? direct : `https://archive.org/details/${id}/${file}`;
+    return { ...base, player: 'video', url: kept, src: direct, mime: mimeFromPath(file) };
   }
   // Sem arquivo definido: o app consulta a API de metadados antes de tocar.
   return { ...base, player: 'archive', url: `https://archive.org/details/${id}` };

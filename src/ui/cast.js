@@ -54,9 +54,9 @@ export function createCast({ target, remoteTarget = () => null, pauseLocal, resu
 
   // "Parar transmissão" pede um segundo toque: o primeiro deixa o botão vermelho (e volta ao normal depois de 4 s).
   let armTimer = 0;
-  const disarm = () => { clearTimeout(armTimer); stopButton.classList.remove('danger'); };
+  const disarm = () => { clearTimeout(armTimer); stopButton.classList.remove('danger'); stopButton.textContent = t('Stop casting'); };
   function pressStop() {
-    if (!stopButton.classList.contains('danger')) { stopButton.classList.add('danger'); armTimer = setTimeout(disarm, 4000); return; }
+    if (!stopButton.classList.contains('danger')) { stopButton.classList.add('danger'); stopButton.textContent = t('Click to stop'); armTimer = setTimeout(disarm, 4000); return; }
     disarm();
     closeNow();
   }

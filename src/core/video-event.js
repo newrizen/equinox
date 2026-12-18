@@ -8,10 +8,10 @@ import { t } from './i18n.js';
 export const VIDEO_KINDS = [21, 22, 34235, 34236];
 // Rótulos em inglês; a interface traduz com t().
 // Um título tem um formato e, se for o caso, também um tipo (anime, animação ou documentário).
-export const FORMATS = { filme: 'Movies', serie: 'Series', curta: 'Short films' };
+export const FORMATS = { filme: 'Movies', serie: 'Series', curta: 'Short films', outro: 'Others' };
 export const STYLES = { anime: 'Anime', animacao: 'Animation', documentario: 'Documentaries', entrevista: 'Interviews' };
 export const CATEGORIES = { ...FORMATS, ...STYLES };
-export const FORMAT_SINGULAR = { filme: 'Movie', serie: 'TV series', curta: 'Short film' };
+export const FORMAT_SINGULAR = { filme: 'Movie', serie: 'TV series', curta: 'Short film', outro: 'Other' };
 export const STYLE_SINGULAR = { anime: 'Anime', animacao: 'Animation', documentario: 'Documentary', entrevista: 'Interview' };
 
 // Em cada grupo a ordem importa: um curta costuma ter também a tag "filme".
@@ -23,6 +23,7 @@ export const CATEGORY_TAGS = {
   serie: ['serie', 'series', 'série', 'séries', 'seriado', 'tvshow', 'tvseries'],
   curta: ['curta', 'curtas', 'curtametragem', 'curta-metragem', 'curtasmetragens', 'shortfilm', 'shortfilms', 'short-film'],
   filme: ['filme', 'filmes', 'movie', 'movies', 'film', 'films', 'cinema'],
+  outro: ['outro', 'outros', 'other', 'others'],
 };
 
 // País de origem da obra (NIP-32: rótulo no espaço ISO-3166-1). Por enquanto o app só oferece estes dois.
@@ -112,7 +113,7 @@ export function classify(tags, marker = '') {
   const set = new Set(tags.map((t) => t.toLowerCase()));
   const format = (Object.hasOwn(FORMATS, marker) && marker) || detectIn(FORMATS, set);
   const style = (Object.hasOwn(STYLES, marker) && marker) || detectIn(STYLES, set);
-  return { format, style, category: marker || style || format || 'outros' };
+  return { format, style, category: marker || style || format || 'outro' };
 }
 
 export const detectCategory = (tags) => classify(tags).category;

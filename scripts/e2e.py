@@ -133,9 +133,11 @@ def start(browser, init=None, ui="pt", locale=None):
 
 def stop_cast(page):
     """'Parar transmissão' pede um segundo toque: o primeiro deixa o botão vermelho."""
-    button = page.get_by_role("button", name="Parar transmissão")
+    button = page.locator(".cast-row > .btn").last
+    expect(button).to_have_text("Parar transmissão")
     button.click()
     assert "danger" in button.get_attribute("class"), "o primeiro toque só deixa o botão vermelho"
+    expect(page.get_by_role("button", name="Clique para parar")).to_be_visible()
     expect(page.locator(".cast-bar")).to_be_visible()
     button.click()
 
@@ -480,7 +482,7 @@ with sync_playwright() as p:
     nav(page, "Início")
     ok("hashtags visíveis como pílulas, busca com # só em hashtags, e busca por sinopse e país")
     tabs = page.locator("#app .sticky-top > .chips").first.locator("button")
-    expect(tabs).to_have_text(["Tudo", "Filmes", "Séries", "Curtas", "Anime", "Animação", "Documentários", "Entrevistas", "Usuários", "Internet", "Clássicos"])
+    expect(tabs).to_have_text(["Tudo", "Filmes", "Séries", "Curtas", "Outros", "Anime", "Animação", "Documentários", "Entrevistas", "Usuários", "Internet", "Clássicos"])
     for name in ("Documentários", "Internet", "Clássicos"):
         page.get_by_role("button", name=name, exact=True).click()
         expect(page.locator(".card", has_text="Clássico do Acervo")).to_be_visible()
@@ -798,7 +800,7 @@ with sync_playwright() as p:
     page.get_by_role("button", name="Browse without signing in").click()
     expect(page.locator("#nav button")).to_contain_text(["Home", "Search", "Publish", "Favorites", "Settings"])
     expect(page.locator("#app .sticky-top > .chips").first.locator("button")).to_have_text(
-        ["All", "Movies", "Series", "Short films", "Anime", "Animation", "Documentaries", "Interviews", "Users", "Internet", "Classics"])
+        ["All", "Movies", "Series", "Short films", "Others", "Anime", "Animation", "Documentaries", "Interviews", "Users", "Internet", "Classics"])
     card(page, "Espelho Nostr")
     expect(page.get_by_text("Published by Autor Teste")).to_be_visible()
     expect(page.get_by_role("button", name="Donate Bitcoin")).to_be_visible()
@@ -1237,7 +1239,7 @@ with sync_playwright() as p:
     page.get_by_label("Chave privada nsec").fill(fx["nsec"]); page.get_by_role("button", name="Entrar com nsec").click()
     nav(page, "Publicar")
     categories = page.get_by_label("Categoria").locator("option")
-    expect(categories).to_have_text(["Filme", "Série", "Curta"])
+    expect(categories).to_have_text(["Filme", "Série", "Curta", "Outro"])
     kind = page.get_by_label("Tipo (opcional)")
     expect(kind.locator("option")).to_have_text(["Nenhum", "Anime", "Animação", "Documentário", "Entrevista"])
     series_name = page.get_by_label("Nome da série (repita igual em todos os episódios)")
