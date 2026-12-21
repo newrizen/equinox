@@ -4,6 +4,7 @@ import { bridge } from './native.js';
 import { load, save } from './store.js';
 import { SOURCE_LABELS, pickArchiveFiles, archiveSubtitlesFor } from '../core/sources.js';
 import { srtToVtt } from '../core/subtitles.js';
+import { resolveRumble } from '../core/rumble.js';
 import { t } from '../core/i18n.js';
 
 /**
@@ -159,6 +160,17 @@ export function createPlayer(item, itemKey, { onMode } = {}) {
     }
   }
 
+  /** Página do Rumble: descobre o código do player incorporado e abre. */
+  async function rumble(source) {
+    const mine = generation;
+    message.textContent = t('Checking Rumble…');
+    const id = await resolveRumble(source.url, (address) => bridge.fetchText(address));
+    if (mine !== generation) return;
+    if (!id) { message.textContent = t('Could not open this Rumble video here. Use "Open at the Source", or paste the embed link (rumble.com/embed/…).'); return; }
+    message.textContent = '';
+    iframe(`https://rumble.com/embed/${id}/`);
+  }
+
   function select(index) {
     const source = item.sources[index];
     clear();
@@ -172,6 +184,7 @@ export function createPlayer(item, itemKey, { onMode } = {}) {
     picker.querySelectorAll('button').forEach((b, n) => b.setAttribute('aria-pressed', String(n === index)));
     if (source.player === 'iframe') iframe(source.embed);
     else if (source.player === 'archive') archive(source);
+    else if (source.player === 'rumble') rumble(source);
     else {
       direct([source.src, ...(source.fallbacks || [])], source.mime, itemKey);
       if (source.type === 'archive' && source.id) archiveSubs(source);

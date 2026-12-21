@@ -19,6 +19,7 @@ import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
+import java.io.IOException;
 import java.security.MessageDigest;
 import java.util.regex.Pattern;
 
@@ -177,6 +178,31 @@ final class NativeBridge {
         if (allowed(auth)) {
             cast.dlna(id, control, action, uri, mime, title, seconds);
         }
+    }
+
+    /** Texto de uma página do Rumble (para achar o player incorporado); a resposta volta em window.__equinoxText. */
+    @JavascriptInterface
+    public void fetchText(String auth, final String id, final String address) {
+        if (!allowed(auth)) {
+            return;
+        }
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                JSONObject out = new JSONObject();
+                try {
+                    out.put("id", id);
+                    try {
+                        out.put("text", PageFetch.get(address)).put("ok", true);
+                    } catch (IOException | RuntimeException error) {
+                        out.put("ok", false);
+                    }
+                } catch (JSONException ignored) {
+                    return;
+                }
+                activity.runScript("window.__equinoxText && window.__equinoxText(" + out + ")");
+            }
+        }, "equinox-fetch").start();
     }
 
     /** Transmissão em andamento: notificação e serviço em primeiro plano (on=false desliga). */

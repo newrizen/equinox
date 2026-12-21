@@ -1,5 +1,12 @@
 # Mudanças
 
+## 1.9.9
+
+- **Rumble:** links `rumble.com/embed/…` tocam direto. Para links da página do vídeo (`rumble.com/v…-titulo.html`), o Equinox descobre o player incorporado (o Rumble usa um código diferente na página e no player) pelo oEmbed do Rumble, ou pela própria página, buscado pelo Android.
+- **PeerTube e tankie.tube:** qualquer instância PeerTube, reconhecida pelo caminho do link (`/w/ID`, `/videos/watch/ID` e `/videos/embed/ID`), toca no player da própria instância. "Rumble" e "PeerTube" também viram botões na busca por fonte.
+- **Início:** novo botão **Todos (A-Z)**, antes de Usuários, com todos os títulos na ordem de "Todas as publicações". Uma barra **|** separa Usuários das abas do Internet Archive.
+- **Segurança:** como existem milhares de instâncias PeerTube, a política de segurança passou a aceitar qualquer endereço https em player incorporado. O player continua isolado (sandbox) e só abre com links reconhecidos.
+
 ## 1.9.8
 
 - **Lista de arquivos do Internet Archive:** passa a ficar no mesmo lugar da lista de episódios (logo abaixo de Transmitir), e não mais acima dele.

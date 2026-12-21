@@ -4,6 +4,7 @@ import { generateSecretKey, getPublicKey, finalizeEvent, verifyEvent } from 'nos
 import * as nip19 from 'nostr-tools/nip19';
 import { parseSource, pickArchiveFiles, archiveSubtitlesFor } from '../src/core/sources.js';
 import { COUNTRIES, CATEGORIES, FORMAT_SINGULAR, linesOf, buildVideoEvent, parseVideoEvent, formFromEvent } from '../src/core/video-event.js';
+import { rumbleEmbedId, resolveRumble } from '../src/core/rumble.js';
 import { srtToVtt, subtitleInfo } from '../src/core/subtitles.js';
 import { languageText } from '../src/core/languages.js';
 import { naddrFor, shareLink } from '../src/core/share.js';
@@ -569,4 +570,31 @@ test('legendas: SRT vira WebVTT e o idioma sai do nome do arquivo', () => {
   assert.deepEqual(subtitleInfo('pasta/filme.pt.srt'), { stem: 'filme', lang: 'pt', label: 'Português' });
   assert.equal(subtitleInfo('filme.srt').lang, '');
   assert.equal(subtitleInfo('filme.xyz.srt').lang, '');
+});
+
+test('Rumble e PeerTube: links reconhecidos', async () => {
+  const embed = parseSource('https://rumble.com/embed/v5abc12/?pub=4');
+  assert.deepEqual([embed.type, embed.player, embed.embed], ['rumble', 'iframe', 'https://rumble.com/embed/v5abc12/']);
+  const page = parseSource('https://rumble.com/v6xy9z0-meu-video-legal.html?e9s=src_v1');
+  assert.deepEqual([page.type, page.player, page.url], ['rumble', 'rumble', 'https://rumble.com/v6xy9z0-meu-video-legal.html']);
+  assert.equal(parseSource('https://rumble.com/c/CanalQualquer'), null);
+  // O código do player não é o da página: sai do oEmbed (JSON, com barras escapadas) ou da página.
+  assert.equal(rumbleEmbedId('{"html":"<iframe src=\\"https:\\/\\/rumble.com\\/embed\\/v7qwert\\/\\" ...>"}'), 'v7qwert');
+  assert.equal(rumbleEmbedId('<link href="https://rumble.com/embed/v1aaaa/">'), 'v1aaaa');
+  assert.equal(rumbleEmbedId('nada'), '');
+  const asked = [];
+  const fetchText = async (url) => { asked.push(url); if (url.includes('/api/Media/oembed.json')) throw new Error('cors'); return '<a href="https://rumble.com/embed/v9zzzzz/">'; };
+  assert.equal(await resolveRumble('https://rumble.com/vabc-x.html', fetchText), 'v9zzzzz', 'sem oEmbed, usa a página');
+  assert.equal(await resolveRumble('https://rumble.com/vabc-x.html', async () => { throw new Error('x'); }), 'v9zzzzz', 'guardado');
+  assert.equal(await resolveRumble('https://rumble.com/voutro-y.html', async () => { throw new Error('x'); }), '');
+
+  const w = parseSource('https://tankie.tube/w/9Yq8RZqkQmXz2Hn5qT4s7V?start=1m');
+  assert.deepEqual([w.type, w.player, w.embed, w.url], ['peertube', 'iframe', 'https://tankie.tube/videos/embed/9Yq8RZqkQmXz2Hn5qT4s7V', 'https://tankie.tube/w/9Yq8RZqkQmXz2Hn5qT4s7V']);
+  const uuid = '52a10666-3a18-4e73-93da-e8d3c12c305a';
+  assert.equal(parseSource(`https://peertube.tv/videos/watch/${uuid}`).embed, `https://peertube.tv/videos/embed/${uuid}`);
+  assert.equal(parseSource(`https://exemplo.org/videos/embed/${uuid}`).url, `https://exemplo.org/w/${uuid}`);
+  assert.equal(parseSource('https://tankie.tube/w/p/playlist1234'), null);
+  assert.equal(parseSource('https://tankie.tube/about'), null);
+  // Um link de arquivo no caminho /w/ não vira PeerTube.
+  assert.equal(parseSource('https://exemplo.org/w/arquivo.mp4').type, 'nostr');
 });

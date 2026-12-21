@@ -388,6 +388,10 @@ export const PT = {
   'Others': 'Outros',
   'Click to stop': 'Clique para parar',
   'Subtitles': 'Legendas',
+  'All (A-Z)': 'Todos (A-Z)',
+  'Checking Rumble…': 'Consultando o Rumble…',
+  'Could not open this Rumble video here. Use "Open at the Source", or paste the embed link (rumble.com/embed/…).':
+    'Não deu para abrir este vídeo do Rumble aqui. Use "Abrir na Fonte" ou cole o link de incorporação (rumble.com/embed/…).',
   'Users': 'Usuários', 'Title found': 'Título encontrado',
   'Nothing was found with this ID on the relays consulted.': 'Nada foi encontrado com este ID nos relays consultados.',
   'This ID exists, but it is not a title in the Equinox selection.': 'Este ID existe, mas não é um título da seleção do Equinox.',
@@ -401,8 +405,8 @@ export const PT = {
   'Server address': 'Endereço do servidor', 'Enter the https address of the media server.': 'Informe o endereço https do servidor de mídia.',
   'Upload video': 'Enviar vídeo', 'Upload cover image': 'Enviar capa', 'Upload picture': 'Enviar foto', 'Upload banner': 'Enviar imagem de capa',
   'Image uploaded. Tap "Save profile" to apply it.': 'Imagem enviada. Toque em "Salvar perfil" para aplicar.',
-  'Paste links from YouTube, Vimeo, Dailymotion, OK.ru, BitChute, Odysee, Internet Archive, pomf, AnonDrop or https video files, or upload your own to a media server.':
-    'Cole links do YouTube, Vimeo, Dailymotion, OK.ru, BitChute, Odysee, Internet Archive, pomf, AnonDrop ou de arquivos de vídeo https, ou envie o seu a um servidor de mídia.',
+  'Paste links from YouTube, Vimeo, Dailymotion, OK.ru, BitChute, Rumble, PeerTube, Odysee, Internet Archive, pomf, AnonDrop or https video files, or upload your own to a media server.':
+    'Cole links do YouTube, Vimeo, Dailymotion, OK.ru, BitChute, Rumble, PeerTube, Odysee, Internet Archive, pomf, AnonDrop ou de arquivos de vídeo https, ou envie o seu a um servidor de mídia.',
   'Send file': 'Enviar arquivo', 'Cancel': 'Cancelar', 'Cancel upload': 'Cancelar envio', 'Copy': 'Copiar', 'Open {name}': 'Abrir {name}',
   'Recent uploads ({count})': 'Envios recentes ({count})', 'Upload finished.': 'Envio concluído.',
   'Upload finished. The link is in "Recent uploads".': 'Envio concluído. O link está em "Envios recentes".',

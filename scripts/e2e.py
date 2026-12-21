@@ -482,7 +482,16 @@ with sync_playwright() as p:
     nav(page, "Início")
     ok("hashtags visíveis como pílulas, busca com # só em hashtags, e busca por sinopse e país")
     tabs = page.locator("#app .sticky-top > .chips").first.locator("button")
-    expect(tabs).to_have_text(["Tudo", "Filmes", "Séries", "Curtas", "Outros", "Anime", "Animação", "Documentários", "Entrevistas", "Usuários", "Internet", "Clássicos"])
+    expect(tabs).to_have_text(["Tudo", "Filmes", "Séries", "Curtas", "Outros", "Anime", "Animação", "Documentários", "Entrevistas", "Todos (A-Z)", "Usuários", "Internet", "Clássicos"])
+    # "Todos (A-Z)": todos os títulos em ordem alfabética; uma barra separa Usuários das abas do Internet Archive.
+    page.get_by_role("button", name="Todos (A-Z)", exact=True).click()
+    titles = page.locator("#app .card strong").all_inner_texts()
+    assert len(titles) >= 3, titles
+    import unicodedata
+    fold = lambda x: "".join(c for c in unicodedata.normalize("NFD", x.lower()) if unicodedata.category(c) != "Mn")
+    assert [fold(x) for x in titles] == sorted(fold(x) for x in titles), titles
+    order = page.evaluate("[...document.querySelectorAll('#app .sticky-top > .chips')[0].children].map((e) => e.className === 'chip-sep' ? '|' : e.textContent)")
+    assert order[order.index("Usuários") + 1] == "|" and order[order.index("Todos (A-Z)") + 1] == "Usuários", order
     for name in ("Documentários", "Internet", "Clássicos"):
         page.get_by_role("button", name=name, exact=True).click()
         expect(page.locator(".card", has_text="Clássico do Acervo")).to_be_visible()
@@ -800,7 +809,7 @@ with sync_playwright() as p:
     page.get_by_role("button", name="Browse without signing in").click()
     expect(page.locator("#nav button")).to_contain_text(["Home", "Search", "Publish", "Favorites", "Settings"])
     expect(page.locator("#app .sticky-top > .chips").first.locator("button")).to_have_text(
-        ["All", "Movies", "Series", "Short films", "Others", "Anime", "Animation", "Documentaries", "Interviews", "Users", "Internet", "Classics"])
+        ["All", "Movies", "Series", "Short films", "Others", "Anime", "Animation", "Documentaries", "Interviews", "All (A-Z)", "Users", "Internet", "Classics"])
     card(page, "Espelho Nostr")
     expect(page.get_by_text("Published by Autor Teste")).to_be_visible()
     expect(page.get_by_role("button", name="Donate Bitcoin")).to_be_visible()
@@ -1270,6 +1279,10 @@ with sync_playwright() as p:
     page.get_by_label("Links do vídeo").fill("https://vimeo.com/76979871/abc123def4\nhttps://dai.ly/x8abc12\nhttps://ok.ru/video/1234567890123\nhttps://www.bitchute.com/video/UGlrF9o9b-Q/")
     expect(page.locator(".detected .ok")).to_have_count(4)
     for label in ("Vimeo", "Dailymotion", "OK.ru", "BitChute"):
+        expect(page.locator(".detected")).to_contain_text(label)
+    page.get_by_label("Links do vídeo").fill("https://rumble.com/v6xy9z0-meu-video.html\nhttps://tankie.tube/w/9Yq8RZqkQmXz2Hn5qT4s7V\nhttps://peertube.tv/videos/watch/52a10666-3a18-4e73-93da-e8d3c12c305a")
+    expect(page.locator(".detected .ok")).to_have_count(3)
+    for label in ("Rumble", "PeerTube"):
         expect(page.locator(".detected")).to_contain_text(label)
 
     # Primal Blossom é o primeiro e o padrão; Pomf e AnonDrop (externos) ficam logo acima de "Outro servidor".

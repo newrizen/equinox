@@ -1187,8 +1187,10 @@ const screens = {
 
   home(state) {
     const selected = state.category || '';
-    const chips = h('div', { class: 'chips' }, [['', 'All'], ...Object.entries(CATEGORIES), ['users', 'Users'], ...Object.entries(ARCHIVE_TABS)].map(([key, label]) =>
-      h('button', { class: 'chip', 'aria-pressed': String(selected === key), onclick: () => { state.category = key; render(); } }, t(label))));
+    // "Todos (A-Z)" vem antes de Usuários, e uma barra separa Usuários das abas do Internet Archive.
+    const chips = h('div', { class: 'chips' }, [['', 'All'], ...Object.entries(CATEGORIES), ['az', 'All (A-Z)'], ['users', 'Users'], ['|', ''], ...Object.entries(ARCHIVE_TABS)].map(([key, label]) =>
+      key === '|' ? h('span', { class: 'chip-sep', 'aria-hidden': 'true' }, '|')
+        : h('button', { class: 'chip', 'aria-pressed': String(selected === key), onclick: () => { state.category = key; render(); } }, t(label))));
     const page = h('div', null, h('div', { class: 'sticky-top' }, h('header', { class: 'top brand' },
       // A logo e o nome são um botão só: tocar atualiza a página.
       h('h1', { class: 'brand-name' }, h('button', { type: 'button', class: 'brand-btn', title: t('Refresh'), onclick: refreshHome },
@@ -1217,6 +1219,13 @@ const screens = {
 
     if (selected === 'users') {
       page.append(usersByTitles(loading));
+      return page;
+    }
+    // Todos os títulos, na ordem de "Todas as publicações" (A–Z).
+    if (selected === 'az') {
+      const everything = groupSeries(visible({}));
+      page.append(everything.length ? grid(alphabetical(everything))
+        : h('p', { class: 'muted' }, t(loading ? 'Looking for videos on the relays…' : 'There are no titles in this category on your relays yet.')));
       return page;
     }
     const items = visible(selected ? { category: selected } : {});
@@ -1651,7 +1660,7 @@ const screens = {
     const nsfw = h('input', { type: 'checkbox', checked: Boolean(form.nsfw), onchange: (e) => { form.nsfw = e.target.checked; (state.touched ||= new Set()).add('nsfw'); } });
     const free = h('input', { type: 'checkbox', checked: Boolean(form.free), onchange: (e) => { form.free = e.target.checked; (state.touched ||= new Set()).add('free'); } });
     const submit = h('button', { class: 'btn primary wide', type: 'submit' }, t(editing || wholeSeries ? 'Save changes' : 'Publish'));
-    const sourcesIntro = h('p', { class: 'muted' }, t('Paste links from YouTube, Vimeo, Dailymotion, OK.ru, BitChute, Odysee, Internet Archive, pomf, AnonDrop or https video files, or upload your own to a media server.'));
+    const sourcesIntro = h('p', { class: 'muted' }, t('Paste links from YouTube, Vimeo, Dailymotion, OK.ru, BitChute, Rumble, PeerTube, Odysee, Internet Archive, pomf, AnonDrop or https video files, or upload your own to a media server.'));
     preview();
     // O painel vive junto do rascunho: um redesenho não interrompe o envio em andamento.
     if (state.uploaderFor !== signer) {

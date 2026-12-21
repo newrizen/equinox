@@ -13,6 +13,8 @@ export const SOURCE_LABELS = {
   dailymotion: 'Dailymotion',
   okru: 'OK.ru',
   bitchute: 'BitChute',
+  rumble: 'Rumble',
+  peertube: 'PeerTube',
   archive: 'Internet Archive',
   pomf: 'Pomf',
   anondrop: 'AnonDrop',
@@ -167,6 +169,28 @@ function parseArchiveServer(url) {
   };
 }
 
+function parseRumble(url) {
+  if (url.hostname.replace(/^www\./, '') !== 'rumble.com') return undefined;
+  const embedded = /^\/embed\/(v[a-z0-9]+)\/?$/i.exec(url.pathname);
+  if (embedded) {
+    return { type: 'rumble', player: 'iframe', id: embedded[1], url: `https://rumble.com/embed/${embedded[1]}/`, embed: `https://rumble.com/embed/${embedded[1]}/`, thumb: '' };
+  }
+  // Página do vídeo: o player usa outro código, descoberto na hora de tocar (player "rumble").
+  const page = /^\/(v[a-z0-9]+)(?:-[^/]*)?\.html$/i.exec(url.pathname);
+  if (!page) return null;
+  return { type: 'rumble', player: 'rumble', id: page[1], url: `https://rumble.com${url.pathname}`, thumb: '' };
+}
+
+// PeerTube: qualquer instância (tankie.tube, peertube.tv…). Reconhece pelo caminho: /w/ID, /videos/watch/ID e /videos/embed/ID.
+const PEERTUBE_PATH = /^\/(?:w|videos\/watch|videos\/embed)\/([A-Za-z0-9-]{8,36})\/?$/;
+function parsePeerTube(url) {
+  const match = PEERTUBE_PATH.exec(url.pathname);
+  if (!match || /^p$/i.test(match[1])) return undefined;
+  const id = match[1];
+  const watch = url.pathname.startsWith('/videos/embed/') ? `https://${url.host}/w/${id}` : `https://${url.host}${url.pathname.replace(/\/$/, '')}`;
+  return { type: 'peertube', player: 'iframe', id, url: watch, embed: `https://${url.host}/videos/embed/${id}`, thumb: '' };
+}
+
 function parseArchive(url) {
   const host = url.hostname.replace(/^www\./, '');
   if (host !== 'archive.org' && !host.endsWith('.archive.org')) return undefined;
@@ -199,7 +223,7 @@ function parseArchive(url) {
 export function parseSource(raw, hint = {}) {
   const url = safeHttpsUrl(raw);
   if (!url) return null;
-  for (const parser of [parseYouTube, parseOdysee, parseVimeo, parseDailymotion, parseOkRu, parseBitchute, parseArchive]) {
+  for (const parser of [parseYouTube, parseOdysee, parseVimeo, parseDailymotion, parseOkRu, parseBitchute, parseRumble, parseArchive, parsePeerTube]) {
     const result = parser(url);
     if (result !== undefined) return result;
   }
