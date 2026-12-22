@@ -585,6 +585,9 @@ function poster(item) {
   if (item.image) {
     box.append(h('img', { src: item.image, alt: '', loading: 'lazy', onerror: (e) => e.target.remove() }));
   }
+  // Selos no canto da capa: autoral, domínio público ou licença livre (em cima) e conteúdo adulto (embaixo).
+  if (item.free) box.append(h('span', { class: 'cover-seal', title: freeLabel(), 'aria-hidden': 'true' }, '✓'));
+  if (item.nsfw) box.append(h('span', { class: 'cover-adult', title: t('Adult or sensitive content'), 'aria-hidden': 'true' }, '18+'));
   return box;
 }
 
@@ -817,7 +820,14 @@ const tagRank = (tag) => { let x = TAG_SEED; for (const ch of tag) x = Math.imul
 const HIDDEN_TAGS = new Set(['equinox', STREMSTR_TAG, ...Object.values(CATEGORY_TAGS).flat()]);
 
 // Hashtags de década, sempre as primeiras (nesta ordem) no Início e as preferidas nas sugestões de Publicar.
-const DECADE_TAGS = ['anos2020', 'anos2010', 'anos2000', 'anos90', 'anos80', 'anos70', 'anos60', 'anos50', 'anos40', 'anos30', 'anos20', 'anos10'];
+// Em português e espanhol são "anos90", "anos2000"…; nos demais idiomas, "90s", "2000s"… Ordem: do mais novo (2020) ao mais antigo (10 = 1910).
+function decadeYear(tag) {
+  const pattern = ['pt', 'es'].includes(uiLanguage()) ? /^anos(\d{2}|\d{4})$/ : /^(\d{2}|\d{4})'?s$/;
+  const m = pattern.exec(tag);
+  if (!m || !m[1].endsWith('0')) return 0;
+  return m[1].length === 4 ? Number(m[1]) : 1900 + Number(m[1]);
+}
+const isDecade = (tag) => decadeYear(tag) > 0;
 
 /** Hashtags que já existem nos títulos carregados, sem as que já estão no campo: as "anos…" primeiro, depois as mais usadas. */
 function suggestedTags(have, prefix = '') {
@@ -826,9 +836,8 @@ function suggestedTags(have, prefix = '') {
     if (HIDDEN_TAGS.has(tag) || have.has(tag) || (prefix && !tag.startsWith(prefix))) continue;
     counts.set(tag, (counts.get(tag) || 0) + 1);
   }
-  const decade = [...counts.keys()].filter((tag) => tag.startsWith('anos'))
-    .sort((a, b) => (DECADE_TAGS.indexOf(a) + 1 || 99) - (DECADE_TAGS.indexOf(b) + 1 || 99) || a.localeCompare(b));
-  const rest = [...counts].filter(([tag]) => !tag.startsWith('anos')).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([tag]) => tag);
+  const decade = [...counts.keys()].filter(isDecade).sort((a, b) => decadeYear(b) - decadeYear(a));
+  const rest = [...counts].filter(([tag]) => !isDecade(tag)).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([tag]) => tag);
   return [...decade, ...rest].slice(0, 16);
 }
 
@@ -845,8 +854,8 @@ function hashtagRows(items) {
   const shown = [...groups].filter(([, list]) => list.length >= 2 && !list.every(other));
   const rows = (entries) => entries.map(([tag, list]) => row(`#${tag}`, list));
   // As décadas vêm primeiro, em ordem fixa; uma linha separa o resto, que segue embaralhado.
-  const decades = rows(DECADE_TAGS.map((tag) => shown.find(([name]) => name === tag)).filter(Boolean));
-  const others = rows(shown.filter(([tag]) => !DECADE_TAGS.includes(tag)).sort((x, y) => tagRank(x[0]) - tagRank(y[0])));
+  const decades = rows(shown.filter(([tag]) => isDecade(tag)).sort((x, y) => decadeYear(y[0]) - decadeYear(x[0])));
+  const others = rows(shown.filter(([tag]) => !isDecade(tag)).sort((x, y) => tagRank(x[0]) - tagRank(y[0])));
   return decades.length && others.length ? [...decades, h('hr', { class: 'tag-divider' }), ...others] : [...decades, ...others];
 }
 

@@ -1,5 +1,10 @@
 # Mudanças
 
+## 2.0.0
+- Hashtags de década primeiro: em português e espanhol são as "anos…"; nos demais idiomas (como o inglês) são as "…0s" (2020s, 2010s, 2000s, 90s … 10s). Vale no Início e nas sugestões do Publicar.
+- Publicar: os botões de sugestão de hashtag ficam numa linha só, que rola de lado.
+- Capas: conteúdo adulto ganha o símbolo 18+ no canto inferior direito; conteúdo autoral, de domínio público ou de licença livre ganha um selo no canto superior direito.
+
 ## 1.9.10
 - Publicar: "ficção científica" (e variantes sem acento) vira sempre `ficcaocientifica`; "baseado em fatos reais" vira `baseadoemfatosreais`; "educar", "educação" e "educativo" viram `educacional`.
 - Publicar: botões abaixo das hashtags sugerem as já existentes (as "anos…" primeiro); tocar numa a adiciona ao campo.
