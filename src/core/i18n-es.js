@@ -525,6 +525,7 @@ export const ES = {
   'Checking Rumble…': 'Consultando Rumble…',
   'Could not open this Rumble video here. Use "Open at the Source", or paste the embed link (rumble.com/embed/…).':
     'No se pudo abrir este video de Rumble aquí. Usa "Abrir en la fuente" o pega el enlace de inserción (rumble.com/embed/…).',
+  'Target language (original audio, dubbing or subtitles)': 'Idioma objetivo (voz original, doblaje o subtítulos)',
   'Users': 'Usuarios',
   'Title found': 'Título encontrado',
   'Nothing was found with this ID on the relays consulted.': 'No se encontró nada con este ID en los relays consultados.',

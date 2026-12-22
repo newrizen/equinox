@@ -1,5 +1,13 @@
 # Mudanças
 
+## 1.9.10
+- Publicar: "ficção científica" (e variantes sem acento) vira sempre `ficcaocientifica`; "baseado em fatos reais" vira `baseadoemfatosreais`; "educar", "educação" e "educativo" viram `educacional`.
+- Publicar: botões abaixo das hashtags sugerem as já existentes (as "anos…" primeiro); tocar numa a adiciona ao campo.
+- Publicar: a sinopse aceita o triplo (12 linhas, 12000 caracteres).
+- Publicar: o campo "Idioma" agora é "Idioma alvo (voz original, dublagem ou legenda)".
+- "a", "o", "de", "da", "do", "em", "na" e "no" deixam de ser hashtags.
+- Início: as hashtags de década vêm primeiro (anos2020 … anos10), depois uma linha divisória e as demais em ordem aleatória.
+
 ## 1.9.9
 
 - **Rumble:** links `rumble.com/embed/…` tocam direto. Para links da página do vídeo (`rumble.com/v…-titulo.html`), o Equinox descobre o player incorporado (o Rumble usa um código diferente na página e no player) pelo oEmbed do Rumble, ou pela própria página, buscado pelo Android.

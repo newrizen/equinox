@@ -51,9 +51,28 @@ const toInt = (v) => (/^\d{1,5}$/.test(v || '') ? Number(v) : null);
 // Para navegar, a hashtag perde os acentos ("ação" e "acao" viram a mesma, "àquele" vira "aquele") e as de uma
 // letra só ("e", "é", "È"...) são descartadas. O evento publicado não muda: a edição lê as tags originais.
 // Pontos saem (".acao", "ac.ao" e "acao." viram "acao"; "." sozinho some) e "ficção científica" vira "ficcaocientifica".
+// Também: "baseado em fatos reais" vira baseadoemfatosreais; educar, educação e educativo viram educacional.
 export const plainTag = (text) => String(text || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
-  .replace(/\./g, '').replace(/ficcao[\s_-]*cientifica/g, 'ficcaocientifica');
-export const keepTag = (tag) => Boolean(tag) && !/^[a-z]$/.test(tag);
+  .replace(/\./g, '').replace(/ficcao[\s_-]*cientifica/g, 'ficcaocientifica')
+  .replace(/basead[oa][\s_-]*em[\s_-]*fatos[\s_-]*reais/g, 'baseadoemfatosreais')
+  .replace(/^(?:educar|educacao|educativo|educativa)$/, 'educacional');
+// Artigos e preposições soltos não são hashtags.
+export const STOP_TAGS = new Set(['a', 'o', 'de', 'da', 'do', 'em', 'na', 'no']);
+export const keepTag = (tag) => Boolean(tag) && !/^[a-z]$/.test(tag) && !STOP_TAGS.has(tag);
+
+/**
+ * Hashtags digitadas no formulário, separadas por espaço, vírgula ou #. Frases conhecidas viram uma hashtag só
+ * ("ficção científica", "baseado em fatos reais"), educar/educação/educativo viram "educacional" e artigos e
+ * preposições soltos (a, o, de, da, do, em, na, no) ficam de fora.
+ */
+export function formTags(text) {
+  const phrased = String(text || '').normalize('NFC').toLowerCase()
+    .replace(/fic[cç][aãáâ]o[\s_.-]*cient[ií]fica/g, ' ficcaocientifica ')
+    .replace(/basead[oa][\s_-]*em[\s_-]*fatos[\s_-]*reais/g, ' baseadoemfatosreais ');
+  return phrased.split(/[\s,#]+/).filter(Boolean)
+    .map((tag) => (/^(?:educar|educa[cç][aã]o|educativo|educativa)$/.test(tag) ? 'educacional' : tag))
+    .filter((tag) => !STOP_TAGS.has(tag));
+}
 const hashtagsOf = (ev) => [...new Set(all(ev, 't').map((t) => plainTag(clip(String(t[1] || '').replace(/^#+/, ''), 50))).filter(keepTag))];
 // O mesmo filtro adulto vale para vídeos NIP-71 e para posts.
 const isAdult = (ev, hashtags) => ev.tags.some((t) => t[0] === 'content-warning') || hashtags.some((t) => NSFW_TAGS.has(t));
@@ -78,7 +97,7 @@ function parsePost(ev) {
   return {
     id: ev.id, pubkey: ev.pubkey, kind: 1, address: null,
     createdAt: ev.created_at, publishedAt: ev.created_at,
-    title, summary: clip(summary, 4000),
+    title, summary: clip(summary, 12000),
     image: [media.image, ...sources.map((s) => s.thumb)].find((u) => safeHttpsUrl(u)) || '',
     tags: hashtags.slice(0, 30),
     ...kinds,
@@ -179,7 +198,7 @@ export function parseVideoEvent(ev) {
     createdAt: ev.created_at,
     publishedAt: Number(first(ev, 'published_at')) || ev.created_at,
     title,
-    summary: clip(ev.content || first(ev, 'summary'), 4000),
+    summary: clip(ev.content || first(ev, 'summary'), 12000),
     image,
     tags: hashtags.slice(0, 30),
     ...classify(hashtags),
@@ -213,13 +232,13 @@ const conflictsWith = (tag, chosen) => Object.entries(CATEGORY_TAGS).some(([key,
 /** Hashtags digitadas que o app descarta por serem sinônimo de outra categoria (mudariam a classificação do título). */
 export function ignoredHashtags(form) {
   const chosen = [form.category, form.style].filter(Boolean);
-  return (form.hashtags || '').split(/[\s,#]+/).filter(Boolean).map((t) => t.toLowerCase()).filter((t) => conflictsWith(t, chosen));
+  return formTags(form.hashtags).filter((t) => conflictsWith(t, chosen));
 }
 /** Hashtags digitadas que o app já aplica sozinho (o formato, o tipo escolhido e "equinox"): não mudam nada. */
 export function redundantHashtags(form) {
   const own = new Set([form.category, form.style, 'equinox'].filter(Boolean));
   for (const key of [form.category, form.style]) for (const name of CATEGORY_TAGS[key] || []) own.add(name);
-  return (form.hashtags || '').split(/[\s,#]+/).filter(Boolean).map((t) => t.toLowerCase()).filter((t) => own.has(t));
+  return formTags(form.hashtags).filter((t) => own.has(t));
 }
 const isLanguageTag = (t) => t[0] === 'language-name' ||
   (t[0] === 'L' && LANGUAGE_NAMESPACES.includes(t[1])) || (t[0] === 'l' && LANGUAGE_NAMESPACES.includes(t[2]));
@@ -328,7 +347,7 @@ export function buildVideoEvent(form, now = Math.floor(Date.now() / 1000), dTag 
   if (previous) tags.push(...all(previous, 'origin').filter((t) => !safeHttpsUrl(t[3])));
   if (official) tags.push(['official', official.href]);
   if (previous) tags.push(...all(previous, 'official').filter((t) => !safeHttpsUrl(t[1])));
-  const extra = (form.hashtags || '').split(/[\s,#]+/).filter(Boolean).map((t) => t.toLowerCase());
+  const extra = formTags(form.hashtags);
   const chosen = [form.category, style].filter(Boolean);
   const keptExtra = extra.filter((t) => !conflictsWith(t, chosen));
   for (const t of new Set([...chosen, 'equinox', ...keptExtra])) tags.push(['t', t]);

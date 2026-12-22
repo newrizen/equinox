@@ -604,7 +604,7 @@ with sync_playwright() as p:
     expect(page.get_by_label("Sinopse")).to_have_value("Um curta de teste.")
     expect(page.get_by_label("Conteúdo autoral")).to_be_checked()
     page.get_by_label("Título").fill("Meu Curta Editado")
-    page.get_by_label("Idioma", exact=True).select_option("other")
+    page.get_by_label("Idioma alvo (voz original, dublagem ou legenda)", exact=True).select_option("other")
     page.get_by_label("Qual idioma?").fill("Tupi")
     page.get_by_label("Links do vídeo").fill("https://video.nostr.build/curta.webm\nhttps://pomf2.lain.la/f/teste.webm\nhttps://youtu.be/dQw4w9WgXcQ")
     page.get_by_role("button", name="Tornar o link 2 preferido").click()

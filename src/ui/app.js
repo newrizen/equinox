@@ -17,7 +17,7 @@ import { createUploadPanel } from './uploader.js';
 import { userServers, SERVER_LIST_KIND } from '../core/media.js';
 import { classifyQuery, resolveNip05, profileMatches } from '../core/lookup.js';
 import { normalizeStore, upsertAccount, removeAccount, findAccount } from '../core/accounts.js';
-import { VIDEO_KINDS, linesOf, CATEGORY_TAGS, CATEGORIES, COUNTRIES, FORMAT_SINGULAR, STYLE_SINGULAR, buildVideoEvent, parseVideoEvent, formFromEvent, isEditable, isSelected, addressOf, ignoredHashtags, redundantHashtags } from '../core/video-event.js';
+import { VIDEO_KINDS, linesOf, formTags, CATEGORY_TAGS, CATEGORIES, COUNTRIES, FORMAT_SINGULAR, STYLE_SINGULAR, buildVideoEvent, parseVideoEvent, formFromEvent, isEditable, isSelected, addressOf, ignoredHashtags, redundantHashtags } from '../core/video-event.js';
 import { planEpisodes, blocksFromItems, commonExtras, baseTitle, MAX_EPISODES } from '../core/episodes.js';
 import { LANGUAGES, languageText } from '../core/languages.js';
 import { FILTER_LANGUAGES, matchesLanguage } from '../core/language-filter.js';
@@ -816,6 +816,22 @@ const TAG_SEED = Math.floor(Math.random() * 2 ** 32);
 const tagRank = (tag) => { let x = TAG_SEED; for (const ch of tag) x = Math.imul(x ^ ch.charCodeAt(0), 2654435761) >>> 0; return x; };
 const HIDDEN_TAGS = new Set(['equinox', STREMSTR_TAG, ...Object.values(CATEGORY_TAGS).flat()]);
 
+// Hashtags de década, sempre as primeiras (nesta ordem) no Início e as preferidas nas sugestões de Publicar.
+const DECADE_TAGS = ['anos2020', 'anos2010', 'anos2000', 'anos90', 'anos80', 'anos70', 'anos60', 'anos50', 'anos40', 'anos30', 'anos20', 'anos10'];
+
+/** Hashtags que já existem nos títulos carregados, sem as que já estão no campo: as "anos…" primeiro, depois as mais usadas. */
+function suggestedTags(have, prefix = '') {
+  const counts = new Map();
+  for (const item of visible({})) for (const tag of new Set(item.tags || [])) {
+    if (HIDDEN_TAGS.has(tag) || have.has(tag) || (prefix && !tag.startsWith(prefix))) continue;
+    counts.set(tag, (counts.get(tag) || 0) + 1);
+  }
+  const decade = [...counts.keys()].filter((tag) => tag.startsWith('anos'))
+    .sort((a, b) => (DECADE_TAGS.indexOf(a) + 1 || 99) - (DECADE_TAGS.indexOf(b) + 1 || 99) || a.localeCompare(b));
+  const rest = [...counts].filter(([tag]) => !tag.startsWith('anos')).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([tag]) => tag);
+  return [...decade, ...rest].slice(0, 16);
+}
+
 /** Uma fileira por hashtag que tenha ao menos dois títulos. */
 function hashtagRows(items) {
   const groups = new Map();
@@ -826,7 +842,12 @@ function hashtagRows(items) {
   }
   // Com um idioma aplicado, some a seção cujos títulos têm todos outro idioma declarado.
   const other = (i) => settings.language && i.language && !['universal', 'other', settings.language].includes(i.language) && !(i.spoken || []).includes(settings.language);
-  return [...groups].filter(([, list]) => list.length >= 2 && !list.every(other)).sort((x, y) => tagRank(x[0]) - tagRank(y[0])).map(([tag, list]) => row(`#${tag}`, list));
+  const shown = [...groups].filter(([, list]) => list.length >= 2 && !list.every(other));
+  const rows = (entries) => entries.map(([tag, list]) => row(`#${tag}`, list));
+  // As décadas vêm primeiro, em ordem fixa; uma linha separa o resto, que segue embaralhado.
+  const decades = rows(DECADE_TAGS.map((tag) => shown.find(([name]) => name === tag)).filter(Boolean));
+  const others = rows(shown.filter(([tag]) => !DECADE_TAGS.includes(tag)).sort((x, y) => tagRank(x[0]) - tagRank(y[0])));
+  return decades.length && others.length ? [...decades, h('hr', { class: 'tag-divider' }), ...others] : [...decades, ...others];
 }
 
 // Destaque do Início: títulos em ordem embaralhada a cada abertura do app, trocando sozinho a cada 20 s.
@@ -1585,6 +1606,23 @@ const screens = {
       return h('label', null, label, el);
     };
     const detected = h('ul', { class: 'detected' });
+    // Hashtags: botões com as que já existem (as "anos…" primeiro); tocar numa a põe no campo.
+    const hashtagField = field('Hashtags', 'hashtags', h('input', { placeholder: t('action scifi') }));
+    const hashtagInput = hashtagField.querySelector('input');
+    const hashtagSuggest = h('div', { class: 'hashtags suggest' });
+    const paintSuggest = () => {
+      const value = hashtagInput.value;
+      const typing = /[^\s,#]$/.test(value) ? /[^\s,#]*$/.exec(value)[0].toLowerCase() : '';
+      const have = new Set(formTags(typing ? value.slice(0, value.length - typing.length) : value));
+      hashtagSuggest.replaceChildren(...suggestedTags(have, typing).map((tag) => h('button', { type: 'button', class: 'hashtag', onclick: () => {
+        const base = typing ? value.slice(0, value.length - typing.length) : value;
+        hashtagInput.value = `${base}${base && !/[\s,#]$/.test(base) ? ' ' : ''}${tag} `;
+        hashtagInput.dispatchEvent(new Event('input'));
+      } }, `#${tag}`)));
+      hashtagSuggest.hidden = !hashtagSuggest.children.length;
+    };
+    hashtagInput.addEventListener('input', paintSuggest);
+    paintSuggest();
     const seriesMode = () => form.category === 'serie' && !editing;
     const links = field(t('Video links (one per line; the first is preferred)'), 'links', h('textarea', { rows: '3', placeholder: 'https://…' }));
     const linksLabel = links.firstChild;
@@ -1610,7 +1648,7 @@ const screens = {
     const originField = field(t('Source link (optional)'), 'originUrl', h('input', { type: 'url', placeholder: 'https://…' }));
     const officialField = field(t('Official link (optional)'), 'officialUrl', h('input', { type: 'url', placeholder: 'https://…' }));
     const languageNameField = field(t('Which language? (optional)'), 'languageName', h('input', { maxlength: '60' }));
-    const language = field(t('Language'), 'language', h('select', { 'aria-label': t('Language') }, h('option', { value: '' }, t('Not specified')),
+    const language = field(t('Target language (original audio, dubbing or subtitles)'), 'language', h('select', { 'aria-label': t('Target language (original audio, dubbing or subtitles)') }, h('option', { value: '' }, t('Not specified')),
       Object.entries(LANGUAGES).map(([value, label]) => h('option', { value }, t(label)))));
     language.addEventListener('input', () => { languageNameField.hidden = form.language !== 'other'; });
     languageNameField.hidden = form.language !== 'other';
@@ -1726,8 +1764,8 @@ const screens = {
         sourcesIntro, state.uploader,
         field(t('Cover (https link, optional)'), 'image', h('input', { type: 'url' })),
         links, detected, originField, officialField,
-        field(t('Synopsis'), 'summary', h('textarea', { rows: '4' })),
-        field('Hashtags', 'hashtags', h('input', { placeholder: t('action scifi') }))]),
+        field(t('Synopsis'), 'summary', h('textarea', { rows: '12', maxlength: '12000' })),
+        hashtagField, hashtagSuggest]),
       h('label', { class: 'check' }, nsfw, t('Adult or sensitive content')),
       h('label', { class: 'check' }, free, freeLabel()),
       submit));

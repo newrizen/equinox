@@ -320,3 +320,5 @@ body.pip #app, body.pip #nav, body.pip #toast { display:none; }
 /* A foto da conta sobe um pouco para alinhar com a logo e o botão da TV. */
 .top .icon.account { position:relative; top:-2px; }
 .source-chips { margin:2px 0 6px; }
+.tag-divider { border:0; border-top:1px solid var(--line); margin:14px 0; }
+.hashtags.suggest { margin:6px 0 10px; }

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { generateSecretKey, getPublicKey, finalizeEvent, verifyEvent } from 'nostr-tools/pure';
 import * as nip19 from 'nostr-tools/nip19';
 import { parseSource, pickArchiveFiles, archiveSubtitlesFor } from '../src/core/sources.js';
-import { COUNTRIES, CATEGORIES, FORMAT_SINGULAR, linesOf, buildVideoEvent, parseVideoEvent, formFromEvent } from '../src/core/video-event.js';
+import { COUNTRIES, CATEGORIES, FORMAT_SINGULAR, linesOf, formTags, buildVideoEvent, parseVideoEvent, formFromEvent } from '../src/core/video-event.js';
 import { rumbleEmbedId, resolveRumble } from '../src/core/rumble.js';
 import { srtToVtt, subtitleInfo } from '../src/core/subtitles.js';
 import { languageText } from '../src/core/languages.js';
@@ -597,4 +597,11 @@ test('Rumble e PeerTube: links reconhecidos', async () => {
   assert.equal(parseSource('https://tankie.tube/about'), null);
   // Um link de arquivo no caminho /w/ não vira PeerTube.
   assert.equal(parseSource('https://exemplo.org/w/arquivo.mp4').type, 'nostr');
+});
+
+test('formTags normaliza frases e descarta palavras soltas', () => {
+  assert.deepEqual(formTags('Ficção Científica ficcao cientifica ficção-científica'), ['ficcaocientifica', 'ficcaocientifica', 'ficcaocientifica']);
+  assert.deepEqual(formTags('baseado em fatos reais'), ['baseadoemfatosreais']);
+  assert.deepEqual(formTags('educar educação educativo'), ['educacional', 'educacional', 'educacional']);
+  assert.deepEqual(formTags('a o de da do em na no acao'), ['acao']);
 });
