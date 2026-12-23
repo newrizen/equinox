@@ -393,6 +393,7 @@ export const PT = {
   'Could not open this Rumble video here. Use "Open at the Source", or paste the embed link (rumble.com/embed/…).':
     'Não deu para abrir este vídeo do Rumble aqui. Use "Abrir na Fonte" ou cole o link de incorporação (rumble.com/embed/…).',
   'Target language (original audio, dubbing or subtitles)': 'Idioma alvo (voz original, dublagem ou legenda)',
+  'Back to top': 'Voltar ao topo',
   'Users': 'Usuários', 'Title found': 'Título encontrado',
   'Nothing was found with this ID on the relays consulted.': 'Nada foi encontrado com este ID nos relays consultados.',
   'This ID exists, but it is not a title in the Equinox selection.': 'Este ID existe, mas não é um título da seleção do Equinox.',

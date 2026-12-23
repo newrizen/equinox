@@ -576,7 +576,23 @@ function render() {
     'aria-current': current.name === name ? 'page' : null, onclick: () => tab(name),
   }, h('span', { 'aria-hidden': 'true' }, icon), t(label))));
   root.replaceChildren(screens[current.name](current));
+  syncToTop();
 }
+
+// Botão flutuante do Início: dentro de uma seção aberta (países, categorias, todas as publicações), o primeiro
+// toque sobe ao topo dela e o segundo ao topo da página.
+const toTop = h('button', { type: 'button', class: 'to-top', hidden: true, onclick: () => {
+  const offset = document.querySelector('.sticky-top')?.offsetHeight || 0;
+  for (const section of root.querySelectorAll('.fold')) {
+    if (section.querySelector('.fold-body')?.hidden) continue;
+    const box = section.getBoundingClientRect();
+    if (box.top < offset - 8 && box.bottom > offset) { window.scrollBy({ top: box.top - offset, behavior: 'smooth' }); return; }
+  }
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+} }, icon('chevron'));
+document.body.append(toTop);
+const syncToTop = () => { toTop.title = t('Back to top'); toTop.setAttribute('aria-label', toTop.title); toTop.hidden = !(view().name === 'home' && window.scrollY > 400); };
+window.addEventListener('scroll', syncToTop, { passive: true });
 
 // ---------- Componentes ----------
 
@@ -1768,8 +1784,7 @@ const screens = {
       field(t('Title'), 'title', h('input', { maxlength: '200' })),
       // "Cole links…" e o envio de arquivos ficam logo acima da capa; sem capa (um episódio), logo acima dos links.
       ...(episodeEdit ? [numbersPair, sourcesIntro, state.uploader, links, detected, language, languageNameField, seriesNameField, style, country] : [
-        wholeSeries ? null : category, style, country, wholeSeries ? language : null, wholeSeries ? languageNameField : null, episodeBox,
-        wholeSeries ? null : language, wholeSeries ? null : languageNameField,
+        wholeSeries ? null : category, style, country, language, languageNameField, episodeBox,
         sourcesIntro, state.uploader,
         field(t('Cover (https link, optional)'), 'image', h('input', { type: 'url' })),
         links, detected, originField, officialField,

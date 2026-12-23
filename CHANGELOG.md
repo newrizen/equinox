@@ -1,5 +1,10 @@
 # Mudanças
 
+## 2.0.1
+- Busca: "+18", "18+" e ">18" listam as publicações marcadas como adultas ou sensíveis (só aparecem com o conteúdo adulto ligado nos Ajustes); "()" lista as marcadas como autorais, de domínio público ou de licença livre. Dá para combinar com outras palavras.
+- Publicar: o idioma alvo (com "Qual idioma?") fica logo acima do nome da série.
+- Início: botão flutuante de voltar ao topo, no canto inferior direito. Dentro de "Produções por país", "Categorias" ou "Todas as publicações" abertas, o primeiro toque sobe ao topo da seção e o segundo, ao topo da página.
+
 ## 2.0.0
 - Hashtags de década primeiro: em português e espanhol são as "anos…"; nos demais idiomas (como o inglês) são as "…0s" (2020s, 2010s, 2000s, 90s … 10s). Vale no Início e nas sugestões do Publicar.
 - Publicar: os botões de sugestão de hashtag ficam numa linha só, que rola de lado.

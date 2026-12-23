@@ -605,3 +605,16 @@ test('formTags normaliza frases e descarta palavras soltas', () => {
   assert.deepEqual(formTags('educar educação educativo'), ['educacional', 'educacional', 'educacional']);
   assert.deepEqual(formTags('a o de da do em na no acao'), ['acao']);
 });
+
+test('busca: +18, 18+ e >18 listam adultos; () lista autorais e livres', () => {
+  const c = new Catalog();
+  const base = { publishedAt: 1, tags: [], pubkey: 'p', category: 'filmes' };
+  c.items.set('a', { ...base, title: 'Adulto', nsfw: true });
+  c.items.set('b', { ...base, title: 'Livre', free: true });
+  c.items.set('c', { ...base, title: 'Comum' });
+  const titles = (q, showNsfw = true) => c.list({ query: q, showNsfw }).map((i) => i.title);
+  for (const q of ['+18', '18+', '>18']) assert.deepEqual(titles(q), ['Adulto']);
+  assert.deepEqual(titles('()'), ['Livre']);
+  assert.deepEqual(titles('18+ adulto'), ['Adulto']);
+  assert.deepEqual(titles('18+', false), []);
+});

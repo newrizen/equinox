@@ -66,10 +66,15 @@ export class Catalog {
  * Busca por palavras (todas precisam aparecer). "#nome" casa só com as hashtags; o resto casa com o título,
  * a série, as hashtags, a sinopse inteira, o idioma e o país do título (nos nomes em inglês e no idioma do app).
  */
+const ADULT_TERMS = new Set(['+18', '18+', '>18']);
+const FREE_TERMS = new Set(['()', '(✓)']);
 function matchesTerms(item, terms) {
   const tags = (item.tags || []).map(fold);
   let haystack = null;
   return terms.every((term) => {
+    // "+18", "18+" e ">18" listam o conteúdo adulto; "()" e "(✓)", o autoral, de domínio público ou de licença livre.
+    if (ADULT_TERMS.has(term)) return Boolean(item.nsfw);
+    if (FREE_TERMS.has(term)) return Boolean(item.free);
     if (term.startsWith('#')) {
       const tag = term.replace(/^#+/, '');
       return tag ? tags.some((x) => x.startsWith(tag)) : true;

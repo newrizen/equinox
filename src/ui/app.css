@@ -328,3 +328,7 @@ body.pip #app, body.pip #nav, body.pip #toast { display:none; }
 .hashtags.suggest { flex-wrap:nowrap; overflow-x:auto; -webkit-overflow-scrolling:touch; padding-bottom:4px; scrollbar-width:none; }
 .hashtags.suggest::-webkit-scrollbar { display:none; }
 .hashtags.suggest .hashtag { flex:none; white-space:nowrap; }
+.to-top { position:fixed; right:14px; bottom:calc(68px + env(safe-area-inset-bottom)); z-index:5; width:44px; height:44px; padding:0; display:grid; place-items:center; border-radius:50%; background:var(--panel); color:var(--sun); border:1px solid var(--line); box-shadow:0 2px 8px rgba(0,0,0,.5); }
+.to-top[hidden] { display:none; }
+.to-top .ico { width:22px; height:22px; transform:rotate(180deg); }
+body.pip .to-top { display:none; }
