@@ -1284,6 +1284,9 @@ with sync_playwright() as p:
     expect(page.locator(".detected .ok")).to_have_count(3)
     for label in ("Rumble", "PeerTube"):
         expect(page.locator(".detected")).to_contain_text(label)
+    page.get_by_label("Links do vídeo").fill("https://www.youtube.com/watch?v=YdKzpV7sa10&list=PL71922DE34C9673BD")
+    expect(page.locator(".detected .ok")).to_have_count(1)
+    expect(page.locator(".detected")).to_contain_text("YouTube")
 
     # Primal Blossom é o primeiro e o padrão; Pomf e AnonDrop (externos) ficam logo acima de "Outro servidor".
     server = page.get_by_label("Servidor de mídia")

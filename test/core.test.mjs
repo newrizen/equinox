@@ -6,6 +6,7 @@ import { parseSource, pickArchiveFiles, archiveSubtitlesFor } from '../src/core/
 import { COUNTRIES, CATEGORIES, FORMAT_SINGULAR, linesOf, formTags, buildVideoEvent, parseVideoEvent, formFromEvent } from '../src/core/video-event.js';
 import { rumbleEmbedId, resolveRumble } from '../src/core/rumble.js';
 import { srtToVtt, subtitleInfo } from '../src/core/subtitles.js';
+import { parseBrowse, parseFeed, loadPlaylist, browseBody } from '../src/core/youtube-playlist.js';
 import { languageText } from '../src/core/languages.js';
 import { naddrFor, shareLink } from '../src/core/share.js';
 import { Catalog, groupSeries, blockPosts } from '../src/core/catalog.js';
@@ -617,4 +618,39 @@ test('busca: +18, 18+ e >18 listam adultos; () lista autorais e livres', () => {
   assert.deepEqual(titles('()'), ['Livre']);
   assert.deepEqual(titles('18+ adulto'), ['Adulto']);
   assert.deepEqual(titles('18+', false), []);
+});
+
+test('YouTube: link de playlist vira fonte ytlist; mixes e vídeos soltos não', () => {
+  const list = 'PL71922DE34C9673BD';
+  const a = parseSource(`https://www.youtube.com/watch?v=YdKzpV7sa10&list=${list}`);
+  assert.equal(a.player, 'ytlist'); assert.equal(a.playlist, list); assert.equal(a.id, 'YdKzpV7sa10');
+  const b = parseSource(`https://www.youtube.com/playlist?list=${list}`);
+  assert.equal(b.player, 'ytlist'); assert.equal(b.id, ''); assert.match(b.embed, /videoseries\?list=PL71922DE34C9673BD/);
+  assert.equal(parseSource('https://www.youtube.com/watch?v=YdKzpV7sa10&list=RDYdKzpV7sa10').player, 'iframe');
+  assert.equal(parseSource('https://youtu.be/YdKzpV7sa10').player, 'iframe');
+});
+
+test('YouTube: lista pela InnerTube com continuação, ignorando vídeos indisponíveis', async () => {
+  const video = (id, title, extra = {}) => ({ playlistVideoRenderer: { videoId: id, title: { runs: [{ text: title }] }, lengthText: { simpleText: '3:00' }, ...extra } });
+  const next = (token) => ({ continuationItemRenderer: { continuationEndpoint: { continuationCommand: { token } } } });
+  const pages = [
+    { contents: { a: { contents: [video('aaaaaaaaaaa', 'Um'), video('bbbbbbbbbbb', 'Privado', { isPlayable: false }), next('T2')] } } },
+    { onResponseReceivedActions: [{ appendContinuationItemsAction: { continuationItems: [video('ccccccccccc', 'Três')] } }] },
+  ];
+  const bodies = [];
+  const post = async (url, body) => { bodies.push(JSON.parse(body)); return JSON.stringify(pages[bodies.length - 1]); };
+  const out = await loadPlaylist('PLx', { post, get: async () => { throw new Error('sem feed'); } });
+  assert.deepEqual(out.videos.map((v) => v.id), ['aaaaaaaaaaa', 'ccccccccccc']);
+  assert.equal(out.partial, false);
+  assert.equal(bodies[0].browseId, 'VLPLx'); assert.equal(bodies[1].continuation, 'T2');
+  assert.equal(parseBrowse(pages[0]).videos[0].length, '3:00');
+  assert.ok(browseBody('PLx').includes('VLPLx'));
+});
+
+test('YouTube: sem InnerTube, o feed RSS entrega a lista parcial', async () => {
+  const xml = '<feed><entry><yt:videoId>aaaaaaaaaaa</yt:videoId><title>Um &amp; Dois</title></entry><entry><yt:videoId>bbbbbbbbbbb</yt:videoId><title>Tr&#39;s</title></entry></feed>';
+  assert.deepEqual(parseFeed(xml).map((v) => v.title), ['Um & Dois', "Tr's"]);
+  const out = await loadPlaylist('PLx', { post: async () => { throw new Error('x'); }, get: async () => xml });
+  assert.equal(out.partial, true); assert.equal(out.videos.length, 2);
+  assert.deepEqual(await loadPlaylist('PLx', { post: async () => '{}', get: async () => { throw new Error('x'); } }), { videos: [], partial: false });
 });

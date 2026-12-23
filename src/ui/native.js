@@ -177,7 +177,7 @@ let memorySession = null;
 // Texto de páginas do Rumble, buscado pelo Android (a WebView esbarra no CORS).
 const textHandlers = new Map();
 window.__equinoxText = (message) => { textHandlers.get(message.id)?.(message); };
-const nativeText = (url) => new Promise((resolve, reject) => {
+const nativeText = (url, body) => new Promise((resolve, reject) => {
   const id = castId('text');
   const timer = setTimeout(() => { textHandlers.delete(id); reject(new Error('timeout')); }, 15000);
   textHandlers.set(id, (message) => {
@@ -185,7 +185,7 @@ const nativeText = (url) => new Promise((resolve, reject) => {
     textHandlers.delete(id);
     if (message.ok) resolve(message.text); else reject(new Error('fetch'));
   });
-  native.fetchText(token, id, url);
+  if (body == null) native.fetchText(token, id, url); else native.fetchPost(token, id, url, body);
 });
 
 export const bridge = {
@@ -216,6 +216,13 @@ export const bridge = {
   async fetchText(url) {
     if (native?.fetchText) return nativeText(url);
     const response = await fetch(url);
+    if (!response.ok) throw new Error('fetch');
+    return response.text();
+  },
+  /** O mesmo por POST com corpo JSON (InnerTube do YouTube). */
+  async postText(url, body) {
+    if (native?.fetchPost) return nativeText(url, body);
+    const response = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body });
     if (!response.ok) throw new Error('fetch');
     return response.text();
   },

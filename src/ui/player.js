@@ -5,6 +5,7 @@ import { load, save } from './store.js';
 import { SOURCE_LABELS, pickArchiveFiles, archiveSubtitlesFor } from '../core/sources.js';
 import { srtToVtt } from '../core/subtitles.js';
 import { resolveRumble } from '../core/rumble.js';
+import { loadPlaylist } from '../core/youtube-playlist.js';
 import { t } from '../core/i18n.js';
 
 /**
@@ -171,6 +172,26 @@ export function createPlayer(item, itemKey, { onMode } = {}) {
     iframe(`https://rumble.com/embed/${id}/`);
   }
 
+  /** Playlist do YouTube: lista os vídeos (como os arquivos do Internet Archive) e toca o escolhido no player do YouTube. */
+  async function youtubeList(source) {
+    const mine = generation;
+    message.textContent = t('Checking the playlist…');
+    const { videos, partial } = await loadPlaylist(source.playlist, { post: (url, body) => bridge.postText(url, body), get: (url) => bridge.fetchText(url) });
+    if (mine !== generation) return;
+    message.textContent = '';
+    if (!videos.length) { iframe(source.embed); return; }
+    const play = (i) => {
+      iframe(`https://www.youtube.com/embed/${videos[i].id}?list=${source.playlist}&playsinline=1&rel=0`);
+      files.querySelectorAll('button').forEach((b, n) => b.setAttribute('aria-pressed', String(n === i)));
+    };
+    const label = (v, i) => `${i + 1}. ${v.title}${v.length ? ` (${v.length})` : ''}`;
+    files.replaceChildren(h('h3', null, t('Videos ({count})', { count: videos.length })),
+      ...(partial ? [h('p', { class: 'muted' }, t('Only the most recent videos of this playlist could be listed.'))] : []),
+      ...videos.map((v, i) => h('button', { class: 'file', onclick: () => play(i) }, label(v, i))));
+    const start = videos.findIndex((v) => v.id === source.id);
+    play(start >= 0 ? start : 0);
+  }
+
   function select(index) {
     const source = item.sources[index];
     clear();
@@ -185,6 +206,7 @@ export function createPlayer(item, itemKey, { onMode } = {}) {
     if (source.player === 'iframe') iframe(source.embed);
     else if (source.player === 'archive') archive(source);
     else if (source.player === 'rumble') rumble(source);
+    else if (source.player === 'ytlist') youtubeList(source);
     else {
       direct([source.src, ...(source.fallbacks || [])], source.mime, itemKey);
       if (source.type === 'archive' && source.id) archiveSubs(source);

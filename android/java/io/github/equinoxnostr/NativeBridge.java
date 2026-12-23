@@ -183,6 +183,16 @@ final class NativeBridge {
     /** Texto de uma página do Rumble (para achar o player incorporado); a resposta volta em window.__equinoxText. */
     @JavascriptInterface
     public void fetchText(String auth, final String id, final String address) {
+        fetchPage(auth, id, address, null);
+    }
+
+    /** O mesmo, por POST com corpo JSON (a lista de uma playlist do YouTube). */
+    @JavascriptInterface
+    public void fetchPost(String auth, final String id, final String address, final String body) {
+        fetchPage(auth, id, address, body);
+    }
+
+    private void fetchPage(String auth, final String id, final String address, final String body) {
         if (!allowed(auth)) {
             return;
         }
@@ -193,7 +203,7 @@ final class NativeBridge {
                 try {
                     out.put("id", id);
                     try {
-                        out.put("text", PageFetch.get(address)).put("ok", true);
+                        out.put("text", body == null ? PageFetch.get(address) : PageFetch.post(address, body)).put("ok", true);
                     } catch (IOException | RuntimeException error) {
                         out.put("ok", false);
                     }

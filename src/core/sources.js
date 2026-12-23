@@ -4,6 +4,7 @@
 import { subtitleInfo } from './subtitles.js';
 
 const VIDEO_EXT = /\.(mp4|m4v|webm|mov|ogv|mkv|m3u8)$/i;
+const YT_LIST = /^(?:PL|UU|FL|OLAK5uy_)[A-Za-z0-9_-]{8,60}$/;
 const YT_ID = /^[A-Za-z0-9_-]{11}$/;
 
 export const SOURCE_LABELS = {
@@ -50,6 +51,17 @@ function parseYouTube(url) {
     if (parts[0] === 'watch') id = url.searchParams.get('v');
     else if (['embed', 'shorts', 'live'].includes(parts[0])) id = parts[1];
   } else return undefined;
+  // Playlist (link com list=): vira uma lista de vídeos no player. As listas automáticas (RD…, mix) e as privadas (WL, LL) ficam de fora.
+  const list = url.searchParams.get('list') || '';
+  if (YT_LIST.test(list)) {
+    const first = id && id !== 'videoseries' && YT_ID.test(id) ? id : '';
+    return {
+      type: 'youtube', player: 'ytlist', id: first, playlist: list,
+      url: first ? `https://www.youtube.com/watch?v=${first}&list=${list}` : `https://www.youtube.com/playlist?list=${list}`,
+      embed: `https://www.youtube.com/embed/${first || 'videoseries'}?list=${list}&playsinline=1&rel=0`,
+      thumb: first ? `https://i.ytimg.com/vi/${first}/hqdefault.jpg` : '',
+    };
+  }
   if (!id || !YT_ID.test(id)) return null;
   return {
     type: 'youtube', player: 'iframe', id,

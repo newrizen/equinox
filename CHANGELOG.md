@@ -1,5 +1,10 @@
 # Mudanças
 
+## 2.0.2
+- **Playlists do YouTube:** um link com `list=` (por exemplo `watch?v=…&list=PL…` ou `playlist?list=PL…`) agora mostra todos os vídeos em lista, no mesmo lugar da lista de arquivos do Internet Archive. Tocar num item abre o vídeo no player do YouTube, já com a playlist (o do `v=` vem marcado). Playlists automáticas (mix, RD…) e privadas continuam tocando só o vídeo.
+- A lista vem da InnerTube, a API interna do próprio YouTube, sem chave, lida pelo Android (até cerca de 1000 vídeos, pulando os removidos ou privados). Se ela falhar, o app usa o feed RSS da playlist (só os 15 mais recentes, com um aviso), e, sem nenhum dos dois, abre o player da playlist.
+- Aviso: a InnerTube não é documentada e o YouTube pode mudar a resposta; não foi possível testá-la neste ambiente de desenvolvimento.
+
 ## 2.0.1
 - Busca: "+18", "18+" e ">18" listam as publicações marcadas como adultas ou sensíveis (só aparecem com o conteúdo adulto ligado nos Ajustes); "()" lista as marcadas como autorais, de domínio público ou de licença livre. Dá para combinar com outras palavras.
 - Publicar: o idioma alvo (com "Qual idioma?") fica logo acima do nome da série.
