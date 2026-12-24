@@ -266,7 +266,7 @@ export const PT = {
   '{count} episodes published.': '{count} episódios publicados.',
   'Episodes ({count})': 'Episódios ({count})',
   'Other links for the episodes (optional)': 'Outros links para os episódios (opcional)',
-  'One link per line is one episode, numbered from “First episode”. The episode links always come first; the other video sources are added after them.': 'Um link por linha é um episódio, numerado a partir de “O primeiro episódio”. Os links dos episódios vêm sempre primeiro; as outras fontes de vídeo entram depois deles.',
+  'One link per line is one episode, numbered from “First episode”. The episode links always come as the first server, and the other video sources go to its right.': 'Um link por linha é um episódio, numerado a partir de “O primeiro episódio”. Os links dos episódios vêm sempre como primeiro servidor e as outras fontes de vídeo à direita dele.',
   'This season': 'Essa temporada', 'First episode': 'O primeiro episódio', 'Episode links (one per line)': 'Links dos episódios (um por linha)',
   'Add another season': 'Adicionar outra temporada', 'Remove this season': 'Remover esta temporada',
   '{count} episodes were left out of the list and will be deleted when you save.': '{count} episódios ficaram de fora da lista e serão apagados quando você salvar.',
@@ -410,8 +410,8 @@ export const PT = {
   'Server address': 'Endereço do servidor', 'Enter the https address of the media server.': 'Informe o endereço https do servidor de mídia.',
   'Upload video': 'Enviar vídeo', 'Upload cover image': 'Enviar capa', 'Upload picture': 'Enviar foto', 'Upload banner': 'Enviar imagem de capa',
   'Image uploaded. Tap "Save profile" to apply it.': 'Imagem enviada. Toque em "Salvar perfil" para aplicar.',
-  'Paste links from YouTube, Vimeo, Dailymotion, OK.ru, BitChute, Rumble, PeerTube, Odysee, Internet Archive, pomf, AnonDrop or https video files, or upload your own to a media server.':
-    'Cole links do YouTube, Vimeo, Dailymotion, OK.ru, BitChute, Rumble, PeerTube, Odysee, Internet Archive, pomf, AnonDrop ou de arquivos de vídeo https, ou envie o seu a um servidor de mídia.',
+  'Paste links to files (Nostr, YouTube, Vimeo, Dailymotion, OK.ru, BitChute, Rumble, PeerTube, Odysee, Internet Archive and Pomf), or upload your own file to a media server.':
+    'Cole links de arquivos (Nostr, YouTube, Vimeo, Dailymotion, OK.ru, BitChute, Rumble, PeerTube, Odysee, Internet Archive e Pomf), ou envie o seu arquivo a um servidor de mídia.',
   'Send file': 'Enviar arquivo', 'Cancel': 'Cancelar', 'Cancel upload': 'Cancelar envio', 'Copy': 'Copiar', 'Open {name}': 'Abrir {name}',
   'Recent uploads ({count})': 'Envios recentes ({count})', 'Upload finished.': 'Envio concluído.',
   'Upload finished. The link is in "Recent uploads".': 'Envio concluído. O link está em "Envios recentes".',

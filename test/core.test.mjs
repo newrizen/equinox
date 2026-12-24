@@ -654,3 +654,18 @@ test('YouTube: sem InnerTube, o feed RSS entrega a lista parcial', async () => {
   assert.equal(out.partial, true); assert.equal(out.videos.length, 2);
   assert.deepEqual(await loadPlaylist('PLx', { post: async () => '{}', get: async () => { throw new Error('x'); } }), { videos: [], partial: false });
 });
+
+test('busca: título primeiro, palavra inteira antes de pedaço', () => {
+  const c = new Catalog();
+  const base = { tags: [], pubkey: 'p', category: 'filmes' };
+  c.items.set('1', { ...base, title: 'Outro filme', summary: 'cita dan da dan na sinopse', publishedAt: 9 });
+  c.items.set('2', { ...base, title: 'Dan Da Dan', publishedAt: 1 });
+  c.items.set('3', { ...base, title: 'Anos 90 no cinema', tags: ['anos90'], publishedAt: 5 });
+  c.items.set('4', { ...base, title: 'Retrato', tags: ['anos'], publishedAt: 4 });
+  c.items.set('5', { ...base, title: 'Nostalgia', tags: ['anos90'], publishedAt: 8 });
+  const titles = (q) => c.list({ query: q }).map((i) => i.title);
+  assert.deepEqual(titles('dan da dan'), ['Dan Da Dan', 'Outro filme']);
+  assert.deepEqual(titles('anos'), ['Anos 90 no cinema', 'Retrato']);
+  assert.deepEqual(titles('anos9'), ['Nostalgia', 'Anos 90 no cinema']);
+  assert.deepEqual(titles('#anos'), ['Retrato']);
+});

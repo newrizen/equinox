@@ -1346,7 +1346,7 @@ with sync_playwright() as p:
     expect(page.get_by_label("Título")).to_have_value("Rios do Brasil")
     expect(page.locator(".detected .ok")).to_have_count(5)
     ys = lambda loc: loc.first.bounding_box()["y"]
-    assert ys(page.get_by_text("Cole links do YouTube")) < ys(page.locator(".upload-panel")) < ys(page.get_by_label("Capa (link https, opcional)")) < ys(page.get_by_label("Links do vídeo (um por linha; o primeiro é o preferido)")), "ordem: aviso e envio, capa, links"
+    assert ys(page.get_by_text("Cole links de arquivos")) < ys(page.locator(".upload-panel")) < ys(page.get_by_label("Capa (link https, opcional)")) < ys(page.get_by_label("Links do vídeo (um por linha; o primeiro é o preferido)")), "ordem: aviso e envio, capa, links"
     ok("publicar: aviso e envio de arquivos acima da capa, capa acima dos links")
 
     page.locator('input[data-upload="cover"]').set_input_files(str(photo))

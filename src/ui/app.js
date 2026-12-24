@@ -1706,7 +1706,7 @@ const screens = {
         ? numbersPair
         : h('div', null, blocksBox,
           h('button', { type: 'button', class: 'btn ghost wide', onclick: () => { form.blocks.push(newBlock(nextSeason())); paintBlocks(); } }, t('Add another season')),
-          h('p', { class: 'muted' }, t('One link per line is one episode, numbered from “First episode”. The episode links always come first; the other video sources are added after them.')),
+          h('p', { class: 'muted' }, t('One link per line is one episode, numbered from “First episode”. The episode links always come as the first server, and the other video sources go to its right.')),
           leftoverNote));
     const options = (list) => Object.entries(list).map(([k, v]) => h('option', { value: k }, t(v)));
     form.style ||= '';
@@ -1723,7 +1723,7 @@ const screens = {
     const nsfw = h('input', { type: 'checkbox', checked: Boolean(form.nsfw), onchange: (e) => { form.nsfw = e.target.checked; (state.touched ||= new Set()).add('nsfw'); } });
     const free = h('input', { type: 'checkbox', checked: Boolean(form.free), onchange: (e) => { form.free = e.target.checked; (state.touched ||= new Set()).add('free'); } });
     const submit = h('button', { class: 'btn primary wide', type: 'submit' }, t(editing || wholeSeries ? 'Save changes' : 'Publish'));
-    const sourcesIntro = h('p', { class: 'muted' }, t('Paste links from YouTube, Vimeo, Dailymotion, OK.ru, BitChute, Rumble, PeerTube, Odysee, Internet Archive, pomf, AnonDrop or https video files, or upload your own to a media server.'));
+    const sourcesIntro = h('p', { class: 'muted sources-intro' }, t('Paste links to files (Nostr, YouTube, Vimeo, Dailymotion, OK.ru, BitChute, Rumble, PeerTube, Odysee, Internet Archive and Pomf), or upload your own file to a media server.'));
     preview();
     // O painel vive junto do rascunho: um redesenho não interrompe o envio em andamento.
     if (state.uploaderFor !== signer) {

@@ -1,5 +1,10 @@
 # Mudanças
 
+## 2.0.3
+- Busca reformulada: os resultados agora vêm por relevância. O que casa no título vem primeiro (e mais ainda a frase inteira, como "dan da dan"), depois a série, as hashtags e, por último, a sinopse, o idioma e o país. Antes vinha tudo por data, e a obra buscada ia para o fim.
+- Busca por palavra inteira: "anos" deixa de trazer "anos90". Só quando ninguém casa com a palavra inteira, a busca aceita o começo ou um pedaço dela (para quem está digitando).
+- Publicar: mais espaço, com uma linha, entre o aviso dos episódios e o "Cole links de arquivos…". Os dois textos foram reescritos: os links dos episódios vêm sempre como primeiro servidor e as outras fontes de vídeo à direita dele; e a lista de onde colar links agora cita Nostr, YouTube, Vimeo, Dailymotion, OK.ru, BitChute, Rumble, PeerTube, Odysee, Internet Archive e Pomf.
+
 ## 2.0.2
 - **Playlists do YouTube:** um link com `list=` (por exemplo `watch?v=…&list=PL…` ou `playlist?list=PL…`) agora mostra todos os vídeos em lista, no mesmo lugar da lista de arquivos do Internet Archive. Tocar num item abre o vídeo no player do YouTube, já com a playlist (o do `v=` vem marcado). Playlists automáticas (mix, RD…) e privadas continuam tocando só o vídeo.
 - A lista vem da InnerTube, a API interna do próprio YouTube, sem chave, lida pelo Android (até cerca de 1000 vídeos, pulando os removidos ou privados). Se ela falhar, o app usa o feed RSS da playlist (só os 15 mais recentes, com um aviso), e, sem nenhum dos dois, abre o player da playlist.

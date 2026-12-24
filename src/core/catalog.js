@@ -53,37 +53,76 @@ export class Catalog {
 
   list({ category, query, showNsfw = false, muted = new Set(), language = '' } = {}) {
     const terms = fold(query || '').split(/\s+/).filter(Boolean);
-    return [...this.items.values()]
+    const base = [...this.items.values()]
       .filter((i) => (showNsfw || !i.nsfw) && !muted.has(i.pubkey))
       .filter((i) => !category || inCategory(i, category))
-      .filter((i) => matchesLanguage(i, language))
-      .filter((i) => !terms.length || matchesTerms(i, terms))
-      .sort((a, b) => b.publishedAt - a.publishedAt);
+      .filter((i) => matchesLanguage(i, language));
+    const byDate = (a, b) => b.publishedAt - a.publishedAt;
+    if (!terms.length) return base.sort(byDate);
+    // Palavras inteiras primeiro ("anos" não traz "anos90"); só se ninguém casar assim, vale começo ou pedaço da palavra.
+    let ranked = rank(base, terms, true);
+    if (!ranked.length) ranked = rank(base, terms, false);
+    return ranked.sort((a, b) => b.score - a.score || byDate(a.item, b.item)).map((r) => r.item);
   }
 }
+
+const rank = (items, terms, strict) => items.map((item) => ({ item, score: scoreTerms(item, terms, strict) })).filter((r) => r.score > 0);
 
 /**
  * Busca por palavras (todas precisam aparecer). "#nome" casa só com as hashtags; o resto casa com o título,
  * a série, as hashtags, a sinopse inteira, o idioma e o país do título (nos nomes em inglês e no idioma do app).
+ * A nota põe primeiro o que casa no título (e mais ainda a frase inteira), depois série, hashtags e o resto.
+ * `strict` exige a palavra inteira; sem ele, vale o começo ou um pedaço dela.
  */
 const ADULT_TERMS = new Set(['+18', '18+', '>18']);
 const FREE_TERMS = new Set(['()', '(✓)']);
-function matchesTerms(item, terms) {
+const escape = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const wordIn = (text, term) => new RegExp(`(^|[^a-z0-9])${escape(term)}([^a-z0-9]|$)`).test(text);
+
+function scoreTerms(item, terms, strict) {
   const tags = (item.tags || []).map(fold);
+  const title = fold(item.title || '');
+  const series = fold(item.series || '');
   let haystack = null;
-  return terms.every((term) => {
+  let total = 0;
+  for (const term of terms) {
     // "+18", "18+" e ">18" listam o conteúdo adulto; "()" e "(✓)", o autoral, de domínio público ou de licença livre.
-    if (ADULT_TERMS.has(term)) return Boolean(item.nsfw);
-    if (FREE_TERMS.has(term)) return Boolean(item.free);
+    if (ADULT_TERMS.has(term)) { if (!item.nsfw) return 0; total += 1; continue; }
+    if (FREE_TERMS.has(term)) { if (!item.free) return 0; total += 1; continue; }
     if (term.startsWith('#')) {
       const tag = term.replace(/^#+/, '');
-      return tag ? tags.some((x) => x.startsWith(tag)) : true;
+      if (!tag) continue;
+      if (tags.some((x) => x === tag)) total += 60;
+      else if (!strict && tags.some((x) => x.startsWith(tag))) total += 20;
+      else return 0;
+      continue;
     }
-    haystack ??= fold([item.title, item.series, ...tags, item.summary, item.languageName,
-      LANGUAGES[item.language], LANGUAGES[item.language] && t(LANGUAGES[item.language]),
-      COUNTRIES[item.country], COUNTRIES[item.country] && t(COUNTRIES[item.country])].filter(Boolean).join('\n'));
-    return haystack.includes(term);
-  });
+    let score = 0;
+    if (wordIn(title, term)) score = title.startsWith(term) ? 120 : 100;
+    else if (wordIn(series, term)) score = 80;
+    else if (tags.some((x) => x === term)) score = 60;
+    else {
+      haystack ??= fold([item.title, item.series, ...tags, item.summary, item.languageName,
+        LANGUAGES[item.language], LANGUAGES[item.language] && t(LANGUAGES[item.language]),
+        COUNTRIES[item.country], COUNTRIES[item.country] && t(COUNTRIES[item.country])].filter(Boolean).join('\n'));
+      if (wordIn(haystack, term)) score = 10;
+      else if (!strict) {
+        if (title.includes(term)) score = 30;
+        else if (series.includes(term)) score = 25;
+        else if (tags.some((x) => x.startsWith(term))) score = 20;
+        else if (haystack.includes(term)) score = 3;
+      }
+    }
+    if (!score) return 0;
+    total += score;
+  }
+  const phrase = terms.join(' ');
+  if (terms.length > 1 || !terms[0].startsWith('#')) {
+    if (title === phrase) total += 400;
+    else if (title.includes(phrase)) total += 200;
+    else if (series.includes(phrase)) total += 100;
+  }
+  return total;
 }
 
 // NIP-09: só o próprio autor pode apagar.
