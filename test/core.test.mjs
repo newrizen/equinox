@@ -7,6 +7,7 @@ import { COUNTRIES, CATEGORIES, FORMAT_SINGULAR, linesOf, formTags, buildVideoEv
 import { rumbleEmbedId, resolveRumble } from '../src/core/rumble.js';
 import { srtToVtt, subtitleInfo } from '../src/core/subtitles.js';
 import { parseBrowse, parseFeed, loadPlaylist, browseBody } from '../src/core/youtube-playlist.js';
+import { parsePage, loadPeerTubePlaylist, playlistApi } from '../src/core/peertube-playlist.js';
 import { languageText } from '../src/core/languages.js';
 import { naddrFor, shareLink } from '../src/core/share.js';
 import { Catalog, groupSeries, blockPosts } from '../src/core/catalog.js';
@@ -594,7 +595,7 @@ test('Rumble e PeerTube: links reconhecidos', async () => {
   const uuid = '52a10666-3a18-4e73-93da-e8d3c12c305a';
   assert.equal(parseSource(`https://peertube.tv/videos/watch/${uuid}`).embed, `https://peertube.tv/videos/embed/${uuid}`);
   assert.equal(parseSource(`https://exemplo.org/videos/embed/${uuid}`).url, `https://exemplo.org/w/${uuid}`);
-  assert.equal(parseSource('https://tankie.tube/w/p/playlist1234'), null);
+  assert.equal(parseSource('https://tankie.tube/w/p/playlist1234').player, 'ptlist');
   assert.equal(parseSource('https://tankie.tube/about'), null);
   // Um link de arquivo no caminho /w/ não vira PeerTube.
   assert.equal(parseSource('https://exemplo.org/w/arquivo.mp4').type, 'nostr');
@@ -668,4 +669,30 @@ test('busca: título primeiro, palavra inteira antes de pedaço', () => {
   assert.deepEqual(titles('anos'), ['Anos 90 no cinema', 'Retrato']);
   assert.deepEqual(titles('anos9'), ['Nostalgia', 'Anos 90 no cinema']);
   assert.deepEqual(titles('#anos'), ['Retrato']);
+});
+
+test('PeerTube: links de playlist viram fonte ptlist em qualquer instância', () => {
+  const id = 'fW7WGXzbLRVUzNHJwSszWo';
+  for (const path of [`/w/p/${id}`, `/videos/watch/playlist/${id}`, `/video-playlists/${id}`, `/video-playlists/embed/${id}`]) {
+    const s = parseSource(`https://tankie.tube${path}`);
+    assert.equal(s.player, 'ptlist', path); assert.equal(s.playlist, id); assert.equal(s.host, 'tankie.tube');
+    assert.equal(s.url, `https://tankie.tube/w/p/${id}`);
+  }
+  assert.equal(parseSource(`https://tankie.tube/w/${id}`).player, 'iframe');
+});
+
+test('PeerTube: lista a playlist em páginas e pula vídeos apagados', async () => {
+  const entry = (n) => ({ position: n, video: { shortUUID: `video${String(n).padStart(6, '0')}`, name: `V${n}`, duration: 3725 } });
+  const urls = [];
+  const get = async (url) => {
+    urls.push(url);
+    const start = Number(new URL(url).searchParams.get('start'));
+    const data = Array.from({ length: Math.min(100, 130 - start) }, (_, i) => (start + i === 5 ? { position: 5, video: null } : entry(start + i)));
+    return JSON.stringify({ total: 130, data });
+  };
+  const out = await loadPeerTubePlaylist('tankie.tube', 'abc12345', { get });
+  assert.equal(urls.length, 2); assert.equal(out.videos.length, 129); assert.equal(out.partial, false);
+  assert.equal(out.videos[0].length, '1:02:05'); assert.equal(parsePage({ data: [{ video: { uuid: 'u', name: 'N', duration: 65 } }], total: 1 }).videos[0].length, '1:05');
+  assert.ok(playlistApi('h', 'x', 100).endsWith('/api/v1/video-playlists/x/videos?start=100&count=100'));
+  assert.deepEqual(await loadPeerTubePlaylist('h', 'x', { get: async () => { throw new Error('x'); } }), { videos: [], partial: false });
 });

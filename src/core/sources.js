@@ -195,7 +195,13 @@ function parseRumble(url) {
 
 // PeerTube: qualquer instância (tankie.tube, peertube.tv…). Reconhece pelo caminho: /w/ID, /videos/watch/ID e /videos/embed/ID.
 const PEERTUBE_PATH = /^\/(?:w|videos\/watch|videos\/embed)\/([A-Za-z0-9-]{8,36})\/?$/;
+// Playlists: /w/p/ID, /videos/watch/playlist/ID e /video-playlists/ID (o último também em /video-playlists/embed/ID).
+const PEERTUBE_LIST = /^\/(?:w\/p|videos\/watch\/playlist|video-playlists(?:\/embed)?)\/([A-Za-z0-9-]{8,36})\/?$/;
 function parsePeerTube(url) {
+  const list = PEERTUBE_LIST.exec(url.pathname)?.[1];
+  if (list) {
+    return { type: 'peertube', player: 'ptlist', id: list, playlist: list, host: url.host, url: `https://${url.host}/w/p/${list}`, embed: `https://${url.host}/video-playlists/embed/${list}`, thumb: '' };
+  }
   const match = PEERTUBE_PATH.exec(url.pathname);
   if (!match || /^p$/i.test(match[1])) return undefined;
   const id = match[1];

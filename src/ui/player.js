@@ -6,6 +6,7 @@ import { SOURCE_LABELS, pickArchiveFiles, archiveSubtitlesFor } from '../core/so
 import { srtToVtt } from '../core/subtitles.js';
 import { resolveRumble } from '../core/rumble.js';
 import { loadPlaylist } from '../core/youtube-playlist.js';
+import { loadPeerTubePlaylist } from '../core/peertube-playlist.js';
 import { t } from '../core/i18n.js';
 
 /**
@@ -172,16 +173,16 @@ export function createPlayer(item, itemKey, { onMode } = {}) {
     iframe(`https://rumble.com/embed/${id}/`);
   }
 
-  /** Playlist do YouTube: lista os vídeos (como os arquivos do Internet Archive) e toca o escolhido no player do YouTube. */
-  async function youtubeList(source) {
+  /** Playlist (YouTube ou PeerTube): lista os vídeos, como os arquivos do Internet Archive, e toca o escolhido no player do site. */
+  async function videoList(source, load, embedFor) {
     const mine = generation;
     message.textContent = t('Checking the playlist…');
-    const { videos, partial } = await loadPlaylist(source.playlist, { post: (url, body) => bridge.postText(url, body), get: (url) => bridge.fetchText(url) });
+    const { videos, partial } = await load();
     if (mine !== generation) return;
     message.textContent = '';
     if (!videos.length) { iframe(source.embed); return; }
     const play = (i) => {
-      iframe(`https://www.youtube.com/embed/${videos[i].id}?list=${source.playlist}&playsinline=1&rel=0`);
+      iframe(embedFor(videos[i]));
       files.querySelectorAll('button').forEach((b, n) => b.setAttribute('aria-pressed', String(n === i)));
     };
     const label = (v, i) => `${i + 1}. ${v.title}${v.length ? ` (${v.length})` : ''}`;
@@ -191,6 +192,14 @@ export function createPlayer(item, itemKey, { onMode } = {}) {
     const start = videos.findIndex((v) => v.id === source.id);
     play(start >= 0 ? start : 0);
   }
+
+  const youtubeList = (source) => videoList(source,
+    () => loadPlaylist(source.playlist, { post: (url, body) => bridge.postText(url, body), get: (url) => bridge.fetchText(url) }),
+    (v) => `https://www.youtube.com/embed/${v.id}?list=${source.playlist}&playsinline=1&rel=0`);
+
+  const peertubeList = (source) => videoList(source,
+    () => loadPeerTubePlaylist(source.host, source.playlist, { get: async (url) => { const r = await fetch(url); if (!r.ok) throw new Error('fetch'); return r.text(); } }),
+    (v) => `https://${source.host}/videos/embed/${v.id}`);
 
   function select(index) {
     const source = item.sources[index];
@@ -207,6 +216,7 @@ export function createPlayer(item, itemKey, { onMode } = {}) {
     else if (source.player === 'archive') archive(source);
     else if (source.player === 'rumble') rumble(source);
     else if (source.player === 'ytlist') youtubeList(source);
+    else if (source.player === 'ptlist') peertubeList(source);
     else {
       direct([source.src, ...(source.fallbacks || [])], source.mime, itemKey);
       if (source.type === 'archive' && source.id) archiveSubs(source);

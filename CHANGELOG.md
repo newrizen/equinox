@@ -1,5 +1,8 @@
 # Mudanças
 
+## 2.0.4
+- **Playlists do PeerTube (inclusive tankie.tube):** links `/w/p/ID`, `/videos/watch/playlist/ID` e `/video-playlists/ID`, de qualquer instância, agora mostram os vídeos em lista, no lugar da lista de arquivos do Internet Archive. Tocar num item abre o vídeo no player da própria instância. A lista vem da API pública da instância, 100 vídeos por vez (até cerca de 1000), pulando vídeos apagados. Se a instância não responder, abre o player da playlist dela.
+
 ## 2.0.3
 - Busca reformulada: os resultados agora vêm por relevância. O que casa no título vem primeiro (e mais ainda a frase inteira, como "dan da dan"), depois a série, as hashtags e, por último, a sinopse, o idioma e o país. Antes vinha tudo por data, e a obra buscada ia para o fim.
 - Busca por palavra inteira: "anos" deixa de trazer "anos90". Só quando ninguém casa com a palavra inteira, a busca aceita o começo ou um pedaço dela (para quem está digitando).
