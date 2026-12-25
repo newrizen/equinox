@@ -27,7 +27,7 @@ import { DEFAULT_RELAYS, normalizeRelay } from '../core/relays.js';
 import { SOURCE_LABELS, parseSource, safeHttpsUrl } from '../core/sources.js';
 import { STREMSTR_TAG, STREMSTR_RELAYS, SEARCH_RELAYS } from '../core/selection.js';
 import { ARCHIVE_SHELVES, archiveSearchUrl, archiveDocToItem } from '../core/archive-search.js';
-import { NOTE_KINDS, noteFilter, notesFor, isUnread, unreadCount, baselineState, readState, pillText } from '../core/notes.js';
+import { noteFilter, notesFor, unwrapGift, isUnread, unreadCount, baselineState, readState, pillText } from '../core/notes.js';
 import { t, setUiLanguage, uiLanguage, detectUiLanguage, UI_LANGUAGES } from '../core/i18n.js';
 import { buildRepost } from '../core/social.js';
 import { AMOUNTS, fetchPayParams, buildZapRequest, requestInvoice, parseNwc, payWithNwc } from '../core/lightning.js';
@@ -923,7 +923,8 @@ function row(title, items) {
 const noteEvents = new Map(); // conta -> eventos recebidos
 let noteState = load('notes', {}); // conta -> { since, seen }
 let notesFetching = false;
-const notesOf = (pubkey) => notesFor(noteEvents.get(pubkey) || [], pubkey, { muted: settings.muted });
+const unwrapped = new Map(); // embrulho -> mensagem aberta (ou null)
+const notesOf = (pubkey) => notesFor(noteEvents.get(pubkey) || [], pubkey, { muted: settings.muted, unwrapped });
 const unreadOf = (pubkey) => (noteState[pubkey] ? unreadCount(notesOf(pubkey), noteState[pubkey]) : 0);
 const unreadTotal = () => (accounts?.accounts || []).reduce((sum, account) => sum + unreadOf(account.pubkey), 0);
 const pillCount = (scope) => (scope === 'total' ? unreadTotal() : unreadOf(scope === 'active' ? signer?.pubkey : scope));
@@ -953,6 +954,14 @@ async function refreshNotes() {
       const mine = events.filter((ev) => ev.tags.some((tag) => tag[0] === 'p' && tag[1] === key));
       const known = noteEvents.get(key) || [];
       noteEvents.set(key, [...new Map([...known, ...mine].map((ev) => [ev.id, ev])).values()]);
+      // Com chave local, abre as mensagens privadas para saber a data real (a do embrulho é embaralhada); o Amber ficaria pedindo aprovação.
+      const account = accounts.accounts.find((a) => a.pubkey === key);
+      if (account?.method === 'nsec') {
+        const reader = signerFor(account);
+        for (const wrap of mine.filter((ev) => ev.kind === 1059 && !unwrapped.has(ev.id)).sort((a, b) => b.created_at - a.created_at).slice(0, 200)) {
+          unwrapped.set(wrap.id, await unwrapGift(wrap, reader));
+        }
+      }
       if (!noteState[key]) { noteState[key] = baselineState(notesOf(key)); save('notes', noteState); }
     }
   } catch { /* sem relay agora; tenta de novo no próximo ciclo */ }
@@ -1519,7 +1528,7 @@ const screens = {
         comment: () => [who, ` ${t('commented on')} ${title}`],
         reply: () => [who, ` ${t('replied to or mentioned you')}`],
         zap: () => [who, ` ⚡ ${t('sent')} ${note.sats.toLocaleString(uiLanguage())} sats — ${title}`],
-        message: () => [t('New private message')],
+        message: () => (note.from ? [who, ` ${t('sent you a private message')}`] : [t('New private message')]),
       }[note.type]();
       const body = h('span', { class: 'note-body' }, h('span', null, ...line),
         note.text ? h('small', { class: 'muted note-text' }, note.text) : null, h('small', { class: 'muted' }, when(note.at)));
@@ -1533,12 +1542,23 @@ const screens = {
     };
     if (!state.fetched) { state.fetched = true; refreshNotes().then(() => { if (view() === state) render(); }); }
     // "Todos vistos" zera o contador: só notas que chegarem depois voltam a contar.
-    const seen = h('button', { type: 'button', class: 'btn ghost small', disabled: !unreadOf(pubkey), onclick: () => { markNotesRead(pubkey); state.before = noteState[pubkey]; render(); } }, t('All seen'));
+    // Depois de apertado (ou sem nada novo), o botão fica verde, com ✓ e desativado.
+    const allSeen = !unreadOf(pubkey);
+    const seen = h('button', { type: 'button', class: `btn small all-seen${allSeen ? ' done' : ''}`, disabled: allSeen, onclick: () => { markNotesRead(pubkey); state.before = noteState[pubkey]; toast(t('All notes marked as seen.')); render(); } },
+      allSeen ? `✓ ${t('All seen')}` : t('All seen'));
     const top = header(t('Notes'));
     top.append(seen);
+    // Duas seções bem separadas: o que aconteceu no Equinox e o que veio de fora.
+    const inside = list.filter(inEquinox);
+    const outside = list.filter((note) => !inEquinox(note));
+    const news = (group) => group.filter((note) => isUnread(note, before)).length;
+    const section = (kind, title, group) => (group.length ? h('section', { class: `notes-section ${kind}` },
+      h('h2', null, title, news(group) ? h('span', { class: 'notes-news' }, t('{count} new', { count: news(group) })) : null),
+      h('div', { class: 'notes' }, group.slice(0, 100).map(row))) : null);
     return h('div', null, top,
       accounts.accounts.length > 1 ? h('p', { class: 'muted' }, name(pubkey)) : null,
-      list.length ? h('div', { class: 'notes' }, list.slice(0, 200).map(row)) : h('p', { class: 'muted' }, t('No notes yet.')));
+      list.length ? [section('inside', t('Interactions on Equinox'), inside), section('outside', t('Outside Equinox'), outside)]
+        : h('p', { class: 'muted' }, t('No notes yet.')));
   },
 
   accounts() {

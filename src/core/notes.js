@@ -6,7 +6,6 @@ import { reactionContent } from './social.js';
 export const NOTE_KINDS = [1, 7, 1111, 9735, 1059];
 export const WINDOW = 14 * 24 * 60 * 60; // quanto tempo para trás a lista vai
 const HEX = /^[0-9a-f]{64}$/;
-const MAX_SEEN = 300;
 
 const values = (ev, name) => (ev.tags || []).filter((tag) => tag[0] === name && tag[1]);
 const last = (ev, name) => values(ev, name).slice(-1)[0]?.[1];
@@ -33,13 +32,19 @@ function zapOf(ev, pubkey) {
 }
 
 /** As notas de uma conta, da mais nova para a mais antiga. Ignora o que a própria conta fez e quem está silenciado. */
-export function notesFor(events, pubkey, { muted = new Set() } = {}) {
+export function notesFor(events, pubkey, { muted = new Set(), unwrapped = new Map() } = {}) {
   const seen = new Set();
   const out = [];
   for (const ev of events) {
     if (!ev?.id || seen.has(ev.id) || !values(ev, 'p').some((tag) => tag[1] === pubkey)) continue;
     seen.add(ev.id);
-    if (ev.kind === 1059) { out.push({ id: ev.id, type: 'message', from: '', at: ev.created_at, text: '', ref: {} }); continue; }
+    if (ev.kind === 1059) {
+      // A data do embrulho é embaralhada em até 2 dias; com a mensagem aberta, vale a data e o remetente reais.
+      const opened = unwrapped.get(ev.id);
+      if (opened === null || (opened && (opened.from === pubkey || muted.has(opened.from)))) continue;
+      out.push({ id: ev.id, type: 'message', from: opened?.from || '', at: opened?.at || ev.created_at, text: opened?.text || '', ref: {} });
+      continue;
+    }
     if (ev.pubkey === pubkey || muted.has(ev.pubkey)) continue;
     const base = { id: ev.id, from: ev.pubkey, at: ev.created_at, ref: refOf(ev) };
     if (ev.kind === 7) {
@@ -55,13 +60,27 @@ export function notesFor(events, pubkey, { muted = new Set() } = {}) {
   return out.sort((a, b) => b.at - a.at);
 }
 
-/** Estado de leitura: `since` é a hora da última leitura; `seen`, as mensagens privadas já vistas (a data delas não vale). */
-export const isUnread = (note, state) => (note.type === 'message' ? !state.seen.includes(note.id) : note.at > state.since);
+/**
+ * Abre um embrulho de mensagem privada (NIP-17/59) para ler o remetente, a data real e o texto.
+ * Só funciona com chave local; devolve null se não for uma mensagem válida para a conta.
+ */
+export async function unwrapGift(wrap, signer) {
+  try {
+    const seal = JSON.parse(await signer.nip44Decrypt(wrap.content, wrap.pubkey));
+    if (seal.kind !== 13 || !verifyEvent(seal)) return null;
+    const rumor = JSON.parse(await signer.nip44Decrypt(seal.content, seal.pubkey));
+    if (!rumor || rumor.pubkey !== seal.pubkey || !Number.isFinite(rumor.created_at)) return null;
+    return { from: seal.pubkey, at: rumor.created_at, text: String(rumor.content || '').slice(0, 280) };
+  } catch { return null; }
+}
+
+/** Estado de leitura: `since` é a hora da última leitura. Só conta como nova a nota recebida depois dela. */
+export const isUnread = (note, state) => note.at > state.since;
 
 export const unreadCount = (notes, state) => notes.filter((n) => isUnread(n, state)).length;
 
 /** Estado inicial de uma conta: nada do que já existe conta como novo. */
-export const baselineState = (notes, now = Math.floor(Date.now() / 1000)) => ({ since: now, seen: notes.filter((n) => n.type === 'message').map((n) => n.id).slice(0, MAX_SEEN) });
+export const baselineState = (notes, now = Math.floor(Date.now() / 1000)) => ({ since: now, seen: [] });
 
 /** Marca tudo como lido. */
 export const readState = (notes, now = Math.floor(Date.now() / 1000)) => baselineState(notes, now);

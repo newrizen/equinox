@@ -714,10 +714,16 @@ test('notas: comentários, respostas, reações e mensagens privadas; contador 1
   assert.equal(notes.find((n) => n.id === '1').ref.address, `34235:${me}:x`);
   assert.equal(notes.find((n) => n.id === '2').ref.id, 'post1');
   const state = { since: 120, seen: [] };
-  assert.deepEqual(notes.filter((n) => isUnread(n, state)).map((n) => n.id), ['2', '3', '4']);
-  assert.equal(unreadCount(notes, state), 3);
+  assert.deepEqual(notes.filter((n) => isUnread(n, state)).map((n) => n.id), ['2', '3']);
+  assert.equal(unreadCount(notes, state), 2);
   assert.equal(unreadCount(notes, readState(notes, 300)), 0);
-  assert.deepEqual(baselineState(notes, 5).seen, ['4']);
+  // Mensagem privada aberta: vale a data e o remetente reais, não os do embrulho.
+  const opened = notesFor(events, me, { unwrapped: new Map([['4', { from: other, at: 500, text: 'oi!' }]]) });
+  const message = opened.find((n) => n.id === '4');
+  assert.deepEqual([message.at, message.from, message.text], [500, other, 'oi!']);
+  assert.equal(unreadCount(opened, state), 3);
+  assert.ok(!notesFor(events, me, { unwrapped: new Map([['4', null]]) }).some((n) => n.id === '4'));
+  assert.ok(!notesFor(events, me, { unwrapped: new Map([['4', { from: me, at: 500, text: '' }]]) }).some((n) => n.id === '4'));
   assert.deepEqual([0, 1, 9, 10, 250].map(pillText), ['', '1', '9', '9+', '9+']);
   assert.deepEqual(noteFilter(['x'], 1_000_000).kinds, [1, 7, 1111, 9735, 1059]);
 });

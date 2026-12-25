@@ -5,6 +5,7 @@ import * as nip19 from 'nostr-tools/nip19';
 import * as nip44 from 'nostr-tools/nip44';
 import { LocalSigner } from '../src/core/signers.js';
 import { buildDirectMessage, dmRelaysFrom } from '../src/core/dm.js';
+import { unwrapGift } from '../src/core/notes.js';
 
 const nsec = (secret) => nip19.nsecEncode(secret);
 
@@ -44,4 +45,15 @@ test('relays de mensagem: usa a lista mais recente (kind 10050) ou o reserva', (
   assert.deepEqual(dmRelaysFrom([ev(1, ['wss://velho.example']), ev(5, ['wss://novo.example', 'https://x.example'])], pk, ['wss://r']), ['wss://novo.example']);
   assert.deepEqual(dmRelaysFrom([ev(5, ['wss://x.example'], 'b'.repeat(64))], pk, ['wss://r']), ['wss://r']);
   assert.deepEqual(dmRelaysFrom([], pk, ['wss://r']), ['wss://r']);
+});
+
+test('notas: unwrapGift lê remetente, data real e texto; outra chave não abre', async () => {
+  const mine = generateSecretKey();
+  const theirs = generateSecretKey();
+  const sender = new LocalSigner(nsec(mine));
+  const reader = new LocalSigner(nsec(theirs));
+  const wrap = await buildDirectMessage({ signer: sender, to: reader.pubkey, text: 'Oi!', now: 1_800_000_000, random: () => 0.9 });
+  assert.notEqual(wrap.created_at, 1_800_000_000);
+  assert.deepEqual(await unwrapGift(wrap, reader), { from: sender.pubkey, at: 1_800_000_000, text: 'Oi!' });
+  assert.equal(await unwrapGift(wrap, new LocalSigner(nsec(generateSecretKey()))), null);
 });

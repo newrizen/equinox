@@ -357,3 +357,12 @@ body.pip .to-top { display:none; }
 .top .btn.small { flex:none; }
 .focus-flash { animation:flash 2.5s ease-out; }
 @keyframes flash { 0%,60% { background:rgba(232,144,12,.28); } 100% { background:transparent; } }
+.btn.all-seen.done { background:#2e7d32; border-color:#2e7d32; color:#fff; font-weight:600; opacity:1; }
+.btn.all-seen.done:disabled { opacity:1; }
+.notes-section { margin-top:18px; padding-left:12px; border-left:4px solid var(--line); }
+.notes-section.inside { border-left-color:var(--sun); }
+.notes-section.outside { border-left-color:var(--dusk); }
+.notes-section h2 { display:flex; align-items:center; gap:10px; margin:0 0 4px; font-size:16px; }
+.notes-section.inside h2 { color:var(--sun); }
+.notes-section.outside h2 { color:var(--dusk); }
+.notes-news { font-size:12px; font-weight:600; background:#c62828; color:#fff; padding:1px 8px; border-radius:9px; }

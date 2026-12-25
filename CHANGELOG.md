@@ -1,5 +1,11 @@
 # Mudanças
 
+## 2.0.7
+- **Contador só de notas novas:** as mensagens privadas do Nostr têm a data embaralhada em até 2 dias, e o app não sabia dizer quais eram novas, então muitas antigas entravam na conta da pílula vermelha e do botão Notas. Agora, com conta de chave local (nsec), o app abre cada mensagem para ler a data real e o remetente: só conta como nova a que chegou depois da última vez que você marcou "Todos vistos". Com o Amber, as mensagens privadas só contam pela data do embrulho, para não pedir aprovação a cada uma.
+- Notas: as mensagens privadas agora mostram quem enviou e o começo do texto.
+- **Todos vistos** fica bem visível depois de apertado: vira verde, com "✓ Todos vistos" e um aviso na tela. Ele fica assim sempre que não há nada novo.
+- Notas separadas em duas seções com título, cor e traço lateral próprios: **Interações no Equinox** (laranja) e **Fora do Equinox** (roxo), cada uma com o número de novas.
+
 ## 2.0.6
 - "Toque de novo para excluir" virou **"Clique para excluir"**, com o mesmo visual de "Clique para parar": o botão fica vermelho com texto branco e volta ao normal depois de 4 segundos. Vale para excluir a publicação e para excluir um comentário.
 - Menu Contas: o botão **Notas** agora é um botão separado, do mesmo tipo do botão do perfil, só que mais estreito, ao lado dele.
