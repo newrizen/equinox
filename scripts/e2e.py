@@ -643,8 +643,9 @@ with sync_playwright() as p:
     expect(page.get_by_text("Meu Curta", exact=True)).to_have_count(0)
     card(page, "Meu Curta Editado")
     page.get_by_role("button", name="Excluir publicação").click()
-    armed = page.get_by_role("button", name="Toque de novo para excluir")
-    assert armed.evaluate("(e) => getComputedStyle(e).color") == "rgb(232, 144, 12)", "texto laranja"
+    armed = page.get_by_role("button", name="Clique para excluir")
+    assert armed.evaluate("(e) => getComputedStyle(e).color") == "rgb(255, 255, 255)", "texto branco"
+    assert armed.evaluate("(e) => getComputedStyle(e).backgroundColor") == "rgb(211, 47, 47)", "fundo vermelho"
     armed.click()
     expect(page.locator("#toast")).to_contain_text("exclusão enviado")
     assert published[-1]["kind"] == 5
@@ -667,7 +668,7 @@ with sync_playwright() as p:
     expect(page.get_by_text("Nenhuma nota ainda.")).to_be_visible()
     page.evaluate("window.__equinoxBack()")
     page.get_by_role("button", name="Trocar ou adicionar conta").click()
-    expect(page.locator(".note-link").first).to_contain_text("Notas")
+    expect(page.locator(".note-btn").first).to_contain_text("Notas")
     page.evaluate("window.__equinoxBack()")
     ok("Notas: sininho nos Ajustes e \"Notas\" em cada conta do menu")
     injected.clear()  # a conta de teste passa a não ter perfil publicado, para testar a criação
@@ -941,7 +942,7 @@ with sync_playwright() as p:
     page.screenshot(path=SHOTS / "19-comentarios.png", full_page=True)
     own = page.locator(".comment", has_text="Meu comentário").last
     own.get_by_role("button", name="Excluir", exact=True).click()
-    own.get_by_role("button", name="Toque de novo para excluir").click()
+    own.get_by_role("button", name="Clique para excluir").click()
     expect(comments).to_have_count(3)
     assert published[-1]["kind"] == 5 and ["e", top["id"]] in published[-1]["tags"]
     ok("comentar, responder, reagir a comentário e excluir o próprio")
@@ -1019,9 +1020,9 @@ with sync_playwright() as p:
     expect(page.get_by_role("button", name="Trocar de conta")).to_be_visible()
     card(page, "Anime Direto"); page.get_by_role("button", name="☆ Favoritar").click()
     nav(page, "Início"); page.get_by_role("button", name="Trocar de conta").click()
-    expect(page.locator(".user-row")).to_have_count(1)
+    expect(page.locator(".user-row:not(.note-btn)")).to_have_count(1)
     # Tocar na conta já ativa abre o perfil dela.
-    page.locator(".user-row").click()
+    page.locator(".user-row:not(.note-btn)").click()
     expect(page.get_by_role("heading", name="Perfil")).to_be_visible()
     page.evaluate("window.__equinoxBack()"); page.evaluate("window.__equinoxBack()")
     nav(page, "Início"); page.get_by_role("button", name="Trocar de conta").click()
@@ -1049,7 +1050,7 @@ with sync_playwright() as p:
     expect(page.locator("#toast")).to_contain_text("nome e foto de perfil para promover a publicação")
     expect(page.get_by_text("autor@carteira.example")).to_be_hidden()
     nav(page, "Início"); page.get_by_role("button", name="Trocar de conta").click()
-    rows = page.locator(".user-row")
+    rows = page.locator(".user-row:not(.note-btn)")
     expect(rows).to_have_count(2)
     expect(rows.nth(1)).to_have_attribute("aria-pressed", "true")
     page.screenshot(path=SHOTS / "22-contas.png")

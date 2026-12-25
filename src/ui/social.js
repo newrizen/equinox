@@ -200,7 +200,11 @@ export function createSocial(item, ctx) {
     if (ctx.me() === ev.pubkey) {
       actions.append(h('button', { type: 'button', class: 'link', onclick: async (e) => {
         const button = e.currentTarget;
-        if (button.dataset.armed !== '1') { button.dataset.armed = '1'; button.textContent = t('Tap again to delete'); return; }
+        if (button.dataset.armed !== '1') {
+          button.dataset.armed = '1'; button.dataset.label = button.textContent; button.classList.add('danger'); button.textContent = t('Click to delete');
+          setTimeout(() => { if (button.dataset.armed === '1') { button.dataset.armed = '0'; button.classList.remove('danger'); button.textContent = button.dataset.label; } }, 4000);
+          return;
+        }
         try {
           add(await ctx.publish({ kind: 5, created_at: now(), tags: [['e', ev.id], ['k', String(ev.kind)]], content: '' }));
           toast(t('Deletion request sent. Not every relay is required to delete.'));
@@ -304,7 +308,20 @@ export function createSocial(item, ctx) {
 
   render();
   poll();
-  return { element, destroy: () => { alive = false; clearTimeout(timer); } };
+  // Leva a tela até uma mensagem (ou, sem id, até a área de reações) e a destaca; espera as mensagens chegarem, por até ~6 s.
+  let focusTimer = 0;
+  function focus(id, tries = 0) {
+    clearTimeout(focusTimer);
+    if (!alive) return;
+    const target = id ? [...element.querySelectorAll('[data-id]')].find((el) => el.dataset.id === id) : element;
+    if (target?.isConnected) {
+      target.scrollIntoView({ block: id ? 'center' : 'start', behavior: 'smooth' });
+      if (id) { target.classList.add('focus-flash'); setTimeout(() => target.classList.remove('focus-flash'), 2500); }
+      return;
+    }
+    if (tries < 20) focusTimer = setTimeout(() => focus(id, tries + 1), 300);
+  }
+  return { element, focus, destroy: () => { alive = false; clearTimeout(timer); clearTimeout(focusTimer); } };
 }
 
 const now = () => Math.floor(Date.now() / 1000);

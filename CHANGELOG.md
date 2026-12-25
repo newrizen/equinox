@@ -1,5 +1,11 @@
 # Mudanças
 
+## 2.0.6
+- "Toque de novo para excluir" virou **"Clique para excluir"**, com o mesmo visual de "Clique para parar": o botão fica vermelho com texto branco e volta ao normal depois de 4 segundos. Vale para excluir a publicação e para excluir um comentário.
+- Menu Contas: o botão **Notas** agora é um botão separado, do mesmo tipo do botão do perfil, só que mais estreito, ao lado dele.
+- Notas: as interações dentro do Equinox (em títulos publicados nele) ficam no topo da lista, e as outras (como menções em outros apps e mensagens privadas) vêm depois. Tocar numa nota leva ao lugar da interação: comentários e respostas abrem o título já na mensagem, destacada; reações e zaps abrem a área de reações dele.
+- Notas: botão **Todos vistos** no topo da página, do lado oposto ao título. Ele marca tudo como visto e zera o contador; a pílula vermelha some e só volta, contando a partir de zero, quando chegarem notas novas. Abrir a página sozinho não zera mais o contador.
+
 ## 2.0.5
 - **Notas:** nova lista com o que chega a cada conta: comentários, respostas e menções, reações, zaps recebidos (com a quantia) e mensagens privadas (só o aviso, sem abrir o conteúdo). Mostra os últimos 14 dias, com as novas destacadas; tocar numa nota abre o título.
 - **Sininho nos Ajustes**, onde fica o botão de contas no topo das outras telas: abre as notas da conta ativa. Ele mostra uma pílula no canto inferior esquerdo, de 1 a 9+, com as notas novas dela.

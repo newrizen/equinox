@@ -967,6 +967,22 @@ function markNotesRead(pubkey) {
 setInterval(() => { if (!document.hidden) refreshNotes(); }, 180000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshNotes(); });
 
+/** "Clique para excluir": o primeiro toque deixa o botão vermelho (e ele volta ao normal depois de 4 s), como em "Clique para parar". */
+function armDelete(button) {
+  button.dataset.armed = '1';
+  button.dataset.label = button.textContent;
+  button.classList.add('danger');
+  button.textContent = t('Click to delete');
+  button.armTimer = setTimeout(() => disarmDelete(button), 4000);
+}
+function disarmDelete(button) {
+  clearTimeout(button.armTimer);
+  if (button.dataset.armed !== '1') return;
+  button.dataset.armed = '0';
+  button.classList.remove('danger');
+  button.textContent = button.dataset.label || button.textContent;
+}
+
 /** Foto da conta ativa, no canto do topo: leva à tela de contas. */
 const accountButton = () => (signer
   ? h('button', { class: 'icon account', 'aria-label': t('Switch account'), onclick: () => go('accounts') }, authorAvatar(signer.pubkey, ''), notePill('total'))
@@ -1485,12 +1501,14 @@ const screens = {
     const { pubkey } = state;
     state.before ||= noteState[pubkey] || { since: Infinity, seen: [] };
     const before = state.before;
-    const list = notesOf(pubkey);
     const name = (key) => (key ? displayName(profiles.peek(key) || {}, key) : '');
     const titleOf = (ref) => {
       const item = (ref.address && catalog.items.get(ref.address)) || (ref.id && [...catalog.items.values()].find((i) => i.id === ref.id));
       return item || null;
     };
+    // Primeiro as interações dentro do Equinox (num título publicado nele); depois o resto. Dentro de cada grupo, as mais novas primeiro.
+    const inEquinox = (note) => Boolean(titleOf(note.ref) || VIDEO_KINDS.includes(Number((note.ref.address || '').split(':')[0])));
+    const list = [...notesOf(pubkey)].sort((a, b) => Number(inEquinox(b)) - Number(inEquinox(a)) || b.at - a.at);
     const when = (at) => new Date(at * 1000).toLocaleString(uiLanguage() === 'pt' ? 'pt-BR' : uiLanguage(), { dateStyle: 'short', timeStyle: 'short' });
     const row = (note) => {
       const item = titleOf(note.ref);
@@ -1506,15 +1524,19 @@ const screens = {
       const body = h('span', { class: 'note-body' }, h('span', null, ...line),
         note.text ? h('small', { class: 'muted note-text' }, note.text) : null, h('small', { class: 'muted' }, when(note.at)));
       const unread = isUnread(note, before);
-      const open = item ? () => go('detail', { item }) : null;
+      // Comentários e respostas abrem o título já na mensagem; reações e zaps, na área de reações dele.
+      const open = item ? () => go('detail', { item, focus: ['comment', 'reply'].includes(note.type) ? note.id : 'section' }) : null;
       const el = h(open ? 'button' : 'div', { type: open ? 'button' : undefined, class: `note-row${unread ? ' unread' : ''}`, onclick: open },
         note.from ? authorAvatar(note.from, '') : h('span', { class: 'note-lock', 'aria-hidden': 'true' }, '✉'), body);
       if (note.from) profiles.get(note.from).then((meta) => { const strong = el.querySelector('.note-from'); if (strong) strong.textContent = displayName(meta, note.from); });
       return el;
     };
-    markNotesRead(pubkey);
-    if (!state.fetched) { state.fetched = true; refreshNotes().then(() => { if (view() === state) { markNotesRead(pubkey); render(); } }); }
-    return h('div', null, header(t('Notes')),
+    if (!state.fetched) { state.fetched = true; refreshNotes().then(() => { if (view() === state) render(); }); }
+    // "Todos vistos" zera o contador: só notas que chegarem depois voltam a contar.
+    const seen = h('button', { type: 'button', class: 'btn ghost small', disabled: !unreadOf(pubkey), onclick: () => { markNotesRead(pubkey); state.before = noteState[pubkey]; render(); } }, t('All seen'));
+    const top = header(t('Notes'));
+    top.append(seen);
+    return h('div', null, top,
       accounts.accounts.length > 1 ? h('p', { class: 'muted' }, name(pubkey)) : null,
       list.length ? h('div', { class: 'notes' }, list.slice(0, 200).map(row)) : h('p', { class: 'muted' }, t('No notes yet.')));
   },
@@ -1523,14 +1545,13 @@ const screens = {
     const rows = accounts.accounts.map((account) => {
       const active = signer?.pubkey === account.pubkey;
       const row = userRow(account.pubkey, profiles.peek(account.pubkey) || {}, () => { if (active) openUser(account.pubkey); else switchTo(account.pubkey); },
-        h('span', { class: 'account-side' },
-          h('span', { class: 'account-state' }, active ? `✓ ${t('Active')}` : account.method === 'amber' ? 'Amber' : 'nsec'),
-          h('span', { class: 'note-link', role: 'button', tabindex: '0', onclick: (event) => { event.stopPropagation(); go('notes', { pubkey: account.pubkey }); },
-            onkeydown: (event) => { if (event.key === 'Enter') { event.stopPropagation(); go('notes', { pubkey: account.pubkey }); } } },
-          t('Notes'), h('b', { class: 'note-count', 'data-account': account.pubkey }, unreadOf(account.pubkey) || ''))));
+        h('span', { class: 'account-state' }, active ? `✓ ${t('Active')}` : account.method === 'amber' ? 'Amber' : 'nsec'));
       row.setAttribute('aria-pressed', String(active));
       profiles.get(account.pubkey).then((meta) => { row.querySelector('strong').textContent = displayName(meta, account.pubkey); });
-      return row;
+      // O botão de notas é separado do perfil: mesmo tipo de botão, só mais estreito.
+      const notes = h('button', { type: 'button', class: 'user-row note-btn', onclick: () => go('notes', { pubkey: account.pubkey }) },
+        t('Notes'), h('b', { class: 'note-count', 'data-account': account.pubkey }, unreadOf(account.pubkey) || ''));
+      return h('div', { class: 'account-line' }, row, notes);
     });
     return h('div', null, header(t('Accounts')),
       rows.length ? h('div', null, h('p', { class: 'muted' }, t('Tap an account to switch to it, or the active one to open its profile.')), rows) : h('p', { class: 'muted' }, t('No account on this device.')),
@@ -1637,10 +1658,10 @@ const screens = {
       }
       actions.push(h('button', { class: 'btn ghost', onclick: async (e) => {
         const button = e.currentTarget;
-        if (button.dataset.armed !== '1') { button.dataset.armed = '1'; button.textContent = t('Tap again to delete'); return; }
+        if (button.dataset.armed !== '1') { armDelete(button); return; }
         if (button.disabled) return;
         button.disabled = true;
-        button.dataset.armed = '0';
+        disarmDelete(button);
         button.classList.add('deleting');
         button.textContent = t('Deleting...');
         try {
@@ -1690,7 +1711,7 @@ const screens = {
     const syncList = () => { if (episodeList) episodeList.hidden = player.sourceIndex() !== 0; };
     player.onSource(syncList);
     syncList();
-    return h('div', null, header(item.series || item.title), dock.attach(), player.panel, ...dock.castControls(), episodeList, player.files,
+    const page = h('div', null, header(item.series || item.title), dock.attach(), player.panel, ...dock.castControls(), episodeList, player.files,
       h('h2', { class: 'title' }, active.title), author,
       active.language ? h('p', { class: 'muted' }, t('Language: {language}', { language: languageText(active) })) : null,
       mainRow,
@@ -1701,6 +1722,8 @@ const screens = {
         active.free ? freeSeal() : null,
         active.summary ? h('p', { class: 'summary' }, rich(active.summary)) : null) : null,
       social ? social.element : null);
+    if (social && state.focus) { social.focus(state.focus === 'section' ? '' : state.focus); state.focus = null; }
+    return page;
   },
 
   publish(state) {
