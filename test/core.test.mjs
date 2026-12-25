@@ -8,6 +8,7 @@ import { rumbleEmbedId, resolveRumble } from '../src/core/rumble.js';
 import { srtToVtt, subtitleInfo } from '../src/core/subtitles.js';
 import { parseBrowse, parseFeed, loadPlaylist, browseBody } from '../src/core/youtube-playlist.js';
 import { parsePage, loadPeerTubePlaylist, playlistApi } from '../src/core/peertube-playlist.js';
+import { notesFor, isUnread, unreadCount, baselineState, readState, pillText, noteFilter } from '../src/core/notes.js';
 import { languageText } from '../src/core/languages.js';
 import { naddrFor, shareLink } from '../src/core/share.js';
 import { Catalog, groupSeries, blockPosts } from '../src/core/catalog.js';
@@ -695,4 +696,28 @@ test('PeerTube: lista a playlist em páginas e pula vídeos apagados', async () 
   assert.equal(out.videos[0].length, '1:02:05'); assert.equal(parsePage({ data: [{ video: { uuid: 'u', name: 'N', duration: 65 } }], total: 1 }).videos[0].length, '1:05');
   assert.ok(playlistApi('h', 'x', 100).endsWith('/api/v1/video-playlists/x/videos?start=100&count=100'));
   assert.deepEqual(await loadPeerTubePlaylist('h', 'x', { get: async () => { throw new Error('x'); } }), { videos: [], partial: false });
+});
+
+test('notas: comentários, respostas, reações e mensagens privadas; contador 1 a 9+', () => {
+  const me = 'a'.repeat(64); const other = 'b'.repeat(64); const muted = 'c'.repeat(64);
+  const ev = (id, kind, extra = {}) => ({ id, kind, pubkey: other, created_at: 100, content: '', tags: [['p', me]], ...extra });
+  const events = [
+    ev('1', 7, { content: '❤️', tags: [['p', me], ['e', 'post1'], ['a', '34235:' + me + ':x']] }),
+    ev('2', 1111, { content: 'ótimo', created_at: 200, tags: [['p', me], ['E', 'post1'], ['e', 'post1']] }),
+    ev('3', 1, { content: 'oi', created_at: 150 }),
+    ev('4', 1059, { pubkey: 'd'.repeat(64), created_at: 10 }),
+    ev('5', 7, { pubkey: me }), ev('6', 7, { pubkey: muted }), ev('7', 7, { content: 'não é emoji' }),
+    ev('8', 7, { tags: [['p', 'e'.repeat(64)]] }), ev('9', 9735, { tags: [['p', me], ['description', '{}']] }),
+  ];
+  const notes = notesFor(events, me, { muted: new Set([muted]) });
+  assert.deepEqual(notes.map((n) => [n.id, n.type]), [['2', 'comment'], ['3', 'reply'], ['1', 'reaction'], ['4', 'message']]);
+  assert.equal(notes.find((n) => n.id === '1').ref.address, `34235:${me}:x`);
+  assert.equal(notes.find((n) => n.id === '2').ref.id, 'post1');
+  const state = { since: 120, seen: [] };
+  assert.deepEqual(notes.filter((n) => isUnread(n, state)).map((n) => n.id), ['2', '3', '4']);
+  assert.equal(unreadCount(notes, state), 3);
+  assert.equal(unreadCount(notes, readState(notes, 300)), 0);
+  assert.deepEqual(baselineState(notes, 5).seen, ['4']);
+  assert.deepEqual([0, 1, 9, 10, 250].map(pillText), ['', '1', '9', '9+', '9+']);
+  assert.deepEqual(noteFilter(['x'], 1_000_000).kinds, [1, 7, 1111, 9735, 1059]);
 });

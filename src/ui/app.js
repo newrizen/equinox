@@ -27,6 +27,7 @@ import { DEFAULT_RELAYS, normalizeRelay } from '../core/relays.js';
 import { SOURCE_LABELS, parseSource, safeHttpsUrl } from '../core/sources.js';
 import { STREMSTR_TAG, STREMSTR_RELAYS, SEARCH_RELAYS } from '../core/selection.js';
 import { ARCHIVE_SHELVES, archiveSearchUrl, archiveDocToItem } from '../core/archive-search.js';
+import { NOTE_KINDS, noteFilter, notesFor, isUnread, unreadCount, baselineState, readState, pillText } from '../core/notes.js';
 import { t, setUiLanguage, uiLanguage, detectUiLanguage, UI_LANGUAGES } from '../core/i18n.js';
 import { buildRepost } from '../core/social.js';
 import { AMOUNTS, fetchPayParams, buildZapRequest, requestInvoice, parseNwc, payWithNwc } from '../core/lightning.js';
@@ -92,6 +93,7 @@ async function restoreCache(target) {
 // ---------- Rede ----------
 
 function startFeed() {
+  refreshNotes();
   subscriptions.forEach((s) => s.close());
   subscriptions = [];
   loading = true;
@@ -917,9 +919,61 @@ function row(title, items) {
   if (shown.length > ROW_FIRST) whenIdle(() => { if (strip.isConnected) strip.append(...shown.slice(ROW_FIRST).map(card)); });
   return h('section', null, h('h2', null, title), strip);
 }
+// ---------- Notas: comentários, respostas, reações, zaps e mensagens privadas que chegam às contas ----------
+const noteEvents = new Map(); // conta -> eventos recebidos
+let noteState = load('notes', {}); // conta -> { since, seen }
+let notesFetching = false;
+const notesOf = (pubkey) => notesFor(noteEvents.get(pubkey) || [], pubkey, { muted: settings.muted });
+const unreadOf = (pubkey) => (noteState[pubkey] ? unreadCount(notesOf(pubkey), noteState[pubkey]) : 0);
+const unreadTotal = () => (accounts?.accounts || []).reduce((sum, account) => sum + unreadOf(account.pubkey), 0);
+const pillCount = (scope) => (scope === 'total' ? unreadTotal() : unreadOf(scope === 'active' ? signer?.pubkey : scope));
+/** Pílula do contador (1 a 9+) no canto inferior esquerdo do botão. `scope`: 'active', 'total' ou a chave de uma conta. */
+function notePill(scope) {
+  const pill = h('span', { class: 'note-pill', 'data-scope': scope, 'aria-hidden': 'true' }, pillText(pillCount(scope)));
+  pill.hidden = !pill.textContent;
+  return pill;
+}
+function paintNotes() {
+  for (const pill of document.querySelectorAll('.note-pill')) {
+    pill.textContent = pillText(pillCount(pill.dataset.scope));
+    pill.hidden = !pill.textContent;
+  }
+  for (const side of document.querySelectorAll('.note-count[data-account]')) {
+    const count = unreadOf(side.dataset.account);
+    side.textContent = count ? String(count) : '';
+  }
+}
+async function refreshNotes() {
+  const keys = (accounts?.accounts || []).map((account) => account.pubkey);
+  if (!keys.length || notesFetching) return;
+  notesFetching = true;
+  try {
+    const events = await pool.querySync(readRelays(), noteFilter(keys), { maxWait: 6000 });
+    for (const key of keys) {
+      const mine = events.filter((ev) => ev.tags.some((tag) => tag[0] === 'p' && tag[1] === key));
+      const known = noteEvents.get(key) || [];
+      noteEvents.set(key, [...new Map([...known, ...mine].map((ev) => [ev.id, ev])).values()]);
+      if (!noteState[key]) { noteState[key] = baselineState(notesOf(key)); save('notes', noteState); }
+    }
+  } catch { /* sem relay agora; tenta de novo no próximo ciclo */ }
+  notesFetching = false;
+  paintNotes();
+}
+function markNotesRead(pubkey) {
+  noteState[pubkey] = readState(notesOf(pubkey));
+  save('notes', noteState);
+  paintNotes();
+}
+setInterval(() => { if (!document.hidden) refreshNotes(); }, 180000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshNotes(); });
+
 /** Foto da conta ativa, no canto do topo: leva à tela de contas. */
 const accountButton = () => (signer
-  ? h('button', { class: 'icon account', 'aria-label': t('Switch account'), onclick: () => go('accounts') }, authorAvatar(signer.pubkey, ''))
+  ? h('button', { class: 'icon account', 'aria-label': t('Switch account'), onclick: () => go('accounts') }, authorAvatar(signer.pubkey, ''), notePill('total'))
+  : null);
+/** Sininho (nos Ajustes, onde fica o botão de contas): abre as notas da conta ativa. */
+const bellButton = () => (signer
+  ? h('button', { class: 'icon account bell', 'aria-label': t('Notes'), onclick: () => go('notes', { pubkey: signer.pubkey }) }, icon('bell'), notePill('active'))
   : null);
 const header = (title) => h('header', { class: 'top' }, h('button', { class: 'icon', 'aria-label': t('Back'), onclick: back }, '‹'), h('h1', null, title));
 
@@ -1427,11 +1481,53 @@ const screens = {
     return h('div', null, header(t('Profile')), head, contents);
   },
 
+  notes(state) {
+    const { pubkey } = state;
+    state.before ||= noteState[pubkey] || { since: Infinity, seen: [] };
+    const before = state.before;
+    const list = notesOf(pubkey);
+    const name = (key) => (key ? displayName(profiles.peek(key) || {}, key) : '');
+    const titleOf = (ref) => {
+      const item = (ref.address && catalog.items.get(ref.address)) || (ref.id && [...catalog.items.values()].find((i) => i.id === ref.id));
+      return item || null;
+    };
+    const when = (at) => new Date(at * 1000).toLocaleString(uiLanguage() === 'pt' ? 'pt-BR' : uiLanguage(), { dateStyle: 'short', timeStyle: 'short' });
+    const row = (note) => {
+      const item = titleOf(note.ref);
+      const title = item ? `“${item.title}”` : t('one of your posts');
+      const who = h('strong', { class: 'note-from' }, name(note.from));
+      const line = {
+        reaction: () => [who, ` ${t('reacted')} ${note.emoji} ${t('to')} ${title}`],
+        comment: () => [who, ` ${t('commented on')} ${title}`],
+        reply: () => [who, ` ${t('replied to or mentioned you')}`],
+        zap: () => [who, ` ⚡ ${t('sent')} ${note.sats.toLocaleString(uiLanguage())} sats — ${title}`],
+        message: () => [t('New private message')],
+      }[note.type]();
+      const body = h('span', { class: 'note-body' }, h('span', null, ...line),
+        note.text ? h('small', { class: 'muted note-text' }, note.text) : null, h('small', { class: 'muted' }, when(note.at)));
+      const unread = isUnread(note, before);
+      const open = item ? () => go('detail', { item }) : null;
+      const el = h(open ? 'button' : 'div', { type: open ? 'button' : undefined, class: `note-row${unread ? ' unread' : ''}`, onclick: open },
+        note.from ? authorAvatar(note.from, '') : h('span', { class: 'note-lock', 'aria-hidden': 'true' }, '✉'), body);
+      if (note.from) profiles.get(note.from).then((meta) => { const strong = el.querySelector('.note-from'); if (strong) strong.textContent = displayName(meta, note.from); });
+      return el;
+    };
+    markNotesRead(pubkey);
+    if (!state.fetched) { state.fetched = true; refreshNotes().then(() => { if (view() === state) { markNotesRead(pubkey); render(); } }); }
+    return h('div', null, header(t('Notes')),
+      accounts.accounts.length > 1 ? h('p', { class: 'muted' }, name(pubkey)) : null,
+      list.length ? h('div', { class: 'notes' }, list.slice(0, 200).map(row)) : h('p', { class: 'muted' }, t('No notes yet.')));
+  },
+
   accounts() {
     const rows = accounts.accounts.map((account) => {
       const active = signer?.pubkey === account.pubkey;
       const row = userRow(account.pubkey, profiles.peek(account.pubkey) || {}, () => { if (active) openUser(account.pubkey); else switchTo(account.pubkey); },
-        h('span', { class: 'account-state' }, active ? `✓ ${t('Active')}` : account.method === 'amber' ? 'Amber' : 'nsec'));
+        h('span', { class: 'account-side' },
+          h('span', { class: 'account-state' }, active ? `✓ ${t('Active')}` : account.method === 'amber' ? 'Amber' : 'nsec'),
+          h('span', { class: 'note-link', role: 'button', tabindex: '0', onclick: (event) => { event.stopPropagation(); go('notes', { pubkey: account.pubkey }); },
+            onkeydown: (event) => { if (event.key === 'Enter') { event.stopPropagation(); go('notes', { pubkey: account.pubkey }); } } },
+          t('Notes'), h('b', { class: 'note-count', 'data-account': account.pubkey }, unreadOf(account.pubkey) || ''))));
       row.setAttribute('aria-pressed', String(active));
       profiles.get(account.pubkey).then((meta) => { row.querySelector('strong').textContent = displayName(meta, account.pubkey); });
       return row;
@@ -1883,7 +1979,7 @@ const screens = {
       startFeed();
       render();
     };
-    return h('div', null, h('header', { class: 'top' }, h('h1', null, t('Settings'))),
+    return h('div', null, h('header', { class: 'top' }, h('h1', null, t('Settings')), bellButton()),
       h('h2', null, t('Account')),
       accountSection(),
       h('h2', null, t('Content')),

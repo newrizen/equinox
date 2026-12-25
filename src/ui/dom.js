@@ -31,6 +31,8 @@ const ICONS = {
   forward: { fill: 'M12.5 6v12L21 12z M3 6v12l8.5-6z' },
   // Duas setas em ciclo: republicar.
   share: { line: 'M17 2l4 4-4 4 M3 11V9a3 3 0 0 1 3-3h15 M7 22l-4-4 4-4 M21 13v2a3 3 0 0 1-3 3H3' },
+  // Sino.
+  bell: { line: 'M6 9a6 6 0 0 1 12 0c0 6 2 7.5 2 7.5H4S6 15 6 9z M10 20a2 2 0 0 0 4 0' },
   chevron: { line: 'M6 9l6 6 6-6' },
   expand: { line: 'M14 4h6v6 M20 4l-7 7 M10 20H4v-6 M4 20l7-7' },
   shrink: { line: 'M20 10h-6V4 M14 10l7-7 M4 14h6v6 M10 14l-7 7' },

@@ -333,3 +333,16 @@ body.pip #app, body.pip #nav, body.pip #toast { display:none; }
 .to-top .ico { width:22px; height:22px; transform:rotate(180deg); }
 body.pip .to-top { display:none; }
 .sources-intro { margin-top:30px; padding-top:16px; border-top:1px solid var(--line); }
+.icon.account { position:relative; }
+.note-pill { position:absolute; left:-4px; bottom:-4px; min-width:18px; height:18px; padding:0 5px; border-radius:9px; background:#c62828; color:#fff; font:700 11px/18px system-ui,sans-serif; text-align:center; box-shadow:0 0 0 2px var(--bg); pointer-events:none; }
+.note-pill[hidden] { display:none; }
+.icon.bell .ico { width:22px; height:22px; }
+.account-side { display:flex; align-items:center; gap:12px; margin-left:auto; }
+.note-link { display:inline-flex; flex-direction:column; align-items:center; font-size:12px; line-height:1.15; color:var(--sun); padding:4px 6px; border-radius:8px; cursor:pointer; }
+.note-count { font-size:13px; }
+.note-count:empty { display:none; }
+.notes { display:flex; flex-direction:column; gap:6px; margin-top:8px; }
+.note-row { display:flex; gap:10px; align-items:flex-start; width:100%; text-align:left; padding:10px; border-radius:12px; background:var(--panel); border:1px solid var(--line); color:inherit; font:inherit; }
+.note-row.unread { border-color:var(--sun); }
+.note-body { display:flex; flex-direction:column; gap:2px; min-width:0; overflow-wrap:anywhere; }
+.note-lock { display:grid; place-items:center; width:36px; height:36px; flex:none; border-radius:50%; background:var(--line); }

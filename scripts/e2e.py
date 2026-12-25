@@ -661,6 +661,15 @@ with sync_playwright() as p:
     assert abs(mine_b["x"] - 16) < 2 and abs(edit_b["x"] + edit_b["width"] - 374) < 2, (mine_b, edit_b)
     assert abs(swap_b["x"] - 16) < 2 and abs(swap_b["width"] - 358) < 2 and abs(out_b["width"] - 358) < 2, (swap_b, out_b)
     ok("Ajustes: botões da conta com a mesma largura, preenchendo a linha")
+    # Notas: o sininho fica nos Ajustes, e o menu Contas tem "Notas" à direita de cada conta.
+    expect(page.get_by_role("button", name="Notas", exact=True).first).to_be_visible()
+    page.get_by_role("button", name="Notas", exact=True).first.click()
+    expect(page.get_by_text("Nenhuma nota ainda.")).to_be_visible()
+    page.evaluate("window.__equinoxBack()")
+    page.get_by_role("button", name="Trocar ou adicionar conta").click()
+    expect(page.locator(".note-link").first).to_contain_text("Notas")
+    page.evaluate("window.__equinoxBack()")
+    ok("Notas: sininho nos Ajustes e \"Notas\" em cada conta do menu")
     injected.clear()  # a conta de teste passa a não ter perfil publicado, para testar a criação
     page.get_by_role("button", name="Editar conta").click()
     expect(page.get_by_text("Nenhum perfil foi encontrado")).to_be_visible()

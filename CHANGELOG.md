@@ -1,5 +1,12 @@
 # Mudanças
 
+## 2.0.5
+- **Notas:** nova lista com o que chega a cada conta: comentários, respostas e menções, reações, zaps recebidos (com a quantia) e mensagens privadas (só o aviso, sem abrir o conteúdo). Mostra os últimos 14 dias, com as novas destacadas; tocar numa nota abre o título.
+- **Sininho nos Ajustes**, onde fica o botão de contas no topo das outras telas: abre as notas da conta ativa. Ele mostra uma pílula no canto inferior esquerdo, de 1 a 9+, com as notas novas dela.
+- **Botão de contas** (no topo de Início, Buscar, Publicar e Favoritos): a pílula mostra as notas novas somando todas as contas, para você ver se alguma outra recebeu algo.
+- **Menu Contas:** à direita de cada conta há "Notas", com o número de novas logo abaixo (sem número, só "Notas", quando não há nenhuma). Tocar leva às notas daquela conta.
+- As notas são buscadas ao abrir o app, ao trocar de conta, ao voltar para o app e a cada 3 minutos com ele aberto; abrir as notas de uma conta as marca como lidas. Nada de aviso fora do app nesta versão.
+
 ## 2.0.4
 - **Playlists do PeerTube (inclusive tankie.tube):** links `/w/p/ID`, `/videos/watch/playlist/ID` e `/video-playlists/ID`, de qualquer instância, agora mostram os vídeos em lista, no lugar da lista de arquivos do Internet Archive. Tocar num item abre o vídeo no player da própria instância. A lista vem da API pública da instância, 100 vídeos por vez (até cerca de 1000), pulando vídeos apagados. Se a instância não responder, abre o player da playlist dela.
 
