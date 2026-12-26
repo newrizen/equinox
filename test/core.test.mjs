@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { generateSecretKey, getPublicKey, finalizeEvent, verifyEvent } from 'nostr-tools/pure';
 import * as nip19 from 'nostr-tools/nip19';
 import { parseSource, pickArchiveFiles, archiveSubtitlesFor } from '../src/core/sources.js';
-import { COUNTRIES, CATEGORIES, FORMAT_SINGULAR, linesOf, formTags, buildVideoEvent, parseVideoEvent, formFromEvent } from '../src/core/video-event.js';
+import { COUNTRIES, CATEGORIES, FORMAT_SINGULAR, linesOf, formTags, standardTag, addTag, buildVideoEvent, parseVideoEvent, formFromEvent } from '../src/core/video-event.js';
 import { rumbleEmbedId, resolveRumble } from '../src/core/rumble.js';
 import { srtToVtt, subtitleInfo } from '../src/core/subtitles.js';
 import { parseBrowse, parseFeed, loadPlaylist, browseBody } from '../src/core/youtube-playlist.js';
@@ -726,4 +726,15 @@ test('notas: comentários, respostas, reações e mensagens privadas; contador 1
   assert.ok(!notesFor(events, me, { unwrapped: new Map([['4', { from: me, at: 500, text: '' }]]) }).some((n) => n.id === '4'));
   assert.deepEqual([0, 1, 9, 10, 250].map(pillText), ['', '1', '9', '9+', '9+']);
   assert.deepEqual(noteFilter(['x'], 1_000_000).kinds, [1, 7, 1111, 9735, 1059]);
+});
+
+test('hashtags digitadas: formato padrão sem acento, pontuação nem hífen', () => {
+  assert.equal(standardTag('Ação!'), 'acao');
+  assert.equal(standardTag('sci-fi'), 'scifi');
+  assert.equal(standardTag('a.c.a.o'), 'acao');
+  assert.equal(standardTag('de'), '');
+  assert.equal(standardTag('educação'), 'educacional');
+  let tags = [];
+  for (const word of 'ficção científica Ação ação baseado em fatos reais'.split(' ')) tags = addTag(tags, word);
+  assert.deepEqual(tags, ['ficcaocientifica', 'acao', 'baseadoemfatosreais']);
 });

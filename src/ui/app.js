@@ -17,7 +17,7 @@ import { createUploadPanel } from './uploader.js';
 import { userServers, SERVER_LIST_KIND } from '../core/media.js';
 import { classifyQuery, resolveNip05, profileMatches } from '../core/lookup.js';
 import { normalizeStore, upsertAccount, removeAccount, findAccount } from '../core/accounts.js';
-import { VIDEO_KINDS, linesOf, formTags, CATEGORY_TAGS, CATEGORIES, COUNTRIES, FORMAT_SINGULAR, STYLE_SINGULAR, buildVideoEvent, parseVideoEvent, formFromEvent, isEditable, isSelected, addressOf, ignoredHashtags, redundantHashtags } from '../core/video-event.js';
+import { VIDEO_KINDS, linesOf, formTags, addTag, standardTag, CATEGORY_TAGS, CATEGORIES, COUNTRIES, FORMAT_SINGULAR, STYLE_SINGULAR, buildVideoEvent, parseVideoEvent, formFromEvent, isEditable, isSelected, addressOf, ignoredHashtags, redundantHashtags } from '../core/video-event.js';
 import { planEpisodes, blocksFromItems, commonExtras, baseTitle, MAX_EPISODES } from '../core/episodes.js';
 import { LANGUAGES, languageText } from '../core/languages.js';
 import { FILTER_LANGUAGES, matchesLanguage } from '../core/language-filter.js';
@@ -1195,10 +1195,10 @@ const screens = {
       h('h1', null, 'Equinox'),
       h('p', null, t('Movies, series and anime on Nostr.')),
       amberButton,
-      h('p', { class: 'hint' }, t('Recommended: your private key never enters Equinox.')),
+      h('p', { class: 'hint' }, t('Recommended: the private key never goes to Equinox.')),
       h('button', { class: 'btn wide', onclick: () => go('create') }, t('Create account with Amber')),
       h('form', { onsubmit: withNsec }, input, h('button', { class: 'btn wide', type: 'submit' }, t('Sign in with nsec'))),
-      h('p', { class: 'hint' }, t('The nsec is encrypted with the Android Keystore and stays only on this device.')),
+      h('p', { class: 'hint' }, t('Nsec encrypted with Android Keystore, it stays only on this device.')),
       state.adding ? null : h('button', { class: 'btn ghost wide', onclick: () => activate(null) }, t('Browse without signing in')),
       state.adding ? null : h('button', { class: 'btn ghost wide', onclick: () => setReceiverMode(true) }, t('Use this device as a TV receiver')));
   },
@@ -1770,22 +1770,44 @@ const screens = {
       return h('label', null, label, el);
     };
     const detected = h('ul', { class: 'detected' });
-    // Hashtags: botões com as que já existem (as "anos…" primeiro); tocar numa a põe no campo.
-    const hashtagField = field('Hashtags', 'hashtags', h('input', { placeholder: t('action scifi') }));
-    const hashtagInput = hashtagField.querySelector('input');
+    // Hashtags: cada termo vira uma pílula no formato padrão (sem acento, pontuação nem hífen) ao dar espaço.
+    // Abaixo, botões com as que já existem (as "anos…" primeiro); tocar numa completa o termo que está sendo escrito.
+    let tags = [];
+    for (const word of String(form.hashtags || '').split(/[\s,#]+/)) tags = addTag(tags, word);
+    const tagInput = h('input', { id: 'tag-input', class: 'tag-input', placeholder: t('action scifi'), autocapitalize: 'none', autocomplete: 'off', enterkeyhint: 'done' });
+    const pills = h('span', { class: 'tag-pills' });
+    const tagBar = h('div', { class: 'tag-bar' }, pills, tagInput);
+    const hashtagField = h('label', { for: 'tag-input' }, t('Hashtags (prefer the buttons below)'), tagBar);
     const hashtagSuggest = h('div', { class: 'hashtags suggest' });
+    const saveTags = () => {
+      const typing = tagInput.value.trim();
+      const value = [...tags, ...(typing ? [typing] : [])].join(' ');
+      if (value !== (form.hashtags || '')) { form.hashtags = value; (state.touched ||= new Set()).add('hashtags'); }
+    };
     const paintSuggest = () => {
-      const value = hashtagInput.value;
-      const typing = /[^\s,#]$/.test(value) ? /[^\s,#]*$/.exec(value)[0].toLowerCase() : '';
-      const have = new Set(formTags(typing ? value.slice(0, value.length - typing.length) : value));
-      hashtagSuggest.replaceChildren(...suggestedTags(have, typing).map((tag) => h('button', { type: 'button', class: 'hashtag', onclick: () => {
-        const base = typing ? value.slice(0, value.length - typing.length) : value;
-        hashtagInput.value = `${base}${base && !/[\s,#]$/.test(base) ? ' ' : ''}${tag} `;
-        hashtagInput.dispatchEvent(new Event('input'));
-      } }, `#${tag}`)));
+      pills.replaceChildren(...tags.map((tag) => h('span', { class: 'tag-pill' }, `#${tag}`,
+        h('button', { type: 'button', 'aria-label': `${t('Remove')} #${tag}`, onclick: (event) => { event.preventDefault(); tags = tags.filter((x) => x !== tag); saveTags(); paintSuggest(); tagInput.focus(); } }, '×'))));
+      hashtagSuggest.replaceChildren(...suggestedTags(new Set(tags), standardTag(tagInput.value)).map((tag) => h('button', { type: 'button', class: 'hashtag',
+        onclick: () => { tags = addTag(tags, tag); tagInput.value = ''; saveTags(); paintSuggest(); tagInput.focus(); } }, `#${tag}`)));
       hashtagSuggest.hidden = !hashtagSuggest.children.length;
     };
-    hashtagInput.addEventListener('input', paintSuggest);
+    const commit = (all) => {
+      const parts = tagInput.value.split(/[\s,#]+/);
+      const rest = all ? '' : (/[\s,#]$/.test(tagInput.value) ? '' : parts.pop());
+      for (const word of parts) tags = addTag(tags, word);
+      tagInput.value = rest || '';
+      saveTags(); paintSuggest();
+    };
+    tagInput.addEventListener('input', () => {
+      const typed = tagInput.value.replace(/^[\s,#]+/, '');
+      if (typed !== tagInput.value) tagInput.value = typed;
+      if (/[\s,#]/.test(typed)) commit(false); else { saveTags(); paintSuggest(); }
+    });
+    tagInput.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter' || event.key === ',') { event.preventDefault(); commit(true); }
+      else if (event.key === 'Backspace' && !tagInput.value && tags.length) { tags = tags.slice(0, -1); saveTags(); paintSuggest(); }
+    });
+    state.fieldSync.push(saveTags);
     paintSuggest();
     const seriesMode = () => form.category === 'serie' && !editing;
     const links = field(t('Video links (one per line; the first is preferred)'), 'links', h('textarea', { rows: '3', placeholder: 'https://…' }));
@@ -1927,7 +1949,7 @@ const screens = {
         sourcesIntro, state.uploader,
         field(t('Cover (https link, optional)'), 'image', h('input', { type: 'url' })),
         links, detected, originField, officialField,
-        field(t('Synopsis'), 'summary', h('textarea', { rows: '12', maxlength: '12000' })),
+        field(t('Description (original title, year, synopsis and details)'), 'summary', h('textarea', { rows: '12', maxlength: '12000' })),
         hashtagField, hashtagSuggest]),
       h('label', { class: 'check' }, nsfw, t('Adult or sensitive content')),
       h('label', { class: 'check' }, free, freeLabel()),

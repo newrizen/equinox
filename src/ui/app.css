@@ -366,3 +366,9 @@ body.pip .to-top { display:none; }
 .notes-section.inside h2 { color:var(--sun); }
 .notes-section.outside h2 { color:var(--dusk); }
 .notes-news { font-size:12px; font-weight:600; background:#c62828; color:#fff; padding:1px 8px; border-radius:9px; }
+.tag-bar { display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin-top:6px; padding:6px 8px; border:1px solid var(--line); border-radius:10px; background:var(--panel); }
+.tag-bar:focus-within { border-color:var(--sun); }
+.tag-pills { display:contents; }
+.tag-pill { display:inline-flex; align-items:center; gap:4px; padding:3px 4px 3px 10px; border-radius:14px; background:rgba(232,144,12,.16); color:var(--sun); font-size:14px; }
+.tag-pill button { background:none; border:0; color:inherit; padding:0 6px; font-size:16px; line-height:1; min-height:0; }
+.tag-bar .tag-input { flex:1 1 90px; min-width:90px; border:0; outline:0; background:transparent; padding:6px 2px; margin:0; color:inherit; font:inherit; box-shadow:none; }

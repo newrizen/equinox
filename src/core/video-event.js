@@ -73,6 +73,23 @@ export function formTags(text) {
     .map((tag) => (/^(?:educar|educa[cç][aã]o|educativo|educativa)$/.test(tag) ? 'educacional' : tag))
     .filter((tag) => !STOP_TAGS.has(tag));
 }
+/** A palavra no formato padrão de hashtag: minúscula, sem acento, pontuação nem hífen ("Ação!" → "acao"). Vazio se for só uma palavra solta. */
+export function standardTag(word) {
+  const [tag] = formTags(String(word || '').replace(/[.'’]/g, ''));
+  return String(tag || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]/g, '');
+}
+
+/** Junta uma palavra às hashtags já escritas, no formato padrão, sem repetir; "ficção científica" e "baseado em fatos reais" viram uma só. */
+export function addTag(tags, word) {
+  const tag = standardTag(word);
+  if (!tag) return tags;
+  let list = [...tags, tag];
+  const tail = (n) => list.slice(-n).join(' ');
+  if (tail(2) === 'ficcao cientifica') list = [...list.slice(0, -2), 'ficcaocientifica'];
+  else if (/^basead[oa] fatos reais$/.test(tail(3))) list = [...list.slice(0, -3), 'baseadoemfatosreais'];
+  return [...new Set(list)];
+}
+
 const hashtagsOf = (ev) => [...new Set(all(ev, 't').map((t) => plainTag(clip(String(t[1] || '').replace(/^#+/, ''), 50))).filter(keepTag))];
 // O mesmo filtro adulto vale para vídeos NIP-71 e para posts.
 const isAdult = (ev, hashtags) => ev.tags.some((t) => t[0] === 'content-warning') || hashtags.some((t) => NSFW_TAGS.has(t));

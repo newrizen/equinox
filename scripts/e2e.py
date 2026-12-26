@@ -1208,7 +1208,7 @@ with sync_playwright() as p:
     assert all({"marinha"} <= {t[1] for t in e["tags"] if t[0] == "t"} for e in latest_series()), "hashtags e sinopse em todos"
     # Hashtag que é sinônimo de outra categoria é descartada: a pessoa precisa saber por quê, em vez de ver "Nada mudou".
     page.get_by_role("button", name="Editar", exact=True).click()
-    page.get_by_label("Hashtags").fill(page.get_by_label("Hashtags").input_value() + " documentário")
+    page.get_by_label("Hashtags").fill("documentário")
     page.locator("form button[type=submit]").evaluate("(e) => e.click()")
     expect(page.locator("#toast")).to_contain_text("#documentário")
     page.get_by_label("Hashtags").fill("marinha serie equinox")

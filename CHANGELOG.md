@@ -1,5 +1,10 @@
 # Mudanças
 
+## 2.0.8
+- Textos: "Recomendado: a chave privada nunca vai ao Equinox." e "Nsec cifrada com Android Keystore, só fica neste aparelho."; em Publicar, "Sinopse" virou "Descrição (nome original, ano, sinopse e dados)" e "Hashtags" virou "Hashtags (dê preferência aos botões abaixo)".
+- Hashtags em Publicar: ao dar espaço (ou vírgula, ou Enter), o termo é corrigido para o formato padrão (minúsculo, sem acento, pontuação nem hífen) e vira uma pílula na barra, com × para remover (Backspace com a barra vazia também remove a última). "ficção científica" e "baseado em fatos reais" viram uma pílula só.
+- Tocar num botão de sugestão completa o termo que está sendo escrito e a barra não volta mais para o começo: o botão vira pílula e o cursor continua no campo.
+
 ## 2.0.7
 - **Contador só de notas novas:** as mensagens privadas do Nostr têm a data embaralhada em até 2 dias, e o app não sabia dizer quais eram novas, então muitas antigas entravam na conta da pílula vermelha e do botão Notas. Agora, com conta de chave local (nsec), o app abre cada mensagem para ler a data real e o remetente: só conta como nova a que chegou depois da última vez que você marcou "Todos vistos". Com o Amber, as mensagens privadas só contam pela data do embrulho, para não pedir aprovação a cada uma.
 - Notas: as mensagens privadas agora mostram quem enviou e o começo do texto.
