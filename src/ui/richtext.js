@@ -2,7 +2,7 @@
 import { h } from './dom.js';
 import { bridge } from './native.js';
 import { t } from '../core/i18n.js';
-import { tokenize, MAX_PEOPLE, MAX_TITLES } from '../core/richtext.js';
+import { tokenize, isImageLink, MAX_PEOPLE, MAX_TITLES } from '../core/richtext.js';
 import { SHARE_LINK_BASE } from '../core/share.js';
 import * as nip19 from 'nostr-tools/nip19';
 
@@ -14,12 +14,24 @@ import * as nip19 from 'nostr-tools/nip19';
 export function richText(text, ctx) {
   let people = 0;
   let titles = 0;
+  let images = 0;
   return tokenize(text).flatMap((piece) => {
     if (piece.type === 'text') return [piece.text];
-    if (piece.type === 'link') return [link(piece)];
+    if (piece.type === 'link') return ctx.images && isImageLink(piece.href) && images++ < MAX_IMAGES ? [picture(piece)] : [link(piece)];
     if (piece.type === 'npub') return people++ < MAX_PEOPLE ? [mention(piece, ctx)] : [nip19.npubEncode(piece.pubkey)];
     return titles++ < MAX_TITLES ? [titleWindow(piece, ctx)] : [naddrPill(piece)];
   });
+}
+
+const MAX_IMAGES = 8;
+/** Link de imagem na descrição: mostra a imagem (toque abre no navegador); se não carregar, volta a ser um link. */
+function picture(piece) {
+  const wrap = h('span', { class: 'desc-image' });
+  const img = h('img', { src: piece.href, alt: '', loading: 'lazy', decoding: 'async', referrerpolicy: 'no-referrer',
+    onclick: () => bridge.openExternal(piece.href) });
+  img.addEventListener('error', () => wrap.replaceChildren(link(piece)));
+  wrap.append(img);
+  return wrap;
 }
 
 function link(piece) {

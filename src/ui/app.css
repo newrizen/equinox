@@ -372,3 +372,10 @@ body.pip .to-top { display:none; }
 .tag-pill { display:inline-flex; align-items:center; gap:4px; padding:3px 4px 3px 10px; border-radius:14px; background:rgba(232,144,12,.16); color:var(--sun); font-size:14px; }
 .tag-pill button { background:none; border:0; color:inherit; padding:0 6px; font-size:16px; line-height:1; min-height:0; }
 .tag-bar .tag-input { flex:1 1 90px; min-width:90px; border:0; outline:0; background:transparent; padding:6px 2px; margin:0; color:inherit; font:inherit; box-shadow:none; }
+.desc-image { display:block; margin:8px 0; }
+.desc-image img { display:block; max-width:100%; max-height:420px; border-radius:10px; cursor:pointer; background:var(--panel); }
+.comment-form-row { display:flex; align-items:center; justify-content:space-between; gap:10px; margin-top:6px; }
+.spoiler-check { display:inline-flex; flex-direction:row; align-items:center; gap:6px; margin:0; font-size:14px; color:var(--muted, inherit); }
+.spoiler-check input { width:auto; margin:0; }
+.spoiler { margin:6px 0; }
+.spoiler-open { border-style:dashed; }

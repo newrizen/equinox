@@ -34,7 +34,7 @@ import { AMOUNTS, fetchPayParams, buildZapRequest, requestInvoice, parseNwc, pay
 import { buildProfileEvent, profileForm, parseProfile, latestEvent, lightningTarget } from '../core/profile.js';
 import { readCachedEvents, writeCachedEvents, clearCachedEvents } from './cache.js';
 import { buildDirectMessage, dmRelaysFrom, DM_RELAYS_KIND, MAX_SUGGESTION } from '../core/dm.js';
-import { REPO_URL, EQUINOX_DONATION, EQUINOX_NPUB, EQUINOX_LIBERMEDIA, AMBER_RELEASES_URL, AMBER_FDROID_URL } from '../core/links.js';
+import { REPO_URL, EQUINOX_DONATION, EQUINOX_NPUB, EQUINOX_LIBERMEDIA, LIBERMEDIA_URL, MAKORE_URL, AMBER_RELEASES_URL, AMBER_FDROID_URL } from '../core/links.js';
 
 const root = document.getElementById('app');
 const nav = document.getElementById('nav');
@@ -686,11 +686,14 @@ function findTitle(address) {
 }
 
 /** Links clicáveis, @pessoas e janelas de títulos dentro de um texto da rede. */
-const rich = (text) => richText(text, {
+const richContext = {
   profiles, name: displayName, openUser, findTitle, poster,
   openTitle: (item) => go('detail', { item }),
   caption: (item) => [item.year, item.sources[0] && SOURCE_LABELS[item.sources[0].type]].filter(Boolean).join(' · '),
-});
+};
+const rich = (text) => richText(text, richContext);
+/** A descrição da publicação também mostra as imagens cujos links estiverem nela. */
+const richWithImages = (text) => richText(text, { ...richContext, images: true });
 
 // Perfis que a pessoa segue no Equinox (lista local, por conta); aparecem abaixo dos favoritos.
 const followsKey = () => (signer ? `follows:${signer.pubkey}` : 'follows');
@@ -1531,21 +1534,24 @@ const screens = {
         message: () => (note.from ? [who, ` ${t('sent you a private message')}`] : [t('New private message')]),
       }[note.type]();
       const body = h('span', { class: 'note-body' }, h('span', null, ...line),
-        note.text ? h('small', { class: 'muted note-text' }, note.text) : null, h('small', { class: 'muted' }, when(note.at)));
+        note.text ? h('small', { class: 'muted note-text' }, note.spoiler ? `⚠ ${t('Spoiler hidden')}` : note.text) : null, h('small', { class: 'muted' }, when(note.at)));
       const unread = isUnread(note, before);
       // Comentários e respostas abrem o título já na mensagem; reações e zaps, na área de reações dele.
-      const open = item ? () => go('detail', { item, focus: ['comment', 'reply'].includes(note.type) ? note.id : 'section' }) : null;
+      // Fora do Equinox: mensagens privadas abrem no Makoré e o resto, no LiberMedia (no perfil de quem enviou).
+      const open = item ? () => go('detail', { item, focus: ['comment', 'reply'].includes(note.type) ? note.id : 'section' })
+        : note.type === 'message' ? () => bridge.openExternal(MAKORE_URL)
+          : note.from ? () => bridge.openExternal(`${LIBERMEDIA_URL}/perfil/${nip19.npubEncode(note.from)}`) : () => bridge.openExternal(LIBERMEDIA_URL);
       const el = h(open ? 'button' : 'div', { type: open ? 'button' : undefined, class: `note-row${unread ? ' unread' : ''}`, onclick: open },
         note.from ? authorAvatar(note.from, '') : h('span', { class: 'note-lock', 'aria-hidden': 'true' }, '✉'), body);
       if (note.from) profiles.get(note.from).then((meta) => { const strong = el.querySelector('.note-from'); if (strong) strong.textContent = displayName(meta, note.from); });
       return el;
     };
     if (!state.fetched) { state.fetched = true; refreshNotes().then(() => { if (view() === state) render(); }); }
-    // "Todos vistos" zera o contador: só notas que chegarem depois voltam a contar.
+    // "Checar todos" zera o contador: só notas que chegarem depois voltam a contar.
     // Depois de apertado (ou sem nada novo), o botão fica verde, com ✓ e desativado.
     const allSeen = !unreadOf(pubkey);
     const seen = h('button', { type: 'button', class: `btn small all-seen${allSeen ? ' done' : ''}`, disabled: allSeen, onclick: () => { markNotesRead(pubkey); state.before = noteState[pubkey]; toast(t('All notes marked as seen.')); render(); } },
-      allSeen ? `✓ ${t('All seen')}` : t('All seen'));
+      allSeen ? t('All checked') : t('Check all'));
     const top = header(t('Notes'));
     top.append(seen);
     // Duas seções bem separadas: o que aconteceu no Equinox e o que veio de fora.
@@ -1740,7 +1746,7 @@ const screens = {
       hashtagPills(active),
       active.summary || active.free ? h('div', { class: 'description' },
         active.free ? freeSeal() : null,
-        active.summary ? h('p', { class: 'summary' }, rich(active.summary)) : null) : null,
+        active.summary ? h('p', { class: 'summary' }, richWithImages(active.summary)) : null) : null,
       social ? social.element : null);
     if (social && state.focus) { social.focus(state.focus === 'section' ? '' : state.focus); state.focus = null; }
     return page;

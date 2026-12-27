@@ -9,6 +9,8 @@ import { srtToVtt, subtitleInfo } from '../src/core/subtitles.js';
 import { parseBrowse, parseFeed, loadPlaylist, browseBody } from '../src/core/youtube-playlist.js';
 import { parsePage, loadPeerTubePlaylist, playlistApi } from '../src/core/peertube-playlist.js';
 import { playable, subtitlesOf, resolvePeerTube } from '../src/core/peertube-video.js';
+import { isSpoiler, buildComment } from '../src/core/social.js';
+import { isImageLink } from '../src/core/richtext.js';
 import { notesFor, isUnread, unreadCount, baselineState, readState, pillText, noteFilter } from '../src/core/notes.js';
 import { languageText } from '../src/core/languages.js';
 import { naddrFor, shareLink } from '../src/core/share.js';
@@ -756,4 +758,16 @@ test('PeerTube: vídeo toca pelos arquivos da instância (MP4 por resolução, H
   const found = await resolvePeerTube(host, 'abc12345', { get });
   assert.equal(found.urls[0], 'https://c.example/1080.mp4'); assert.equal(found.subtitles.length, 1);
   assert.equal(await resolvePeerTube(host, 'abc12345', { get: async () => { throw new Error('x'); } }), null);
+});
+
+test('spoiler em comentário e links de imagem na descrição', () => {
+  const item = { kind: 34235, id: 'i'.repeat(64), pubkey: 'p'.repeat(64), address: `34235:${'p'.repeat(64)}:x`, event: { kind: 34235, id: 'i'.repeat(64), pubkey: 'p'.repeat(64), tags: [] } };
+  const plain = buildComment(item, 'oi', 1, null, '');
+  const marked = buildComment(item, 'o final é...', 1, null, '', { spoiler: true });
+  assert.ok(!isSpoiler(plain)); assert.ok(isSpoiler(marked));
+  assert.deepEqual(marked.tags.at(-1), ['content-warning', 'spoiler']);
+  assert.ok(!isSpoiler({ tags: [['content-warning', 'nudez']] }));
+  assert.ok(isImageLink('https://exemplo.com/a/capa.JPG?x=1'));
+  assert.ok(!isImageLink('http://exemplo.com/capa.jpg'));
+  assert.ok(!isImageLink('https://exemplo.com/video.mp4'));
 });

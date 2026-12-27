@@ -1,7 +1,7 @@
 // Notas: o que chegou para uma conta (comentários, respostas, reações, zaps e mensagens privadas).
 import { verifyEvent } from 'nostr-tools/pure';
 import { invoiceMsats } from './lightning.js';
-import { reactionContent } from './social.js';
+import { reactionContent, isSpoiler } from './social.js';
 
 export const NOTE_KINDS = [1, 7, 1111, 9735, 1059];
 export const WINDOW = 14 * 24 * 60 * 60; // quanto tempo para trás a lista vai
@@ -50,8 +50,8 @@ export function notesFor(events, pubkey, { muted = new Set(), unwrapped = new Ma
     if (ev.kind === 7) {
       const reaction = reactionContent(ev);
       if (reaction) out.push({ ...base, type: 'reaction', emoji: reaction.image ? '' : reaction.key, text: '' });
-    } else if (ev.kind === 1111) out.push({ ...base, type: 'comment', text: String(ev.content || '').slice(0, 280) });
-    else if (ev.kind === 1) out.push({ ...base, type: 'reply', text: String(ev.content || '').slice(0, 280) });
+    } else if (ev.kind === 1111) out.push({ ...base, type: 'comment', text: String(ev.content || '').slice(0, 280), spoiler: isSpoiler(ev) });
+    else if (ev.kind === 1) out.push({ ...base, type: 'reply', text: String(ev.content || '').slice(0, 280), spoiler: isSpoiler(ev) });
     else if (ev.kind === 9735) {
       const zap = zapOf(ev, pubkey);
       if (zap && !muted.has(zap.from)) out.push({ ...base, type: 'zap', from: zap.from, sats: zap.sats, text: zap.text });

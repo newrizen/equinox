@@ -1,5 +1,11 @@
 # Mudanças
 
+## 2.1.0
+- Notas: o botão **Todos vistos** virou **Checar todos**, e, depois de apertado, **Todos checados**.
+- **Spoiler nos comentários e respostas:** ao comentar ou responder, dá para marcar a caixa "Spoiler". Quem lê vê só "⚠ Spoiler — toque para ler" e o texto aparece depois que a pessoa toca para confirmar. A marca segue o padrão do Nostr (aviso de conteúdo "spoiler", NIP-36), então outros apps também escondem o texto. Na página de Notas, o texto de um spoiler também fica escondido.
+- Notas fora do Equinox: as **mensagens privadas** abrem no **Makoré** (makore.libernet.app) e as demais notas abrem no **LiberMedia** (media.libernet.app), no perfil de quem enviou.
+- **Imagens na descrição:** links https de imagem (jpg, png, gif, webp, avif, bmp) colocados na descrição de uma publicação agora aparecem como imagem (até 8; tocar abre no navegador; se a imagem não carregar, volta a ser um link). Nos comentários, links de imagem continuam como links.
+
 ## 2.0.9
 - **PeerTube no player do Equinox:** vídeos do PeerTube (inclusive tankie.tube e os itens de playlist) agora tocam no player do próprio app, usando os arquivos que a instância oferece pela API pública (MP4 da resolução mais próxima de 1080p para baixo, e HLS quando a instância não tem MP4). Com isso eles ganham **o botão de transmitir para a TV**, as legendas da instância no menu CC e a memória de onde você parou. Se a instância não responder, bloquear o acesso, o vídeo for ao vivo ou privado, o app volta ao player incorporado de antes.
 

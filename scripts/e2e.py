@@ -946,6 +946,20 @@ with sync_playwright() as p:
     expect(comments).to_have_count(3)
     assert published[-1]["kind"] == 5 and ["e", top["id"]] in published[-1]["tags"]
     ok("comentar, responder, reagir a comentário e excluir o próprio")
+    # Spoiler: o texto só aparece depois de tocar para ler; a marca segue o NIP-36.
+    page.get_by_label("Escreva um comentário").fill("Final secreto")
+    page.get_by_label("Spoiler").first.check()
+    page.get_by_role("button", name="Comentar", exact=True).click()
+    secret = page.locator(".comment", has_text="Spoiler — toque para ler").last
+    expect(secret).to_be_visible()
+    expect(page.get_by_text("Final secreto")).to_have_count(0)
+    assert ["content-warning", "spoiler"] in published[-1]["tags"]
+    secret.get_by_role("button", name="Spoiler — toque para ler").click()
+    expect(page.get_by_text("Final secreto")).to_be_visible()
+    page.locator(".comment", has_text="Final secreto").last.get_by_role("button", name="Excluir", exact=True).click()
+    page.locator(".comment", has_text="Final secreto").last.get_by_role("button", name="Clique para excluir").click()
+    expect(comments).to_have_count(3)
+    ok("comentário com spoiler: escondido até confirmar")
 
     page.get_by_label("Escreva um comentário").fill("rascunho")
     root.locator("> .author").click()

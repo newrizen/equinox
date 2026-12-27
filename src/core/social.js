@@ -134,7 +134,16 @@ export function threadFilters(item) {
 const eTag = (id, hint, marker, pubkey) => (pubkey ? ['e', id, hint, marker, pubkey] : ['e', id, hint, marker]);
 
 /** Comentário no título (sem parent) ou resposta a um comentário (parent = evento). */
-export function buildComment(item, text, now, parent = null, hint = '') {
+export const isSpoiler = (ev) => ev.tags.some((tag) => tag[0] === 'content-warning' && /^spoiler/i.test(tag[1] || ''));
+
+export function buildComment(item, text, now, parent = null, hint = '', { spoiler = false } = {}) {
+  const built = buildCommentEvent(item, text, now, parent, hint);
+  // NIP-36: outros clientes também escondem o texto atrás do aviso.
+  if (spoiler) built.tags.push(['content-warning', 'spoiler']);
+  return built;
+}
+
+function buildCommentEvent(item, text, now, parent, hint) {
   const content = String(text || '').trim();
   if (!content) throw new Error(t('Write something first.'));
   if (content.length > MAX_COMMENT) throw new Error(t('The comment is too long.'));
