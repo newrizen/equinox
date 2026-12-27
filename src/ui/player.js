@@ -6,6 +6,7 @@ import { SOURCE_LABELS, pickArchiveFiles, archiveSubtitlesFor } from '../core/so
 import { srtToVtt } from '../core/subtitles.js';
 import { resolveRumble } from '../core/rumble.js';
 import { loadPlaylist } from '../core/youtube-playlist.js';
+import { resolvePeerTube } from '../core/peertube-video.js';
 import { loadPeerTubePlaylist } from '../core/peertube-playlist.js';
 import { t } from '../core/i18n.js';
 
@@ -173,8 +174,19 @@ export function createPlayer(item, itemKey, { onMode } = {}) {
     iframe(`https://rumble.com/embed/${id}/`);
   }
 
+  /** Vídeo do PeerTube: toca no player do Equinox, pelos arquivos que a instância oferece; se não der, no player incorporado. */
+  async function peertubeVideo(host, id, embed, key) {
+    const mine = generation;
+    message.textContent = t('Checking the link…');
+    const found = await resolvePeerTube(host, id, { get: async (url) => { const r = await fetch(url); if (!r.ok) throw new Error('fetch'); return r.text(); } });
+    if (mine !== generation) return;
+    message.textContent = '';
+    if (!found) { iframe(embed); return; }
+    direct(found.urls, found.mime, key, found.subtitles);
+  }
+
   /** Playlist (YouTube ou PeerTube): lista os vídeos, como os arquivos do Internet Archive, e toca o escolhido no player do site. */
-  async function videoList(source, load, embedFor) {
+  async function videoList(source, load, show) {
     const mine = generation;
     message.textContent = t('Checking the playlist…');
     const { videos, partial } = await load();
@@ -182,7 +194,7 @@ export function createPlayer(item, itemKey, { onMode } = {}) {
     message.textContent = '';
     if (!videos.length) { iframe(source.embed); return; }
     const play = (i) => {
-      iframe(embedFor(videos[i]));
+      show(videos[i]);
       files.querySelectorAll('button').forEach((b, n) => b.setAttribute('aria-pressed', String(n === i)));
     };
     const label = (v, i) => `${i + 1}. ${v.title}${v.length ? ` (${v.length})` : ''}`;
@@ -195,11 +207,11 @@ export function createPlayer(item, itemKey, { onMode } = {}) {
 
   const youtubeList = (source) => videoList(source,
     () => loadPlaylist(source.playlist, { post: (url, body) => bridge.postText(url, body), get: (url) => bridge.fetchText(url) }),
-    (v) => `https://www.youtube.com/embed/${v.id}?list=${source.playlist}&playsinline=1&rel=0`);
+    (v) => iframe(`https://www.youtube.com/embed/${v.id}?list=${source.playlist}&playsinline=1&rel=0`));
 
   const peertubeList = (source) => videoList(source,
     () => loadPeerTubePlaylist(source.host, source.playlist, { get: async (url) => { const r = await fetch(url); if (!r.ok) throw new Error('fetch'); return r.text(); } }),
-    (v) => `https://${source.host}/videos/embed/${v.id}`);
+    (v) => peertubeVideo(source.host, v.id, `https://${source.host}/videos/embed/${v.id}`, `${itemKey}:${v.id}`));
 
   function select(index) {
     const source = item.sources[index];
@@ -212,7 +224,8 @@ export function createPlayer(item, itemKey, { onMode } = {}) {
     // O autor pode apontar uma página diferente do vídeo que está tocando.
     external.onclick = () => bridge.openExternal(item.originUrl || source.url);
     picker.querySelectorAll('button').forEach((b, n) => b.setAttribute('aria-pressed', String(n === index)));
-    if (source.player === 'iframe') iframe(source.embed);
+    if (source.player === 'iframe' && source.type === 'peertube') peertubeVideo(new URL(source.url).host, source.id, source.embed, itemKey);
+    else if (source.player === 'iframe') iframe(source.embed);
     else if (source.player === 'archive') archive(source);
     else if (source.player === 'rumble') rumble(source);
     else if (source.player === 'ytlist') youtubeList(source);

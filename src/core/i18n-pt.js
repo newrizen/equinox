@@ -414,6 +414,7 @@ export const PT = {
   'sent you a private message': 'enviou uma mensagem privada',
   'Hashtags (prefer the buttons below)': 'Hashtags (dê preferência aos botões abaixo)',
   'Remove': 'Remover',
+  'Checking the link…': 'Verificando o link…',
   'Users': 'Usuários', 'Title found': 'Título encontrado',
   'Nothing was found with this ID on the relays consulted.': 'Nada foi encontrado com este ID nos relays consultados.',
   'This ID exists, but it is not a title in the Equinox selection.': 'Este ID existe, mas não é um título da seleção do Equinox.',

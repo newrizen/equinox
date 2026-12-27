@@ -547,6 +547,7 @@ export const ES = {
   'sent you a private message': 'te envió un mensaje privado',
   'Hashtags (prefer the buttons below)': 'Hashtags (prefiere los botones de abajo)',
   'Remove': 'Quitar',
+  'Checking the link…': 'Comprobando el enlace…',
   'Users': 'Usuarios',
   'Title found': 'Título encontrado',
   'Nothing was found with this ID on the relays consulted.': 'No se encontró nada con este ID en los relays consultados.',

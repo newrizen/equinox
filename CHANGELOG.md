@@ -1,5 +1,8 @@
 # Mudanças
 
+## 2.0.9
+- **PeerTube no player do Equinox:** vídeos do PeerTube (inclusive tankie.tube e os itens de playlist) agora tocam no player do próprio app, usando os arquivos que a instância oferece pela API pública (MP4 da resolução mais próxima de 1080p para baixo, e HLS quando a instância não tem MP4). Com isso eles ganham **o botão de transmitir para a TV**, as legendas da instância no menu CC e a memória de onde você parou. Se a instância não responder, bloquear o acesso, o vídeo for ao vivo ou privado, o app volta ao player incorporado de antes.
+
 ## 2.0.8
 - Textos: "Recomendado: a chave privada nunca vai ao Equinox." e "Nsec cifrada com Android Keystore, só fica neste aparelho."; em Publicar, "Sinopse" virou "Descrição (nome original, ano, sinopse e dados)" e "Hashtags" virou "Hashtags (dê preferência aos botões abaixo)".
 - Hashtags em Publicar: ao dar espaço (ou vírgula, ou Enter), o termo é corrigido para o formato padrão (minúsculo, sem acento, pontuação nem hífen) e vira uma pílula na barra, com × para remover (Backspace com a barra vazia também remove a última). "ficção científica" e "baseado em fatos reais" viram uma pílula só.

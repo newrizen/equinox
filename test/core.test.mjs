@@ -8,6 +8,7 @@ import { rumbleEmbedId, resolveRumble } from '../src/core/rumble.js';
 import { srtToVtt, subtitleInfo } from '../src/core/subtitles.js';
 import { parseBrowse, parseFeed, loadPlaylist, browseBody } from '../src/core/youtube-playlist.js';
 import { parsePage, loadPeerTubePlaylist, playlistApi } from '../src/core/peertube-playlist.js';
+import { playable, subtitlesOf, resolvePeerTube } from '../src/core/peertube-video.js';
 import { notesFor, isUnread, unreadCount, baselineState, readState, pillText, noteFilter } from '../src/core/notes.js';
 import { languageText } from '../src/core/languages.js';
 import { naddrFor, shareLink } from '../src/core/share.js';
@@ -737,4 +738,22 @@ test('hashtags digitadas: formato padrão sem acento, pontuação nem hífen', (
   let tags = [];
   for (const word of 'ficção científica Ação ação baseado em fatos reais'.split(' ')) tags = addTag(tags, word);
   assert.deepEqual(tags, ['ficcaocientifica', 'acao', 'baseadoemfatosreais']);
+});
+
+test('PeerTube: vídeo toca pelos arquivos da instância (MP4 por resolução, HLS se não houver)', async () => {
+  const host = 'tankie.tube';
+  const file = (res, url) => ({ resolution: { id: res }, fileUrl: url });
+  const json = { files: [file(480, 'https://c.example/480.mp4'), file(2160, 'https://c.example/2160.mp4'), file(1080, 'https://c.example/1080.mp4'), file(720, '/static/720.mp4')] };
+  assert.deepEqual(playable(json, host), { urls: ['https://c.example/1080.mp4', 'https://tankie.tube/static/720.mp4', 'https://c.example/480.mp4', 'https://c.example/2160.mp4'], mime: 'video/mp4' });
+  assert.deepEqual(playable({ files: [], streamingPlaylists: [{ playlistUrl: 'https://c.example/master.m3u8' }] }, host), { urls: ['https://c.example/master.m3u8'], mime: 'application/vnd.apple.mpegurl' });
+  assert.equal(playable({ files: [], streamingPlaylists: [] }, host), null);
+  assert.equal(playable({ isLive: true, files: [file(720, 'https://c.example/a.mp4')] }, host), null);
+  assert.deepEqual(subtitlesOf({ data: [{ captionPath: '/lazy-static/c/pt.vtt', language: { id: 'pt', label: 'Português' } }] }, host), [{ src: 'https://tankie.tube/lazy-static/c/pt.vtt', ext: 'vtt', lang: 'pt', label: 'Português' }]);
+  const get = async (url) => {
+    if (url.endsWith('/captions')) return JSON.stringify({ data: [{ captionPath: '/c.vtt', language: { id: 'en', label: 'English' } }] });
+    return JSON.stringify(json);
+  };
+  const found = await resolvePeerTube(host, 'abc12345', { get });
+  assert.equal(found.urls[0], 'https://c.example/1080.mp4'); assert.equal(found.subtitles.length, 1);
+  assert.equal(await resolvePeerTube(host, 'abc12345', { get: async () => { throw new Error('x'); } }), null);
 });
