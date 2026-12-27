@@ -728,7 +728,7 @@ test('notas: comentários, respostas, reações e mensagens privadas; contador 1
   assert.ok(!notesFor(events, me, { unwrapped: new Map([['4', null]]) }).some((n) => n.id === '4'));
   assert.ok(!notesFor(events, me, { unwrapped: new Map([['4', { from: me, at: 500, text: '' }]]) }).some((n) => n.id === '4'));
   assert.deepEqual([0, 1, 9, 10, 250].map(pillText), ['', '1', '9', '9+', '9+']);
-  assert.deepEqual(noteFilter(['x'], 1_000_000).kinds, [1, 7, 1111, 9735, 1059]);
+  assert.deepEqual(noteFilter(['x'], 1_000_000).kinds, [1, 6, 7, 16, 1111, 9735, 1059]);
 });
 
 test('hashtags digitadas: formato padrão sem acento, pontuação nem hífen', () => {

@@ -34,6 +34,7 @@ import { AMOUNTS, fetchPayParams, buildZapRequest, requestInvoice, parseNwc, pay
 import { buildProfileEvent, profileForm, parseProfile, latestEvent, lightningTarget } from '../core/profile.js';
 import { readCachedEvents, writeCachedEvents, clearCachedEvents } from './cache.js';
 import { buildDirectMessage, dmRelaysFrom, DM_RELAYS_KIND, MAX_SUGGESTION } from '../core/dm.js';
+import { SHARE_LINK_BASE } from '../core/share.js';
 import { REPO_URL, EQUINOX_DONATION, EQUINOX_NPUB, EQUINOX_LIBERMEDIA, LIBERMEDIA_URL, MAKORE_URL, AMBER_RELEASES_URL, AMBER_FDROID_URL } from '../core/links.js';
 
 const root = document.getElementById('app');
@@ -581,7 +582,7 @@ function render() {
   syncToTop();
 }
 
-// Botão flutuante do Início: dentro de uma seção aberta (países, categorias, todas as publicações), o primeiro
+// Botão flutuante do Início e das Notas: dentro de uma seção aberta (países, categorias, todas as publicações), o primeiro
 // toque sobe ao topo dela e o segundo ao topo da página.
 const toTop = h('button', { type: 'button', class: 'to-top', hidden: true, onclick: () => {
   const offset = document.querySelector('.sticky-top')?.offsetHeight || 0;
@@ -593,7 +594,7 @@ const toTop = h('button', { type: 'button', class: 'to-top', hidden: true, oncli
   window.scrollTo({ top: 0, behavior: 'smooth' });
 } }, icon('chevron'));
 document.body.append(toTop);
-const syncToTop = () => { toTop.title = t('Back to top'); toTop.setAttribute('aria-label', toTop.title); toTop.hidden = !(view().name === 'home' && window.scrollY > 400); };
+const syncToTop = () => { toTop.title = t('Back to top'); toTop.setAttribute('aria-label', toTop.title); toTop.hidden = !(['home', 'notes'].includes(view().name) && window.scrollY > 400); };
 window.addEventListener('scroll', syncToTop, { passive: true });
 
 // ---------- Componentes ----------
@@ -993,6 +994,12 @@ function disarmDelete(button) {
   button.dataset.armed = '0';
   button.classList.remove('danger');
   button.textContent = button.dataset.label || button.textContent;
+}
+
+/** "kind:pubkey:identificador" -> naddr (vazio se o endereço for inválido). */
+function naddrOf(address) {
+  const [kind, pubkey, ...rest] = String(address).split(':');
+  try { return nip19.naddrEncode({ kind: Number(kind), pubkey, identifier: rest.join(':') }); } catch { return ''; }
 }
 
 /** Foto da conta ativa, no canto do topo: leva à tela de contas. */
@@ -1530,19 +1537,27 @@ const screens = {
         reaction: () => [who, ` ${t('reacted')} ${note.emoji} ${t('to')} ${title}`],
         comment: () => [who, ` ${t('commented on')} ${title}`],
         reply: () => [who, ` ${t('replied to or mentioned you')}`],
+        repost: () => [who, ` ${t('boosted')} ${title}`],
         zap: () => [who, ` ⚡ ${t('sent')} ${note.sats.toLocaleString(uiLanguage())} sats — ${title}`],
         message: () => (note.from ? [who, ` ${t('sent you a private message')}`] : [t('New private message')]),
       }[note.type]();
       const body = h('span', { class: 'note-body' }, h('span', null, ...line),
         note.text ? h('small', { class: 'muted note-text' }, note.spoiler ? `⚠ ${t('Spoiler hidden')}` : note.text) : null, h('small', { class: 'muted' }, when(note.at)));
       const unread = isUnread(note, before);
-      // Comentários e respostas abrem o título já na mensagem; reações e zaps, na área de reações dele.
-      // Fora do Equinox: mensagens privadas abrem no Makoré e o resto, no LiberMedia (no perfil de quem enviou).
+      // No Equinox: comentários e respostas abrem o título já na mensagem; reações, zaps e impulsos, a área de reações dele.
+      // Fora: mensagens privadas abrem no Makoré; reações e zaps, o post que recebeu a interação; respostas, citações e
+      // impulsos, o post de quem interagiu. O perfil só abre pela foto.
+      const post = (id, author) => `${SHARE_LINK_BASE}${nip19.neventEncode({ id, ...(author ? { author } : {}) })}`;
+      const target = note.type === 'message' ? MAKORE_URL
+        : ['reaction', 'zap'].includes(note.type) ? (note.ref.id ? post(note.ref.id, pubkey) : note.ref.address ? `${SHARE_LINK_BASE}${naddrOf(note.ref.address)}` : '')
+          : post(note.id, note.from);
       const open = item ? () => go('detail', { item, focus: ['comment', 'reply'].includes(note.type) ? note.id : 'section' })
-        : note.type === 'message' ? () => bridge.openExternal(MAKORE_URL)
-          : note.from ? () => bridge.openExternal(`${LIBERMEDIA_URL}/perfil/${nip19.npubEncode(note.from)}`) : () => bridge.openExternal(LIBERMEDIA_URL);
-      const el = h(open ? 'button' : 'div', { type: open ? 'button' : undefined, class: `note-row${unread ? ' unread' : ''}`, onclick: open },
-        note.from ? authorAvatar(note.from, '') : h('span', { class: 'note-lock', 'aria-hidden': 'true' }, '✉'), body);
+        : target ? () => bridge.openExternal(target) : null;
+      const photo = note.from ? h('span', { class: 'note-photo', role: 'link', tabindex: '0', 'aria-label': name(note.from),
+        onclick: (event) => { event.stopPropagation(); if (inEquinox(note)) openUser(note.from); else bridge.openExternal(`${LIBERMEDIA_URL}/perfil/${nip19.npubEncode(note.from)}`); } }, authorAvatar(note.from, ''))
+        : h('span', { class: 'note-lock', 'aria-hidden': 'true' }, '✉');
+      const el = h('div', { class: `note-row${unread ? ' unread' : ''}${open ? ' clickable' : ''}`, role: open ? 'button' : undefined, tabindex: open ? '0' : undefined,
+        onclick: open, onkeydown: open ? (event) => { if (event.key === 'Enter') open(); } : undefined }, photo, body);
       if (note.from) profiles.get(note.from).then((meta) => { const strong = el.querySelector('.note-from'); if (strong) strong.textContent = displayName(meta, note.from); });
       return el;
     };
@@ -1558,9 +1573,10 @@ const screens = {
     const inside = list.filter(inEquinox);
     const outside = list.filter((note) => !inEquinox(note));
     const news = (group) => group.filter((note) => isUnread(note, before)).length;
-    const section = (kind, title, group) => (group.length ? h('section', { class: `notes-section ${kind}` },
-      h('h2', null, title, news(group) ? h('span', { class: 'notes-news' }, t('{count} new', { count: news(group) })) : null),
-      h('div', { class: 'notes' }, group.slice(0, 100).map(row))) : null);
+    // Cada seção é uma chave que abre e fecha, como as do Início.
+    const section = (kind, title, group) => (group.length ? h('div', { class: `notes-section ${kind}` },
+      fold(`notes-${kind}`, [title, news(group) ? h('span', { class: 'notes-news' }, t('{count} new', { count: news(group) })) : null],
+        [h('div', { class: 'notes' }, group.slice(0, 100).map(row))])) : null);
     return h('div', null, top,
       accounts.accounts.length > 1 ? h('p', { class: 'muted' }, name(pubkey)) : null,
       list.length ? [section('inside', t('Interactions on Equinox'), inside), section('outside', t('Outside Equinox'), outside)]

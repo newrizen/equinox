@@ -1,5 +1,11 @@
 # Mudanças
 
+## 2.1.1
+- Notas: depois de apertado, o botão agora diz **"✓ Todos checados"**.
+- **Interações no Equinox** e **Fora do Equinox** viraram chaves que abrem e fecham, como as do Início (o estado fica guardado).
+- Notas ganharam o **botão flutuante de voltar ao topo**, igual ao do Início: dentro de uma chave aberta, o primeiro toque sobe ao topo dela e o segundo vai ao topo da página.
+- Notas de fora do Equinox: tocar na nota não abre mais o perfil de quem interagiu. Agora leva ao post: reações e zaps abrem o seu post que recebeu a interação; respostas, citações e impulsos abrem o post de quem interagiu (no Jumble, que o app já usa nos links compartilhados). O perfil só abre tocando na **foto**. Também passaram a aparecer na lista os **impulsos** (reposts) dos seus posts.
+
 ## 2.1.0
 - Notas: o botão **Todos vistos** virou **Checar todos**, e, depois de apertado, **Todos checados**.
 - **Spoiler nos comentários e respostas:** ao comentar ou responder, dá para marcar a caixa "Spoiler". Quem lê vê só "⚠ Spoiler — toque para ler" e o texto aparece depois que a pessoa toca para confirmar. A marca segue o padrão do Nostr (aviso de conteúdo "spoiler", NIP-36), então outros apps também escondem o texto. Na página de Notas, o texto de um spoiler também fica escondido.

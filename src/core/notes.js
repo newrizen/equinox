@@ -3,7 +3,7 @@ import { verifyEvent } from 'nostr-tools/pure';
 import { invoiceMsats } from './lightning.js';
 import { reactionContent, isSpoiler } from './social.js';
 
-export const NOTE_KINDS = [1, 7, 1111, 9735, 1059];
+export const NOTE_KINDS = [1, 6, 7, 16, 1111, 9735, 1059];
 export const WINDOW = 14 * 24 * 60 * 60; // quanto tempo para trás a lista vai
 const HEX = /^[0-9a-f]{64}$/;
 
@@ -50,7 +50,8 @@ export function notesFor(events, pubkey, { muted = new Set(), unwrapped = new Ma
     if (ev.kind === 7) {
       const reaction = reactionContent(ev);
       if (reaction) out.push({ ...base, type: 'reaction', emoji: reaction.image ? '' : reaction.key, text: '' });
-    } else if (ev.kind === 1111) out.push({ ...base, type: 'comment', text: String(ev.content || '').slice(0, 280), spoiler: isSpoiler(ev) });
+    } else if (ev.kind === 6 || ev.kind === 16) out.push({ ...base, type: 'repost', text: '' });
+    else if (ev.kind === 1111) out.push({ ...base, type: 'comment', text: String(ev.content || '').slice(0, 280), spoiler: isSpoiler(ev) });
     else if (ev.kind === 1) out.push({ ...base, type: 'reply', text: String(ev.content || '').slice(0, 280), spoiler: isSpoiler(ev) });
     else if (ev.kind === 9735) {
       const zap = zapOf(ev, pubkey);
