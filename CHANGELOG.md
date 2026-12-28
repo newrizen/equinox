@@ -1,5 +1,10 @@
 # Mudanças
 
+## 2.1.2
+- Tocar numa nota não lida na página Notas (e ser levado ao post ou ao perfil) marca só aquela nota como checada.
+- Publicar → Tipo: nova opção "Live-action", logo abaixo de Animação.
+- Início: as linhas de décadas saíram de "Categorias" e ganharam a seção "Produções por década", acima de "Produções por país".
+
 ## 2.1.1
 - Notas: depois de apertado, o botão agora diz **"✓ Todos checados"**.
 - **Interações no Equinox** e **Fora do Equinox** viraram chaves que abrem e fecham, como as do Início (o estado fica guardado).

@@ -9,10 +9,10 @@ export const VIDEO_KINDS = [21, 22, 34235, 34236];
 // Rótulos em inglês; a interface traduz com t().
 // Um título tem um formato e, se for o caso, também um tipo (anime, animação ou documentário).
 export const FORMATS = { filme: 'Movies', serie: 'Series', curta: 'Short films', outro: 'Others' };
-export const STYLES = { anime: 'Anime', animacao: 'Animation', documentario: 'Documentaries', entrevista: 'Interviews' };
+export const STYLES = { anime: 'Anime', animacao: 'Animation', liveaction: 'Live-action', documentario: 'Documentaries', entrevista: 'Interviews' };
 export const CATEGORIES = { ...FORMATS, ...STYLES };
 export const FORMAT_SINGULAR = { filme: 'Movie', serie: 'TV series', curta: 'Short film', outro: 'Other' };
-export const STYLE_SINGULAR = { anime: 'Anime', animacao: 'Animation', documentario: 'Documentary', entrevista: 'Interview' };
+export const STYLE_SINGULAR = { anime: 'Anime', animacao: 'Animation', liveaction: 'Live-action', documentario: 'Documentary', entrevista: 'Interview' };
 
 // Em cada grupo a ordem importa: um curta costuma ter também a tag "filme".
 export const CATEGORY_TAGS = {
@@ -20,6 +20,7 @@ export const CATEGORY_TAGS = {
   entrevista: ['entrevista', 'entrevistas', 'interview', 'interviews'],
   anime: ['anime', 'animes'],
   animacao: ['animacao', 'animação', 'animation', 'cartoon', 'cartoons'],
+  liveaction: ['liveaction', 'live-action', 'acaoreal', 'ação-real', 'acao-real'],
   serie: ['serie', 'series', 'série', 'séries', 'seriado', 'tvshow', 'tvseries'],
   curta: ['curta', 'curtas', 'curtametragem', 'curta-metragem', 'curtasmetragens', 'shortfilm', 'shortfilms', 'short-film'],
   filme: ['filme', 'filmes', 'movie', 'movies', 'film', 'films', 'cinema'],

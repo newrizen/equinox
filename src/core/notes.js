@@ -76,12 +76,15 @@ export async function unwrapGift(wrap, signer) {
 }
 
 /** Estado de leitura: `since` é a hora da última leitura. Só conta como nova a nota recebida depois dela. */
-export const isUnread = (note, state) => note.at > state.since;
+export const isUnread = (note, state) => note.at > state.since && !(state.read || []).includes(note.id);
+
+/** Marca uma nota como checada (por exemplo, ao tocar nela). */
+export const readOne = (state, id) => ({ ...state, read: [...new Set([...(state.read || []), id])].slice(-500) });
 
 export const unreadCount = (notes, state) => notes.filter((n) => isUnread(n, state)).length;
 
 /** Estado inicial de uma conta: nada do que já existe conta como novo. */
-export const baselineState = (notes, now = Math.floor(Date.now() / 1000)) => ({ since: now, seen: [] });
+export const baselineState = (notes, now = Math.floor(Date.now() / 1000)) => ({ since: now, seen: [], read: [] });
 
 /** Marca tudo como lido. */
 export const readState = (notes, now = Math.floor(Date.now() / 1000)) => baselineState(notes, now);

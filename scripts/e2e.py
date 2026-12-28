@@ -482,7 +482,7 @@ with sync_playwright() as p:
     nav(page, "Início")
     ok("hashtags visíveis como pílulas, busca com # só em hashtags, e busca por sinopse e país")
     tabs = page.locator("#app .sticky-top > .chips").first.locator("button")
-    expect(tabs).to_have_text(["Tudo", "Filmes", "Séries", "Curtas", "Outros", "Anime", "Animação", "Documentários", "Entrevistas", "Todos (A-Z)", "Usuários", "Internet", "Clássicos"])
+    expect(tabs).to_have_text(["Tudo", "Filmes", "Séries", "Curtas", "Outros", "Anime", "Animação", "Live-action", "Documentários", "Entrevistas", "Todos (A-Z)", "Usuários", "Internet", "Clássicos"])
     # "Todos (A-Z)": todos os títulos em ordem alfabética; uma barra separa Usuários das abas do Internet Archive.
     page.get_by_role("button", name="Todos (A-Z)", exact=True).click()
     titles = page.locator("#app .card strong").all_inner_texts()
@@ -819,7 +819,7 @@ with sync_playwright() as p:
     page.get_by_role("button", name="Browse without signing in").click()
     expect(page.locator("#nav button")).to_contain_text(["Home", "Search", "Publish", "Favorites", "Settings"])
     expect(page.locator("#app .sticky-top > .chips").first.locator("button")).to_have_text(
-        ["All", "Movies", "Series", "Short films", "Others", "Anime", "Animation", "Documentaries", "Interviews", "All (A-Z)", "Users", "Internet", "Classics"])
+        ["All", "Movies", "Series", "Short films", "Others", "Anime", "Animation", "Live-action", "Documentaries", "Interviews", "All (A-Z)", "Users", "Internet", "Classics"])
     card(page, "Espelho Nostr")
     expect(page.get_by_text("Published by Autor Teste")).to_be_visible()
     expect(page.get_by_role("button", name="Donate Bitcoin")).to_be_visible()
@@ -1280,7 +1280,7 @@ with sync_playwright() as p:
     categories = page.get_by_label("Categoria").locator("option")
     expect(categories).to_have_text(["Filme", "Série", "Curta", "Outro"])
     kind = page.get_by_label("Tipo (opcional)")
-    expect(kind.locator("option")).to_have_text(["Nenhum", "Anime", "Animação", "Documentário", "Entrevista"])
+    expect(kind.locator("option")).to_have_text(["Nenhum", "Anime", "Animação", "Live-action", "Documentário", "Entrevista"])
     series_name = page.get_by_label("Nome da série (repita igual em todos os episódios)")
     expect(series_name).to_be_hidden()
     page.get_by_label("Categoria").select_option(label="Série")

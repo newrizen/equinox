@@ -27,7 +27,7 @@ import { DEFAULT_RELAYS, normalizeRelay } from '../core/relays.js';
 import { SOURCE_LABELS, parseSource, safeHttpsUrl } from '../core/sources.js';
 import { STREMSTR_TAG, STREMSTR_RELAYS, SEARCH_RELAYS } from '../core/selection.js';
 import { ARCHIVE_SHELVES, archiveSearchUrl, archiveDocToItem } from '../core/archive-search.js';
-import { noteFilter, notesFor, unwrapGift, isUnread, unreadCount, baselineState, readState, pillText } from '../core/notes.js';
+import { noteFilter, notesFor, unwrapGift, readOne, isUnread, unreadCount, baselineState, readState, pillText } from '../core/notes.js';
 import { t, setUiLanguage, uiLanguage, detectUiLanguage, UI_LANGUAGES } from '../core/i18n.js';
 import { buildRepost } from '../core/social.js';
 import { AMOUNTS, fetchPayParams, buildZapRequest, requestInvoice, parseNwc, payWithNwc } from '../core/lightning.js';
@@ -875,10 +875,10 @@ function hashtagRows(items) {
   const other = (i) => settings.language && i.language && !['universal', 'other', settings.language].includes(i.language) && !(i.spoken || []).includes(settings.language);
   const shown = [...groups].filter(([, list]) => list.length >= 2 && !list.every(other));
   const rows = (entries) => entries.map(([tag, list]) => row(`#${tag}`, list));
-  // As décadas vêm primeiro, em ordem fixa; uma linha separa o resto, que segue embaralhado.
+  // As décadas ficam à parte, em ordem fixa (de 2020 a 10); o resto segue embaralhado.
   const decades = rows(shown.filter(([tag]) => isDecade(tag)).sort((x, y) => decadeYear(y[0]) - decadeYear(x[0])));
   const others = rows(shown.filter(([tag]) => !isDecade(tag)).sort((x, y) => tagRank(x[0]) - tagRank(y[0])));
-  return decades.length && others.length ? [...decades, h('hr', { class: 'tag-divider' }), ...others] : [...decades, ...others];
+  return { decades, others };
 }
 
 // Destaque do Início: títulos em ordem embaralhada a cada abertura do app, trocando sozinho a cada 20 s.
@@ -970,6 +970,13 @@ async function refreshNotes() {
     }
   } catch { /* sem relay agora; tenta de novo no próximo ciclo */ }
   notesFetching = false;
+  paintNotes();
+}
+/** Tocar numa nota a marca como checada: ela sai da contagem e do destaque. */
+function markNoteRead(pubkey, id) {
+  if (!noteState[pubkey]) return;
+  noteState[pubkey] = readOne(noteState[pubkey], id);
+  save('notes', noteState);
   paintNotes();
 }
 function markNotesRead(pubkey) {
@@ -1389,14 +1396,19 @@ const screens = {
         const byCategory = Object.entries(CATEGORIES).map(([key, label]) => row(t(label), categorized.filter((i) => i.category === key))).filter(Boolean);
         byCategory[0]?.classList.add('spaced');
         page.append(...byCategory);
+        const { decades, others } = hashtagRows(categorized);
+        if (decades.length) {
+          const byDecade = fold('decades', t('Productions by decade'), decades);
+          byDecade.classList.add('spaced');
+          page.append(byDecade);
+        }
         const byCountry = countryCodes().filter((code) => COUNTRY_SECTIONS[code]).map((code) => row(t(COUNTRY_SECTIONS[code]), categorized.filter((i) => i.country === code))).filter(Boolean);
         if (byCountry.length) {
           const countries = fold('country', t('Productions by country'), byCountry);
-          countries.classList.add('spaced');
+          if (!decades.length) countries.classList.add('spaced');
           page.append(countries);
         }
-        const byTag = hashtagRows(categorized);
-        if (byTag.length) page.append(fold('hashtags', t('Categories'), byTag));
+        if (others.length) page.append(fold('hashtags', t('Categories'), others));
         page.append(fold('allposts', t('All posts'), () => [grid(alphabetical(categorized))], true));
       }
     }
@@ -1518,8 +1530,7 @@ const screens = {
 
   notes(state) {
     const { pubkey } = state;
-    state.before ||= noteState[pubkey] || { since: Infinity, seen: [] };
-    const before = state.before;
+    const before = noteState[pubkey] || { since: Infinity, seen: [], read: [] };
     const name = (key) => (key ? displayName(profiles.peek(key) || {}, key) : '');
     const titleOf = (ref) => {
       const item = (ref.address && catalog.items.get(ref.address)) || (ref.id && [...catalog.items.values()].find((i) => i.id === ref.id));
@@ -1557,7 +1568,8 @@ const screens = {
         onclick: (event) => { event.stopPropagation(); if (inEquinox(note)) openUser(note.from); else bridge.openExternal(`${LIBERMEDIA_URL}/perfil/${nip19.npubEncode(note.from)}`); } }, authorAvatar(note.from, ''))
         : h('span', { class: 'note-lock', 'aria-hidden': 'true' }, '✉');
       const el = h('div', { class: `note-row${unread ? ' unread' : ''}${open ? ' clickable' : ''}`, role: open ? 'button' : undefined, tabindex: open ? '0' : undefined,
-        onclick: open, onkeydown: open ? (event) => { if (event.key === 'Enter') open(); } : undefined }, photo, body);
+        onclick: open ? () => { markNoteRead(pubkey, note.id); el.classList.remove('unread'); open(); } : undefined,
+        onkeydown: open ? (event) => { if (event.key === 'Enter') el.click(); } : undefined }, photo, body);
       if (note.from) profiles.get(note.from).then((meta) => { const strong = el.querySelector('.note-from'); if (strong) strong.textContent = displayName(meta, note.from); });
       return el;
     };
@@ -1565,7 +1577,7 @@ const screens = {
     // "Checar todos" zera o contador: só notas que chegarem depois voltam a contar.
     // Depois de apertado (ou sem nada novo), o botão fica verde, com ✓ e desativado.
     const allSeen = !unreadOf(pubkey);
-    const seen = h('button', { type: 'button', class: `btn small all-seen${allSeen ? ' done' : ''}`, disabled: allSeen, onclick: () => { markNotesRead(pubkey); state.before = noteState[pubkey]; toast(t('All notes marked as seen.')); render(); } },
+    const seen = h('button', { type: 'button', class: `btn small all-seen${allSeen ? ' done' : ''}`, disabled: allSeen, onclick: () => { markNotesRead(pubkey); toast(t('All notes marked as seen.')); render(); } },
       allSeen ? t('All checked') : t('Check all'));
     const top = header(t('Notes'));
     top.append(seen);

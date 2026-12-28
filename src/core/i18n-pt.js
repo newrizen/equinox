@@ -420,6 +420,8 @@ export const PT = {
   'Spoiler — tap to read': 'Spoiler — toque para ler',
   'Spoiler hidden': 'Spoiler escondido',
   'boosted': 'impulsionou',
+  'Live-action': 'Live-action',
+  'Productions by decade': 'Produções por década',
   'Users': 'Usuários', 'Title found': 'Título encontrado',
   'Nothing was found with this ID on the relays consulted.': 'Nada foi encontrado com este ID nos relays consultados.',
   'This ID exists, but it is not a title in the Equinox selection.': 'Este ID existe, mas não é um título da seleção do Equinox.',

@@ -771,3 +771,12 @@ test('spoiler em comentário e links de imagem na descrição', () => {
   assert.ok(!isImageLink('http://exemplo.com/capa.jpg'));
   assert.ok(!isImageLink('https://exemplo.com/video.mp4'));
 });
+
+import { readOne as _readOne, isUnread as _isUnread, baselineState as _base } from '../src/core/notes.js';
+test('nota tocada deixa de ser não lida, só ela', () => {
+  const st = { since: 10, seen: [], read: [] };
+  const a = { id: 'a', at: 20 }, b = { id: 'b', at: 21 };
+  const next = _readOne(st, 'a');
+  assert.equal(_isUnread(a, next), false);
+  assert.equal(_isUnread(b, next), true);
+});
