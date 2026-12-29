@@ -1051,10 +1051,6 @@ function archiveShelf(shelf, text = '') {
 const shelves = {};
 const cachedShelf = (name) => (shelves[`${name}:${settings.showNsfw}:${settings.language}:${uiLanguage()}`] ||= archiveShelf(name));
 // Abas só do Internet Archive. "Documentários" é uma categoria que junta Nostr e Internet Archive.
-// Seções do Início por país de origem (aparecem só se houver títulos com o país informado).
-const COUNTRY_SECTIONS = { BR: 'From Brazil', US: 'From the USA', JP: 'From Japan', ES: 'From Spain', GB: 'From the United Kingdom',
-  IT: 'From Italy', PT: 'From Portugal', AR: 'From Argentina', MX: 'From Mexico', DE: 'From Germany', BE: 'From Belgium', AU: 'From Australia', FR: 'From France', KR: 'From South Korea', CN: 'From China', DK: 'From Denmark',
-  RU: 'From Russia', CA: 'From Canada', IN: 'From India', SE: 'From Sweden', NO: 'From Norway', FI: 'From Finland', PL: 'From Poland', NL: 'From the Netherlands', IE: 'From Ireland', CH: 'From Switzerland', AT: 'From Austria', GR: 'From Greece', TR: 'From Turkey', IR: 'From Iran', IL: 'From Israel', HK: 'From Hong Kong', TW: 'From Taiwan', TH: 'From Thailand', NG: 'From Nigeria', EG: 'From Egypt', ZA: 'From South Africa', CO: 'From Colombia', CL: 'From Chile', NZ: 'From New Zealand', HU: 'From Hungary', CZ: 'From Czechia', RO: 'From Romania', UA: 'From Ukraine' };
 /** Códigos de país em ordem alfabética pelo nome no idioma do app. */
 const countryCodes = () => Object.keys(COUNTRIES).sort((x, y) => t(COUNTRIES[x]).localeCompare(t(COUNTRIES[y]), uiLanguage()));
 /** Hashtags de um título (sem as marcas internas do app), como botões "#nome" que abrem a busca. */
@@ -1402,7 +1398,8 @@ const screens = {
           byDecade.classList.add('spaced');
           page.append(byDecade);
         }
-        const byCountry = countryCodes().filter((code) => COUNTRY_SECTIONS[code]).map((code) => row(t(COUNTRY_SECTIONS[code]), categorized.filter((i) => i.country === code))).filter(Boolean);
+        // Uma linha por país de origem, com o nome do país; só aparece se houver títulos com ele.
+        const byCountry = countryCodes().map((code) => row(t(COUNTRIES[code]), categorized.filter((i) => i.country === code))).filter(Boolean);
         if (byCountry.length) {
           const countries = fold('country', t('Productions by country'), byCountry);
           if (!decades.length) countries.classList.add('spaced');

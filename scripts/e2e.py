@@ -298,15 +298,15 @@ with sync_playwright() as p:
     ok("destaque do Início rotativo a cada 20 s")
     # Seções por país de origem no Início (os botões de cima não mudam).
     chips = page.locator(".chips").first.all_inner_texts()[0]
-    expect(page.get_by_role("heading", name="Produções do Brasil")).to_be_visible(); expect(page.get_by_role("heading", name="Produções dos EUA")).to_be_visible()
-    expect(page.locator("section:not(.fold)", has=page.get_by_role("heading", name="Produções do Brasil")).locator(".card")).to_have_text(re.compile("Filme do Arquivo"))
-    expect(page.locator("section:not(.fold)", has=page.get_by_role("heading", name="Produções dos EUA")).locator(".card")).to_have_text(re.compile("Anime Direto"))
+    expect(page.get_by_role("heading", name="Brasil", exact=True)).to_be_visible(); expect(page.get_by_role("heading", name="Estados Unidos", exact=True)).to_be_visible()
+    expect(page.locator("section:not(.fold)", has=page.get_by_role("heading", name="Brasil", exact=True)).locator(".card")).to_have_text(re.compile("Filme do Arquivo"))
+    expect(page.locator("section:not(.fold)", has=page.get_by_role("heading", name="Estados Unidos", exact=True)).locator(".card")).to_have_text(re.compile("Anime Direto"))
     assert page.locator(".chips").first.locator(".chip").all_inner_texts()[:2] == ["Tudo", "Filmes"] and "Brasil" not in chips
     page.locator(".chip", has_text="Filmes").first.click()
-    expect(page.get_by_role("heading", name="Produções do Brasil")).to_have_count(0)
+    expect(page.get_by_role("heading", name="Brasil", exact=True)).to_have_count(0)
     page.locator(".chip", has_text="Tudo").first.click()
     heads = page.locator("main h2").all_inner_texts()
-    assert heads[:6] == ["Publicações Recentes", "Mais Engajados⚡", "Filmes", "Séries", "Anime", "Animação"] and heads[6:10] == ["Produções por País", "Produções do Brasil", "Produções dos EUA", "Categorias"], heads
+    assert heads[:6] == ["Publicações Recentes", "Mais Engajados⚡", "Filmes", "Séries", "Anime", "Animação"] and heads[6:10] == ["Produções por País", "Brasil", "Estados Unidos", "Categorias"], heads
     engaged = page.locator("section:not(.fold)", has=page.get_by_role("heading", name="Mais Engajados")).locator(".card")
     assert engaged.count() == 1 and "Espelho Nostr" in engaged.first.inner_text(), engaged.all_inner_texts()  # só quem recebeu zap válido do serviço do autor
     assert sorted(heads[10:12]) == ["#aventura", "#mar"] and heads[12:] == ["Todas as Publicações"], heads  # só hashtags com pelo menos dois títulos
@@ -314,8 +314,8 @@ with sync_playwright() as p:
     page.locator(".chip", has_text="Filmes").first.click(); page.locator(".chip", has_text="Tudo").first.click()
     assert page.locator("main h2").all_inner_texts()[10:12] == order, "a ordem das hashtags não muda ao navegar"
     toggle = page.get_by_role("button", name="Produções por País")
-    toggle.evaluate("(e) => e.click()"); expect(page.get_by_role("heading", name="Produções do Brasil")).to_be_hidden()
-    toggle.evaluate("(e) => e.click()"); expect(page.get_by_role("heading", name="Produções do Brasil")).to_be_visible()
+    toggle.evaluate("(e) => e.click()"); expect(page.get_by_role("heading", name="Brasil", exact=True)).to_be_hidden()
+    toggle.evaluate("(e) => e.click()"); expect(page.get_by_role("heading", name="Brasil", exact=True)).to_be_visible()
     page.get_by_role("button", name="Categorias").evaluate("(e) => e.click()"); expect(page.get_by_role("heading", name="#mar")).to_be_hidden()
     page.get_by_role("button", name="Categorias").evaluate("(e) => e.click()"); expect(page.get_by_role("heading", name="#mar")).to_be_visible()
     # Todas as Publicações: começa fechada, abre sob demanda e lista de A a Z.
@@ -331,7 +331,7 @@ with sync_playwright() as p:
     nums = [int(re.search(r"\d+", x).group()) for x in page.locator(".follow-row .user-row > small.muted").all_inner_texts() if re.search(r"\d+", x)]
     assert nums and nums == sorted(nums, reverse=True), nums
     page.locator(".chip", has_text="Tudo").first.click()
-    ok("início: seções Produções do Brasil e dos EUA, sem mexer nos botões")
+    ok("início: seções Brasil e Estados Unidos, sem mexer nos botões")
 
     card(page, "Filme do Arquivo")
     expect(page.locator(".summary a.ext-link")).to_have_text("https://exemplo.org/obra")   # o ")" final não entra no link

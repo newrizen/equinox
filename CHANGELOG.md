@@ -1,5 +1,10 @@
 # Mudanças
 
+## 2.1.3
+- **Nova logo** no app e no ícone do Android: um vórtice laranja e roxo, em cores mais sóbrias, em volta do play.
+- Início: o título "Produções por década" passou a ser "Produções por Década".
+- Início: em "Produções por País", cada linha mostra só o nome do país ("Brasil" no lugar de "Produções do Brasil").
+
 ## 2.1.2
 - Tocar numa nota não lida na página Notas (e ser levado ao post ou ao perfil) marca só aquela nota como checada.
 - Publicar → Tipo: nova opção "Live-action", logo abaixo de Animação.
