@@ -75,7 +75,7 @@ const rank = (items, terms, strict) => items.map((item) => ({ item, score: score
  * `strict` exige a palavra inteira; sem ele, vale o começo ou um pedaço dela.
  */
 const ADULT_TERMS = new Set(['+18', '18+', '>18']);
-const FREE_TERMS = new Set(['()', '(✓)']);
+const FREE_TERMS = new Set(['()', '(✓)', '✓', '(v)']);
 const escape = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const wordIn = (text, term) => new RegExp(`(^|[^a-z0-9])${escape(term)}([^a-z0-9]|$)`).test(text);
 
@@ -86,7 +86,7 @@ function scoreTerms(item, terms, strict) {
   let haystack = null;
   let total = 0;
   for (const term of terms) {
-    // "+18", "18+" e ">18" listam o conteúdo adulto; "()" e "(✓)", o autoral, de domínio público ou de licença livre.
+    // "+18", "18+" e ">18" listam o conteúdo adulto; "()", "(✓)", "✓" e "(v)", o autoral, de domínio público ou de licença livre.
     if (ADULT_TERMS.has(term)) { if (!item.nsfw) return 0; total += 1; continue; }
     if (FREE_TERMS.has(term)) { if (!item.free) return 0; total += 1; continue; }
     if (term.startsWith('#')) {

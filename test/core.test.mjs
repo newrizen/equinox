@@ -620,7 +620,7 @@ test('busca: +18, 18+ e >18 listam adultos; () lista autorais e livres', () => {
   c.items.set('c', { ...base, title: 'Comum' });
   const titles = (q, showNsfw = true) => c.list({ query: q, showNsfw }).map((i) => i.title);
   for (const q of ['+18', '18+', '>18']) assert.deepEqual(titles(q), ['Adulto']);
-  assert.deepEqual(titles('()'), ['Livre']);
+  for (const q of ['()', '(✓)', '✓', '(v)', '(V)']) assert.deepEqual(titles(q), ['Livre']);
   assert.deepEqual(titles('18+ adulto'), ['Adulto']);
   assert.deepEqual(titles('18+', false), []);
 });
@@ -779,4 +779,10 @@ test('nota tocada deixa de ser não lida, só ela', () => {
   const next = _readOne(st, 'a');
   assert.equal(_isUnread(a, next), false);
   assert.equal(_isUnread(b, next), true);
+});
+
+import { DEFAULT_RELAYS } from '../src/core/relays.js';
+test('relays padrão: sem damus nem wine, com os da LiberNet', () => {
+  assert.ok(!DEFAULT_RELAYS.some((r) => /damus|nostr\.wine/.test(r)));
+  assert.deepEqual(DEFAULT_RELAYS.slice(-2), ['wss://relay.libernet.app', 'wss://nexus.libernet.app']);
 });

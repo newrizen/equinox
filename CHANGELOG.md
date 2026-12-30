@@ -1,5 +1,10 @@
 # Mudanças
 
+## 2.1.5
+- Relays padrão: saem relay.damus.io e nostr.wine; entram relay.libernet.app e nexus.libernet.app (os da LiberNet/LiberMedia). Quem já tem uma lista salva a mantém; "Restaurar relays padrão" aplica a nova.
+- Busca: "✓", "(v)" e "(✓)" (além de "()") listam o conteúdo autoral, de domínio público ou de licença livre.
+- Hashtags de década: #anos1900, #anos1890 e #anos1880 (em inglês, #1900s, #1890s e #1880s) sempre aparecem entre as sugestões de Publicar, e essas décadas aparecem em "Produções por década" mesmo com um único título.
+
 ## 2.1.4
 - Publicação: botão Seguir no canto direito, na altura da foto de quem publicou; o texto agora é "Publicado por:" com o nome do usuário logo abaixo, em destaque.
 - Seguidos agora são guardados (cifrados) no Nostr e voltam ao reinstalar o app e entrar na mesma conta. Quem já seguia perfis no aparelho os envia na primeira sincronização, sem apagar o que já existir no Nostr.

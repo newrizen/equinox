@@ -1313,6 +1313,7 @@ with sync_playwright() as p:
     expect(categories).to_have_text(["Filme", "Série", "Curta", "Outro"])
     kind = page.get_by_label("Tipo (opcional)")
     expect(kind.locator("option")).to_have_text(["Nenhum", "Anime", "Animação", "Live-action", "Documentário", "Entrevista"])
+    for decade in ("#anos1900", "#anos1890", "#anos1880"): expect(page.locator(".hashtags.suggest .hashtag", has_text=decade)).to_be_visible()
     series_name = page.get_by_label("Nome da série (repita igual em todos os episódios)")
     expect(series_name).to_be_hidden()
     page.get_by_label("Categoria").select_option(label="Série")

@@ -1,9 +1,9 @@
 export const DEFAULT_RELAYS = [
-  'wss://relay.damus.io',
   'wss://nos.lol',
   'wss://relay.primal.net',
-  'wss://nostr.wine',
   'wss://relay.nostr.band',
+  'wss://relay.libernet.app',
+  'wss://nexus.libernet.app',
 ];
 
 export function normalizeRelay(raw) {

@@ -859,12 +859,18 @@ function suggestedTags(have, prefix = '') {
     if (HIDDEN_TAGS.has(tag) || have.has(tag) || (prefix && !tag.startsWith(prefix))) continue;
     counts.set(tag, (counts.get(tag) || 0) + 1);
   }
+  // As décadas mais antigas têm poucos títulos: ficam sempre à mão, mesmo sem nenhum ainda.
+  const portuguese = ['pt', 'es'].includes(uiLanguage());
+  for (const year of [1900, 1890, 1880]) {
+    const tag = portuguese ? `anos${year}` : `${year}s`;
+    if (!have.has(tag) && !counts.has(tag) && (!prefix || tag.startsWith(prefix))) counts.set(tag, 0);
+  }
   const decade = [...counts.keys()].filter(isDecade).sort((a, b) => decadeYear(b) - decadeYear(a));
   const rest = [...counts].filter(([tag]) => !isDecade(tag)).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([tag]) => tag);
-  return [...decade, ...rest].slice(0, 16);
+  return [...decade, ...rest].slice(0, 20);
 }
 
-/** Uma fileira por hashtag que tenha ao menos dois títulos. */
+/** Uma fileira por hashtag que tenha ao menos dois títulos (as décadas anteriores a 1910, que têm poucos, aceitam um). */
 function hashtagRows(items) {
   const groups = new Map();
   for (const item of items) for (const tag of new Set(item.tags || [])) {
@@ -874,7 +880,7 @@ function hashtagRows(items) {
   }
   // Com um idioma aplicado, some a seção cujos títulos têm todos outro idioma declarado.
   const other = (i) => settings.language && i.language && !['universal', 'other', settings.language].includes(i.language) && !(i.spoken || []).includes(settings.language);
-  const shown = [...groups].filter(([, list]) => list.length >= 2 && !list.every(other));
+  const shown = [...groups].filter(([tag, list]) => list.length >= (isDecade(tag) && decadeYear(tag) < 1910 ? 1 : 2) && !list.every(other));
   const rows = (entries) => entries.map(([tag, list]) => row(`#${tag}`, list));
   // As décadas ficam à parte, em ordem fixa (de 2020 a 10); o resto segue embaralhado.
   const decades = rows(shown.filter(([tag]) => isDecade(tag)).sort((x, y) => decadeYear(y[0]) - decadeYear(x[0])));
