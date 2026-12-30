@@ -1,5 +1,11 @@
 # Mudanças
 
+## 2.1.4
+- Publicação: botão Seguir no canto direito, na altura da foto de quem publicou; o texto agora é "Publicado por:" com o nome do usuário logo abaixo, em destaque.
+- Seguidos agora são guardados (cifrados) no Nostr e voltam ao reinstalar o app e entrar na mesma conta. Quem já seguia perfis no aparelho os envia na primeira sincronização, sem apagar o que já existir no Nostr.
+- Favoritos: o que os relays não devolveram numa consulta é procurado de novo a cada abertura (antes ficava escondido para sempre), e uma mudança feita durante a sincronização não é mais sobrescrita.
+- Editar: uma publicação que não é série pode virar série (escolha "Série" e as caixas de episódios aparecem, com o link atual já no primeiro episódio); e uma série com episódios pode voltar a ser filme ou outro formato (o primeiro episódio fica e os demais são apagados, depois de confirmar).
+
 ## 2.1.3
 - **Nova logo** no app e no ícone do Android: um vórtice laranja e roxo, em cores mais sóbrias, em volta do play.
 - Início: o título "Produções por década" passou a ser "Produções por Década".

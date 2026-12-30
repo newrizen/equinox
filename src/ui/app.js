@@ -1,7 +1,7 @@
 import { SimplePool } from 'nostr-tools/pool';
 import * as nip19 from 'nostr-tools/nip19';
 import { h, toast, icon } from './dom.js';
-import { privateListTemplate, publicListTemplate, readPrivateList, listRefs, matchLocal, PRIVATE_LIST_ID, PUBLIC_LIST_ID, LIST_KIND } from '../core/mylist.js';
+import { privateListTemplate, publicListTemplate, readPrivateList, privateFollowsTemplate, readPrivateFollows, cleanFollows, FOLLOWS_ID, FOLLOWS_KIND, listRefs, matchLocal, PRIVATE_LIST_ID, PUBLIC_LIST_ID, LIST_KIND } from '../core/mylist.js';
 import { bridge } from './native.js';
 import { load, save } from './store.js';
 import { dock } from './dock.js';
@@ -704,6 +704,7 @@ function setFollowing(pubkey, on) {
   const list = followed().filter((pk) => pk !== pubkey);
   if (on) list.unshift(pubkey);
   save(followsKey(), list.slice(0, 500));
+  followsChanged();
 }
 const listKey = () => (signer ? `mylist:${signer.pubkey}` : 'mylist');
 
@@ -1113,7 +1114,7 @@ function seriesEvents(pubkey, name) {
  * com `byNumber` a linha atualiza o episódio de mesma temporada e número (acrescentar sem mexer nos outros);
  * sem ele, a linha N atualiza o N-ésimo (edição do conjunto) e os que sobram são apagados (`removeRest`).
  */
-async function publishEpisodes(form, base, existing, state, { byNumber = false, removeRest = false } = {}) {
+async function publishEpisodes(form, base, existing, state, { byNumber = false, removeRest = false, retitle = false } = {}) {
   const entries = planEpisodes(form.blocks);
   if (!entries.length) throw new Error(t('Add at least one episode link.'));
   if (entries.length > MAX_EPISODES) throw new Error(t('At most 100 episodes at a time.'));
@@ -1121,7 +1122,7 @@ async function publishEpisodes(form, base, existing, state, { byNumber = false, 
   const shared = linesOf(form.links);
   const baseShared = new Set(linesOf(base.links));
   const entryLinks = new Set(entries.map((entry) => entry.link));
-  const titleChanged = form.title !== base.title;
+  const titleChanged = retitle || form.title !== base.title;
   const stamp = now();
   const byKey = new Map(existing.map((ev) => { const item = parseVideoEvent(ev); return [`${item.season ?? 1}:${item.episode}`, ev]; }));
   const used = new Set();
@@ -1182,6 +1183,27 @@ async function publishEpisodes(form, base, existing, state, { byNumber = false, 
   state.form = null; state.touched = null;
   if (view() !== state) return;
   const saved = head ? parseVideoEvent(head) : parseVideoEvent(plan[0].previous);
+  stack = [{ name: 'home' }];
+  go('detail', { item: saved, active: saved });
+}
+/** Série com episódios virando publicação única: o primeiro episódio vira o filme e os outros são excluídos. */
+async function convertSeriesToSingle(form, base, existing, state) {
+  const head = existing[0];
+  await assertLatest(head);
+  const own = formFromEvent(head);
+  const fields = { ...own };
+  for (const key of SET_FIELDS) if (form[key] !== base[key] || state.touched?.has(key)) fields[key] = form[key];
+  const oldShared = new Set(linesOf(base.links));
+  fields.links = [...new Set([...linesOf(own.links).filter((url) => !oldShared.has(url)), ...linesOf(form.links)])].join('\n');
+  Object.assign(fields, { category: form.category, title: form.title, series: '', season: '', episode: '', uploads: form.uploads });
+  const { event, ok } = await publish(buildVideoEvent(fields, now(), undefined, head));
+  catalog.addEvent(event);
+  if (existing.length > 1) await retireEvents(existing.slice(1));
+  const saved = parseVideoEvent(event);
+  updateSavedEntry(saved);
+  toast(t('Changes saved on {count} relay(s).', { count: ok }));
+  state.form = null; state.touched = null;
+  if (view() !== state) return;
   stack = [{ name: 'home' }];
   go('detail', { item: saved, active: saved });
 }
@@ -1646,9 +1668,15 @@ const screens = {
     const mainRow = h('div', { class: 'actions equal' }, listButton, shareButton);
     let author = h('p', { class: 'muted' });
     if (active.pubkey) {
-      const label = h('span', null, t('Published by {name}', { name: '…' }));
-      author = h('button', { type: 'button', class: 'author publisher', onclick: () => openUser(active.pubkey) }, authorAvatar(active.pubkey, ''), label);
-      profiles.get(active.pubkey).then((profile) => { label.textContent = t('Published by {name}', { name: displayName(profile, active.pubkey) }); });
+      const label = h('strong', null, '…');
+      const who = h('button', { type: 'button', class: 'author publisher', 'aria-label': t('Published by {name}', { name: '…' }), onclick: () => openUser(active.pubkey) },
+        authorAvatar(active.pubkey, ''), h('span', { class: 'publisher-text' }, h('small', null, t('Published by:')), label));
+      profiles.get(active.pubkey).then((profile) => {
+        label.textContent = displayName(profile, active.pubkey);
+        who.setAttribute('aria-label', t('Published by {name}', { name: label.textContent }));
+      });
+      // O botão Seguir fica na altura da foto, no canto direito.
+      author = h('div', { class: 'publisher-row' }, who, signer?.pubkey === active.pubkey ? null : followButton(active.pubkey));
     } else author.textContent = t('Source: Internet Archive');
 
     const actions = [];
@@ -1840,7 +1868,9 @@ const screens = {
     });
     state.fieldSync.push(saveTags);
     paintSuggest();
-    const seriesMode = () => form.category === 'serie' && !editing;
+    // Editando uma publicação que não é série, escolher "Série" mostra as caixas de episódios e a converte ao salvar.
+    const toSeries = Boolean(editing && !episodeEdit);
+    const seriesMode = () => form.category === 'serie' && (!editing || toSeries);
     const links = field(t('Video links (one per line; the first is preferred)'), 'links', h('textarea', { rows: '3', placeholder: 'https://…' }));
     const linksLabel = links.firstChild;
     const paintLinksLabel = () => { linksLabel.textContent = t(seriesMode() ? 'Other links for the episodes (optional)' : 'Video links (one per line; the first is preferred)'); };
@@ -1894,7 +1924,7 @@ const screens = {
     const numbersPair = h('div', { class: 'pair' }, field(t('Season'), 'season', h('input', { inputmode: 'numeric' })), field(t('Episode'), 'episode', h('input', { inputmode: 'numeric' })));
     const episodeBox = h('div', null,
       seriesNameField,
-      editing
+      editing && !toSeries
         ? numbersPair
         : h('div', null, blocksBox,
           h('button', { type: 'button', class: 'btn ghost wide', onclick: () => { form.blocks.push(newBlock(nextSeason())); paintBlocks(); } }, t('Add another season')),
@@ -1909,8 +1939,15 @@ const screens = {
     form.country ||= '';
     const country = field(t('Country of origin (optional)'), 'country', h('select', {}, h('option', { value: '' }, t('None')), ...options({ ...Object.fromEntries(countryCodes().map((code) => [code, COUNTRIES[code]])), ...known })));
     // Nome da série e episódio só fazem sentido no formato série.
-    category.addEventListener('input', () => { episodeBox.hidden = form.category !== 'serie'; paintLinksLabel(); });
+    // Ao converter uma publicação em série, o primeiro episódio começa com o link que ela já tinha.
+    const prefillEpisode = () => {
+      if (!toSeries || form.blocks.some((b) => (b.text || '').trim())) return;
+      form.blocks[0].text = linesOf(form.links)[0] || '';
+      paintBlocks();
+    };
+    category.addEventListener('input', () => { episodeBox.hidden = form.category !== 'serie'; if (form.category === 'serie') prefillEpisode(); paintLinksLabel(); });
     episodeBox.hidden = form.category !== 'serie';
+    if (form.category === 'serie') prefillEpisode();
     paintLinksLabel();
     const nsfw = h('input', { type: 'checkbox', checked: Boolean(form.nsfw), onchange: (e) => { form.nsfw = e.target.checked; (state.touched ||= new Set()).add('nsfw'); } });
     const free = h('input', { type: 'checkbox', checked: Boolean(form.free), onchange: (e) => { form.free = e.target.checked; (state.touched ||= new Set()).add('free'); } });
@@ -1948,11 +1985,23 @@ const screens = {
           if (editing) await assertLatest(editing);
           if (seriesMode() && form.blocks[0]) { form.season = form.blocks[0].season; form.episode = form.blocks[0].first; }
           const listed = seriesMode() && planEpisodes(form.blocks).length > 0;
+          if (wholeSeries && form.category !== 'serie') {
+            // Série virando filme (ou outro formato): o primeiro episódio fica como publicação única e os demais são apagados.
+            const gone = existing.length - 1;
+            if (gone && state.confirmed !== gone) { state.confirmed = gone; toast(t('Tap Save again to delete {count} episodes and keep the first as a single post.', { count: gone })); return; }
+            await convertSeriesToSingle(form, state.base, existing, state);
+            return;
+          }
           if (wholeSeries) {
             // Episódios que ficaram de fora da lista só são apagados depois de uma segunda confirmação.
             const gone = Math.max(0, existing.length - planEpisodes(form.blocks).length);
             if (gone && state.confirmed !== gone) { state.confirmed = gone; toast(t('Tap Save again to delete {count} episodes left out of the list.', { count: gone })); return; }
             await publishEpisodes(form, state.base, existing, state, { removeRest: true });
+            return;
+          }
+          if (listed && toSeries) {
+            // A publicação vira o primeiro episódio (mesmo endereço) e os outros episódios são novos.
+            await publishEpisodes(form, state.base, [editing], state, { retitle: true });
             return;
           }
           if (listed) {
@@ -1976,7 +2025,7 @@ const screens = {
       field(t('Title'), 'title', h('input', { maxlength: '200' })),
       // "Cole links…" e o envio de arquivos ficam logo acima da capa; sem capa (um episódio), logo acima dos links.
       ...(episodeEdit ? [numbersPair, sourcesIntro, state.uploader, links, detected, language, languageNameField, seriesNameField, style, country] : [
-        wholeSeries ? null : category, style, country, language, languageNameField, episodeBox,
+        category, style, country, language, languageNameField, episodeBox,
         sourcesIntro, state.uploader,
         field(t('Cover (https link, optional)'), 'image', h('input', { type: 'url' })),
         links, detected, originField, officialField,
@@ -2021,7 +2070,7 @@ const screens = {
       if (!state.synced) {
         state.synced = true;
         note.textContent = t('Restoring your list from Nostr…');
-        syncListFromNostr().then((changed) => {
+        syncFollows().catch(() => false).then((followsChanged) => syncListFromNostr().then((changed) => changed || followsChanged)).then((changed) => {
           if (changed && view() === state) render();
           else if (view() === state) note.textContent = t('Your list is saved privately on Nostr and restored here automatically.');
         }).catch((error) => { if (view() === state) note.textContent = error.message; });
@@ -2131,6 +2180,59 @@ function updateSavedEntry(item) {
   save(listKey(), load(listKey(), []).map((e) => (e.key === key ? { key, item } : e)));
 }
 
+// ---------- Seguidos no Nostr ----------
+// Os perfis seguidos também vão (cifrados) para o Nostr, para voltarem ao reinstalar o app e entrar na mesma conta.
+const followsMetaKey = () => `followsmeta:${signer?.pubkey}`;
+const followsMeta = () => load(followsMetaKey(), { stamp: 0, dirty: false });
+let followsTimer = 0;
+let followsRun = Promise.resolve();
+
+function followsChanged() {
+  if (!signer) return;
+  save(followsMetaKey(), { ...followsMeta(), dirty: true });
+  clearTimeout(followsTimer);
+  followsTimer = setTimeout(() => { syncFollows().catch(() => {}); }, 2000);
+}
+
+/**
+ * Junta os seguidos deste aparelho com os do Nostr e envia o resultado se algo ficou só aqui.
+ * Nunca apaga o que só existe no Nostr: aparelho que ainda não sincronizou (ou com mudança pendente) faz a união.
+ * true = a lista local mudou.
+ */
+function syncFollows() {
+  const run = followsRun.then(async () => {
+    if (!signer) return false;
+    const account = signer.pubkey;
+    const key = followsKey();
+    const found = await pool.querySync(readRelays(), { kinds: [FOLLOWS_KIND], authors: [account], '#d': [FOLLOWS_ID] }, { maxWait: 6000 });
+    if (signer?.pubkey !== account) return false;
+    const latest = found.sort((a, b) => b.created_at - a.created_at)[0];
+    let meta = followsMeta();
+    const local = cleanFollows(load(key, []));
+    let remote = [];
+    const remoteNewer = Boolean(latest) && latest.created_at > meta.stamp;
+    if (remoteNewer) remote = await readPrivateFollows(signer, latest);
+    if (signer?.pubkey !== account) return false;
+    // Se a pessoa seguiu alguém enquanto isso, a lista local atual é a que vale.
+    meta = followsMeta();
+    const current = cleanFollows(load(key, []));
+    const merge = remoteNewer && (meta.dirty || !meta.stamp);
+    const next = !remoteNewer ? current : merge ? cleanFollows([...current, ...remote]) : remote;
+    const changed = JSON.stringify(next) !== JSON.stringify(local);
+    if (changed) save(key, next);
+    const sameAsRemote = remoteNewer && next.length === remote.length && next.every((pk) => remote.includes(pk));
+    const needPush = meta.dirty || (remoteNewer ? !sameAsRemote : Boolean(next.length) && !latest);
+    if (needPush) {
+      const template = await privateFollowsTemplate(signer, next, Math.max(now(), meta.stamp + 1, (latest?.created_at || 0) + 1));
+      await publish(template);
+      if (signer?.pubkey === account) save(followsMetaKey(), { stamp: template.created_at, dirty: false });
+    } else if (remoteNewer && signer?.pubkey === account) save(followsMetaKey(), { stamp: latest.created_at, dirty: false });
+    return changed;
+  });
+  followsRun = run.catch(() => {});
+  return run;
+}
+
 // ---------- Minha lista no Nostr ----------
 // A lista local é sempre a que a tela mostra. Cada mudança vira, depois de uma pausa, um evento privado
 // (kind 30003 cifrado com NIP-44, como o Amethyst); ao abrir "Minha lista" o app traz de volta o que
@@ -2182,6 +2284,24 @@ async function resolveRef(ref) {
   return item ? { key: keyOf(item), item } : null;
 }
 
+/** Tenta abrir de novo as referências que os relays não devolveram; as que voltam reaparecem nos favoritos. */
+async function recoverMissing(account, key) {
+  const pending = listMeta().missing || [];
+  if (!pending.length) return false;
+  const back = [];
+  const still = [];
+  for (const ref of pending) {
+    const resolved = await resolveRef(ref);
+    if (resolved) back.push(resolved); else still.push(ref);
+  }
+  if (signer?.pubkey !== account || !back.length) return false;
+  const local = load(key, []);
+  const add = back.filter((e) => !local.some((x) => x.key === e.key));
+  save(key, [...local, ...add]);
+  save(metaKey(), { ...listMeta(), missing: still });
+  return add.length > 0;
+}
+
 /** Traz a lista privada do Nostr. true = a lista local mudou. */
 async function syncListFromNostr() {
   if (!signer) return false;
@@ -2198,7 +2318,8 @@ async function syncListFromNostr() {
     if (local.length && !meta.stamp) listChanged();
     return false;
   }
-  if (latest.created_at <= meta.stamp) return false;
+  // Sem versão mais nova: ainda assim tenta de novo o que os relays não devolveram da última vez.
+  if (latest.created_at <= meta.stamp) return recoverMissing(account, key);
   const refs = await readPrivateList(signer, latest);
   const entries = [];
   const missing = [];
@@ -2208,6 +2329,8 @@ async function syncListFromNostr() {
     if (resolved) entries.push(resolved); else missing.push(ref);
   }
   if (signer?.pubkey !== account) return false;
+  // Mudança feita enquanto isto rodava: não a sobrescreve; a próxima sincronização refaz.
+  if (listMeta().dirty) return false;
   // Aparelho que nunca sincronizou: não perde o que já tinha, e isso sobe depois.
   const extras = meta.stamp ? [] : local.filter((e) => !entries.some((x) => x.key === e.key));
   const next = [...entries, ...extras];

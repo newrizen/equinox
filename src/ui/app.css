@@ -136,6 +136,12 @@ body.pip #app, body.pip #nav, body.pip #toast { display:none; }
 .profile-name { font-size:19px; margin-top:6px; overflow-wrap:anywhere; }
 .author { display:flex; align-items:center; gap:8px; background:none; border:0; padding:4px 0; text-align:left; min-height:40px; overflow-wrap:anywhere; }
 .publisher { color:var(--muted); font-size:13px; margin:6px 0; }
+.publisher-row { display:flex; align-items:center; justify-content:space-between; gap:10px; margin:6px 0; }
+.publisher-row .publisher { margin:0; min-width:0; flex:1; }
+.publisher-row > .btn { flex:none; }
+.publisher-text { display:flex; flex-direction:column; min-width:0; }
+.publisher-text small { color:var(--muted); font-size:12px; }
+.publisher-text strong { color:var(--text, inherit); font-size:15px; overflow-wrap:anywhere; }
 .user-row { display:flex; align-items:center; gap:10px; width:100%; text-align:left; background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:10px 12px; margin-bottom:8px; }
 .user-row > span:nth-child(2) { display:flex; flex-direction:column; flex:1; min-width:0; overflow-wrap:anywhere; }
 .user-row[aria-pressed=true] { border-color:var(--sun); }

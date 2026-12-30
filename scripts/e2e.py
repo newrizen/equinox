@@ -186,7 +186,8 @@ with sync_playwright() as p:
     expect(page.locator(".card", has_text="Série Teste").first).to_be_visible(); ok("botão voltar")
 
     card(page, "Espelho Nostr")
-    expect(page.get_by_text("Publicado por Autor Teste")).to_be_visible()
+    expect(page.locator(".publisher")).to_contain_text("Publicado por:"); expect(page.locator(".publisher")).to_contain_text("Autor Teste")
+    expect(page.locator(".publisher-row .btn")).to_have_text("Seguir")
     donate = page.get_by_role("button", name="Engajar")
     expect(page.get_by_text("autor@carteira.example")).to_be_hidden()
     donate.click(); expect(page.get_by_text("autor@carteira.example")).to_be_visible()
@@ -821,7 +822,7 @@ with sync_playwright() as p:
     expect(page.locator("#app .sticky-top > .chips").first.locator("button")).to_have_text(
         ["All", "Movies", "Series", "Short films", "Others", "Anime", "Animation", "Live-action", "Documentaries", "Interviews", "All (A-Z)", "Users", "Internet", "Classics"])
     card(page, "Espelho Nostr")
-    expect(page.get_by_text("Published by Autor Teste")).to_be_visible()
+    expect(page.locator(".publisher")).to_contain_text("Published by:"); expect(page.locator(".publisher")).to_contain_text("Autor Teste")
     expect(page.get_by_role("button", name="Donate Bitcoin")).to_be_visible()
     expect(page.get_by_role("button", name="Open at the Source")).to_be_visible()
     page.screenshot(path=SHOTS / "17-video-en.png", full_page=True)
@@ -992,6 +993,11 @@ with sync_playwright() as p:
     assert acts.get_by_role("button", name="Copiar npub").locator("svg.ico-copy").count() == 1
     acts.get_by_role("button", name="Seguir", exact=True).click()
     expect(acts.get_by_role("button", name="Seguindo")).to_have_attribute("aria-pressed", "true")
+    for _ in range(40):
+        if [e for e in published if e["kind"] == 30000 and ["d", "equinox-seguidos"] in e["tags"]]: break
+        page.wait_for_timeout(250)
+    sent = [e for e in published if e["kind"] == 30000 and ["d", "equinox-seguidos"] in e["tags"]]
+    assert sent and fx["author"]["pubkey"] not in sent[-1]["content"], "seguidos enviados ao Nostr, cifrados"
     nav(page, "Favoritos")
     expect(page.get_by_role("heading", name="Perfis seguidos")).to_be_visible()
     expect(page.locator(".follow-row .user-row", has_text="Autor Teste")).to_be_visible()
@@ -1212,7 +1218,7 @@ with sync_playwright() as p:
     expect(page.get_by_label("Links dos episódios (um por linha)").first).to_have_value("https://www.youtube.com/watch?v=dQw4w9WgXcQ\nhttps://www.youtube.com/watch?v=9bZkp7q19f0")
     expect(page.get_by_label("Links dos episódios (um por linha)").nth(1)).to_have_value("https://vimeo.com/76979871/abc123def4")
     expect(page.get_by_label("Outros links para os episódios (opcional)")).to_have_value("https://www.dailymotion.com/video/x8abc12")
-    expect(page.get_by_label("Categoria")).to_have_count(0)
+    expect(page.get_by_label("Categoria")).to_have_value("serie")
     page.locator("form button[type=submit]").evaluate("(e) => e.click()")
     expect(page.locator("#toast")).to_contain_text("Nada mudou")
     # Só os campos do conjunto (hashtags, sinopse...) mudaram: todos os episódios são atualizados.
@@ -1270,6 +1276,32 @@ with sync_playwright() as p:
     expect(page.locator("main")).to_contain_text("Editar publicação")
     expect(page.get_by_label("Temporada", exact=True)).to_be_visible(); expect(page.get_by_label("Episódio", exact=True)).to_be_visible()
     expect(page.get_by_label("Links dos episódios (um por linha)")).to_have_count(0)
+    # Série com episódios de volta para filme: o primeiro episódio fica e os outros são apagados (depois de confirmar).
+    nav(page, "Início"); leave_yes(page); card(page, "Aventuras do Mar")
+    page.get_by_role("button", name="Editar", exact=True).click()
+    page.get_by_label("Categoria").select_option(label="Filme")
+    expect(page.get_by_label("Links dos episódios (um por linha)").first).to_be_hidden()
+    deleted_before = len([e for e in published if e["kind"] == 5])
+    page.locator("form button[type=submit]").evaluate("(e) => e.click()")
+    expect(page.locator("#toast")).to_contain_text("Toque em Salvar de novo")
+    assert len([e for e in published if e["kind"] == 5]) == deleted_before, "nada apagado antes de confirmar"
+    page.locator("form button[type=submit]").evaluate("(e) => e.click()")
+    expect(page.locator("#toast")).to_contain_text("Alterações salvas")
+    assert len([e for e in published if e["kind"] == 5]) > deleted_before, "episódios apagados"
+    film = [e for e in published if e["kind"] == 34235 and any(t[0] == "t" and t[1] == "filme" for t in e["tags"])][-1]
+    assert not [t for t in film["tags"] if t[0] in ("series", "season", "episode")], film["tags"]
+    expect(page.locator(".episodes .file")).to_have_count(0)
+    # E de filme para série: escolher "Série" mostra as caixas de episódios, já com o link do filme.
+    page.get_by_role("button", name="Editar", exact=True).click()
+    page.get_by_label("Categoria").select_option(label="Série")
+    box = page.get_by_label("Links dos episódios (um por linha)")
+    expect(box).to_be_visible()
+    first_link = box.input_value().strip()
+    assert first_link.startswith("https://"), first_link
+    box.fill(first_link + "\nhttps://youtu.be/9bZkp7q19f0")
+    page.locator("form button[type=submit]").evaluate("(e) => e.click()")
+    expect(page.locator("#toast")).to_contain_text("2 episódios")
+    expect(page.locator(".episodes .file")).to_have_count(2)
     context.close()
     ok("publicar série: uma lista de links vira episódios numerados, com 'Links do vídeo' vazio")
 

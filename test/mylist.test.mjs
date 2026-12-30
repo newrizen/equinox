@@ -86,3 +86,15 @@ test('cópia pública: mesmas tags, identificador próprio e sem conteúdo', () 
   assert.equal(template.tags.filter((t) => ['a', 'e', 'r'].includes(t[0])).length, 3);
   assert.notEqual(PUBLIC_LIST_ID, PRIVATE_LIST_ID);
 });
+
+import { privateFollowsTemplate, readPrivateFollows, cleanFollows, FOLLOWS_ID } from '../src/core/mylist.js';
+test('seguidos: cifrados no kind 30000, só chaves válidas e sem repetir', async () => {
+  const me = signer();
+  const list = [hex('a'), hex('b'), hex('a'), 'lixo'];
+  assert.deepEqual(cleanFollows(list), [hex('a'), hex('b')]);
+  const template = await privateFollowsTemplate(me, list, 5);
+  assert.deepEqual([template.kind, template.tags], [30000, [['d', FOLLOWS_ID]]]);
+  assert.ok(!template.content.includes(hex('a')));
+  assert.deepEqual(await readPrivateFollows(me, await me.signEvent(template)), [hex('a'), hex('b')]);
+  await assert.rejects(readPrivateFollows(signer(), await me.signEvent(template)), /lista privada/i);
+});

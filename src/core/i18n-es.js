@@ -539,6 +539,8 @@ export const ES = {
   'boosted': 'impulsó',
   'Live-action': 'Live-action',
   'Productions by decade': 'Producciones por década',
+  'Published by:': 'Publicado por:',
+  'Tap Save again to delete {count} episodes and keep the first as a single post.': 'Toca Guardar de nuevo para borrar {count} episodios y dejar el primero como publicación única.',
   'Users': 'Usuarios',
   'Title found': 'Título encontrado',
   'Nothing was found with this ID on the relays consulted.': 'No se encontró nada con este ID en los relays consultados.',

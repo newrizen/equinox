@@ -71,3 +71,28 @@ export async function readPrivateList(signer, event) {
 export function publicListTemplate(entries, createdAt) {
   return { kind: LIST_KIND, created_at: createdAt, tags: [['d', PUBLIC_LIST_ID], ['title', t('My Equinox list')], ...entriesToTags(entries)], content: '' };
 }
+
+// Perfis seguidos no Equinox (conjunto de perfis NIP-51, kind 30000, cifrado como a lista privada).
+// Fica separado da lista de contatos (kind 3), que o Equinox nunca altera.
+export const FOLLOWS_ID = 'equinox-seguidos';
+export const FOLLOWS_KIND = 30000;
+export const MAX_FOLLOWS = 500;
+
+/** Só chaves públicas válidas (64 hex), sem repetir. */
+export const cleanFollows = (list) => [...new Set((Array.isArray(list) ? list : []).filter((pk) => typeof pk === 'string' && /^[0-9a-f]{64}$/.test(pk)))].slice(0, MAX_FOLLOWS);
+
+export async function privateFollowsTemplate(signer, pubkeys, createdAt) {
+  const content = await signer.nip44Encrypt(JSON.stringify(cleanFollows(pubkeys).map((pk) => ['p', pk])));
+  return { kind: FOLLOWS_KIND, created_at: createdAt, tags: [['d', FOLLOWS_ID]], content };
+}
+
+/** Os perfis de um evento de seguidos; lança Error se não der para decifrar. */
+export async function readPrivateFollows(signer, event) {
+  let parsed;
+  try {
+    parsed = JSON.parse(await signer.nip44Decrypt(event.content));
+  } catch {
+    throw new Error(t('Could not read your private list. It may belong to another key.'));
+  }
+  return cleanFollows((Array.isArray(parsed) ? parsed : []).filter((tag) => Array.isArray(tag) && tag[0] === 'p').map((tag) => tag[1]));
+}

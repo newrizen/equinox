@@ -421,6 +421,8 @@ export const PT = {
   'boosted': 'impulsionou',
   'Live-action': 'Live-action',
   'Productions by decade': 'Produções por Década',
+  'Published by:': 'Publicado por:',
+  'Tap Save again to delete {count} episodes and keep the first as a single post.': 'Toque em Salvar de novo para apagar {count} episódios e manter o primeiro como publicação única.',
   'Users': 'Usuários', 'Title found': 'Título encontrado',
   'Nothing was found with this ID on the relays consulted.': 'Nada foi encontrado com este ID nos relays consultados.',
   'This ID exists, but it is not a title in the Equinox selection.': 'Este ID existe, mas não é um título da seleção do Equinox.',
