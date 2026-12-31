@@ -1,7 +1,8 @@
 // Notas: o que chegou para uma conta (comentários, respostas, reações, zaps e mensagens privadas).
-import { verifyEvent } from 'nostr-tools/pure';
+import { verifyEvent, getEventHash } from 'nostr-tools/pure';
 import { invoiceMsats } from './lightning.js';
 import { reactionContent, isSpoiler } from './social.js';
+import { parseProposal } from './proposal.js';
 
 export const NOTE_KINDS = [1, 6, 7, 16, 1111, 9735, 1059];
 export const WINDOW = 14 * 24 * 60 * 60; // quanto tempo para trás a lista vai
@@ -42,7 +43,13 @@ export function notesFor(events, pubkey, { muted = new Set(), unwrapped = new Ma
       // A data do embrulho é embaralhada em até 2 dias; com a mensagem aberta, vale a data e o remetente reais.
       const opened = unwrapped.get(ev.id);
       if (opened === null || (opened && (opened.from === pubkey || muted.has(opened.from)))) continue;
-      out.push({ id: ev.id, type: 'message', from: opened?.from || '', at: opened?.at || ev.created_at, text: opened?.text || '', ref: {} });
+      const proposal = opened ? parseProposal(opened) : null;
+      out.push({
+        id: ev.id, type: 'message', from: opened?.from || '', at: opened?.at || ev.created_at,
+        text: proposal ? proposal.text.slice(0, 280) : opened?.text || '',
+        ref: proposal?.base ? { id: proposal.base.id, address: proposal.base.address } : {},
+        ...(proposal ? { proposal: { type: proposal.type, root: proposal.root, sats: proposal.sats } } : {}),
+      });
       continue;
     }
     if (ev.pubkey === pubkey || muted.has(ev.pubkey)) continue;
@@ -71,7 +78,13 @@ export async function unwrapGift(wrap, signer) {
     if (seal.kind !== 13 || !verifyEvent(seal)) return null;
     const rumor = JSON.parse(await signer.nip44Decrypt(seal.content, seal.pubkey));
     if (!rumor || rumor.pubkey !== seal.pubkey || !Number.isFinite(rumor.created_at)) return null;
-    return { from: seal.pubkey, at: rumor.created_at, text: String(rumor.content || '').slice(0, 280) };
+    const tags = Array.isArray(rumor.tags) ? rumor.tags.filter((tag) => Array.isArray(tag)).slice(0, 20) : [];
+    const rid = getEventHash({ kind: rumor.kind, pubkey: rumor.pubkey, created_at: rumor.created_at, tags: rumor.tags || [], content: rumor.content || '' });
+    return {
+      from: seal.pubkey, at: rumor.created_at, text: String(rumor.content || '').slice(0, 280),
+      // Para as propostas: texto inteiro, etiquetas e o id da mensagem interna (o que liga respostas à proposta).
+      body: String(rumor.content || '').slice(0, 4000), tags, rid, to: tags.find((tag) => tag[0] === 'p')?.[1] || '',
+    };
   } catch { return null; }
 }
 

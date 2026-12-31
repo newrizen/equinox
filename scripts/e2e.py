@@ -3,7 +3,7 @@
 Não substitui o teste em aparelho: não exercita o código Java (o envio é testado em test/transport.test.mjs) nem os players reais.
 Uso: npm run web && npm run test:ui   (requer playwright e ffmpeg)
 """
-import json, urllib.parse, re, subprocess, tempfile, time
+import re, json, urllib.parse, re, subprocess, tempfile, time
 EQUINOX_PUB = "e7e6402672d6aee4f99cc11312f30cac80265696fd71fec535141659b2d7d1ba"
 from pathlib import Path
 from playwright.sync_api import sync_playwright, expect
@@ -341,7 +341,22 @@ with sync_playwright() as p:
     with context.expect_page() as popup:
         page.locator(".summary a.ext-link").click()
     popup.value.close(); assert "https://exemplo.org/obra" in requested
+    # Descrição recolhida em 5 linhas: "Ler mais" só aparece se passar disso, amplia tudo e pode ser revertida.
+    expect(page.locator(".read-more")).to_be_hidden()
+    page.evaluate("document.querySelector('.description .summary').insertAdjacentHTML('beforeend', '<br>' + 'linha longa de teste<br>'.repeat(12))")
+    expect(page.locator(".read-more")).to_have_text("Ler mais")
+    height = lambda: page.evaluate("(() => { const e = document.querySelector('.description .summary'); return [e.clientHeight, e.scrollHeight]; })()")
+    assert height()[0] < height()[1] and height()[0] < 5 * 24 + 10, height()
+    page.locator(".read-more").click()
+    expect(page.locator(".read-more")).to_have_text("Ler menos")
+    assert height()[0] >= height()[1] - 1, height()
+    page.locator(".read-more").click()
+    expect(page.locator(".read-more")).to_have_text("Ler mais")
+    assert height()[0] < height()[1]
+    ok("descrição recolhida em 5 linhas, com Ler mais e Ler menos")
     page.locator(".summary button.mention").click(); expect(page.locator(".profile-card .profile-name")).to_have_text("Autor Teste")
+    expect(page.get_by_role("button", name="🤝 Propor")).to_be_visible()   # também no perfil, abaixo de Engajar
+    assert page.get_by_role("button", name="Engajar").bounding_box()["y"] < page.get_by_role("button", name="🤝 Propor").bounding_box()["y"]
     page.evaluate("window.__equinoxBack()")
     ok("sinopse: link clicável e npub como pílula @nome")
     playing(page)
@@ -1096,6 +1111,50 @@ with sync_playwright() as p:
     wraps = [e for e in published if e["kind"] == 1059]
     assert wraps and wraps[-1]["tags"] == [["p", EQUINOX_PUB]] and "Adorei" not in json.dumps(wraps[-1])
     ok("sugestão enviada como mensagem direta criptografada")
+    # 🤝 Propor, abaixo de Engajar: DM com o título como conteúdo base (para quem envia e para quem recebe), resposta e cobrança em zap.
+    nav(page, "Início"); card(page, "Espelho Nostr")
+    propose = page.get_by_role("button", name="🤝 Propor")
+    assert page.get_by_role("button", name="Engajar").bounding_box()["y"] < propose.bounding_box()["y"], "Propor fica abaixo de Engajar"
+    propose.click()
+    expect(page.locator(".propose-panel .base-card")).to_contain_text("Espelho Nostr")
+    page.get_by_label("Sua proposta").fill("Posso legendar este filme?")
+    page.locator(".propose-panel .check input").check()
+    expect(page.get_by_label("Valor do zap (sats)")).to_be_visible()
+    page.locator(".propose-panel .check input").uncheck()
+    wraps_now = lambda: len({e["id"] for e in published if e["kind"] == 1059})
+    before = wraps_now()
+    page.get_by_role("button", name="Enviar proposta").click()
+    expect(page.locator(".bubble.mine")).to_contain_text("Posso legendar este filme?")
+    expect(page.locator(".base-card")).to_contain_text("Espelho Nostr")
+    page.wait_for_timeout(600)
+    assert wraps_now() == before + 2, "uma DM para o autor e uma cópia para quem enviou"
+    assert "legendar" not in json.dumps([e for e in published if e["kind"] == 1059][-2:]), "DM cifrada"
+    page.get_by_label("Sua resposta").fill("Aguardo o retorno.")
+    page.get_by_role("button", name="Enviar resposta").click()
+    expect(page.locator(".bubble.mine")).to_have_count(2)
+    expect(page.get_by_role("button", name="Cobrar", exact=True)).to_have_count(0)   # quem propôs não cobra
+    ok("propor: DM com conteúdo base, cópia para quem enviou e resposta")
+    incoming = node("proposalfor", fx["second"]["pubkey"], fx["second"]["nsec"])
+    injected.extend([incoming["wrap"], incoming["profile"]])
+    nav(page, "Ajustes"); page.get_by_role("button", name="Notas", exact=True).first.click()
+    received = page.locator(".note-row", has_text="enviou uma proposta")
+    expect(received).to_have_count(1, timeout=15000)
+    expect(received).to_contain_text("Topa uma legenda")
+    received.click()
+    expect(page.locator(".base-card")).to_contain_text("Filme Alheio")
+    expect(page.locator(".bubble.theirs")).to_contain_text("Topa uma legenda em português?")
+    before = wraps_now()
+    page.get_by_label("Valor (sats)").fill("2100"); page.get_by_label("Observação (opcional)").fill("Pelo trabalho")
+    page.get_by_role("button", name="Cobrar", exact=True).click()
+    expect(page.locator(".bubble.mine", has_text=re.compile(r"2[.,]?100 sats"))).to_be_visible()
+    expect(page.get_by_text("Aguardando pagamento")).to_be_visible()
+    page.wait_for_timeout(600)
+    assert wraps_now() == before + 2
+    page.get_by_label("Sua resposta").fill("Combinado, aguardo o zap."); page.get_by_role("button", name="Enviar resposta").click()
+    expect(page.locator(".bubble.mine")).to_have_count(2)
+    ok("propor: proposta recebida com conteúdo base, resposta e cobrança em zap")
+    injected.remove(incoming["profile"])   # o teste seguinte cria o perfil da conta do zero
+    nav(page, "Ajustes")
     page.wait_for_timeout(4600)
     cached = page.evaluate("""() => new Promise((resolve) => {
         const open = indexedDB.open('equinox-cache', 1);

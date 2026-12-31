@@ -40,7 +40,7 @@ if (command === 'fixtures') {
   ];
   out({
     nsec: nip19.nsecEncode(user), secret: hex(user), pubkey: getPublicKey(user),
-    profile: finalizeEvent({ kind: 0, created_at: t + 86400 * 2, tags: [], content: JSON.stringify({ name: 'Eu Mesmo', picture: 'https://img.example/eu.png' }) }, user),
+    profile: finalizeEvent({ kind: 0, created_at: t + 86400 * 2, tags: [], content: JSON.stringify({ name: 'Eu Mesmo', picture: 'https://img.example/eu.png', lud16: 'eumesmo@carteira.example' }) }, user),
     newcomer: getPublicKey(generateSecretKey()),
     service: getPublicKey(service),
     second: { nsec: nip19.nsecEncode(second), pubkey: getPublicKey(second) },
@@ -71,6 +71,21 @@ if (command === 'fixtures') {
 } else if (command === 'sign') {
   const { pubkey, ...template } = JSON.parse(arg);
   out(finalizeEvent(template, bytes(keyHex)));
+} else if (command === 'proposalfor') {
+  // Uma proposta recebida: DM de outra pessoa para `arg` (a conta de teste), e um perfil dela com endereço Lightning.
+  const { buildDirectMessages } = await import('../src/core/dm.js');
+  const { proposalTags, proposalContent } = await import('../src/core/proposal.js');
+  const { LocalSigner } = await import('../src/core/signers.js');
+  const sender = generateSecretKey();
+  const signer = new LocalSigner(nip19.nsecEncode(sender));
+  const base = { id: 'e'.repeat(64), title: 'Filme Alheio' };
+  const sent = await buildDirectMessages({ signer, to: arg, text: proposalContent({ text: 'Topa uma legenda em português?', title: base.title }), tags: proposalTags({ type: 'proposal', base }), copy: false });
+  // A conta de teste (chave em nsec ou hex) também ganha um perfil com endereço Lightning, para poder cobrar.
+  const key = keyHex.startsWith('nsec') ? nip19.decode(keyHex).data : bytes(keyHex);
+  out({
+    wrap: sent.wrap, from: signer.pubkey, root: sent.id,
+    profile: finalizeEvent({ kind: 0, created_at: Math.floor(Date.now() / 1000) + 5, tags: [], content: JSON.stringify({ name: 'Eu Mesmo', picture: 'https://img.example/eu.png', lud16: 'eumesmo@carteira.example' }) }, key),
+  });
 } else if (command === 'verify') {
   out(verifyEvent(JSON.parse(arg)));
 }

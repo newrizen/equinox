@@ -389,3 +389,28 @@ body.pip .to-top { display:none; }
 .notes-section .fold-toggle > span { display:inline-flex; align-items:center; gap:10px; }
 .notes-section.inside .fold-toggle { color:var(--sun); }
 .notes-section.outside .fold-toggle { color:var(--dusk); }
+
+/* Descrição recolhida em 5 linhas */
+.summary.collapsed { display:-webkit-box; -webkit-line-clamp:5; -webkit-box-orient:vertical; overflow:hidden; }
+.desc-wrap { margin:0; }
+.read-more { margin:4px 0 8px; }
+/* Propostas */
+.propose { margin-top:8px; }
+.propose-panel { margin-top:8px; display:grid; gap:8px; padding:10px 12px; background:var(--panel); border:1px solid var(--line); border-radius:12px; }
+.propose-panel textarea, .reply-form textarea { width:100%; min-height:100px; resize:vertical; }
+.zap-with .amounts { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:8px; }
+.base-card { display:block; width:100%; text-align:left; margin:8px 0; padding:10px 12px; background:var(--bg); border:1px solid var(--sun); border-left-width:4px; border-radius:10px; color:inherit; font:inherit; }
+.base-card .base-row { display:flex; align-items:center; gap:10px; margin-top:4px; }
+.base-card img { width:44px; height:62px; object-fit:cover; border-radius:6px; flex:none; }
+.proposals-link { margin:8px 0; }
+.proposal-row { display:flex; align-items:center; gap:10px; width:100%; text-align:left; background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:10px 12px; margin-bottom:8px; }
+.proposal-info { display:flex; flex-direction:column; flex:1; min-width:0; overflow-wrap:anywhere; }
+.proposal-peer { display:flex; align-items:center; gap:10px; background:none; border:0; padding:6px 0; }
+.bubbles { display:flex; flex-direction:column; gap:8px; margin:12px 0; }
+.bubble { max-width:88%; padding:8px 12px; border-radius:14px; border:1px solid var(--line); background:var(--panel); overflow-wrap:anywhere; }
+.bubble p { margin:4px 0; white-space:pre-wrap; }
+.bubble.mine { align-self:flex-end; border-color:var(--dusk); }
+.bubble.theirs { align-self:flex-start; }
+.bubble .paid { color:#4cc38a; font-weight:600; }
+.reply-form, .billing-form { display:grid; gap:8px; margin:12px 0; }
+.billing-form { padding:10px 12px; border:1px solid var(--line); border-radius:12px; background:var(--panel); }

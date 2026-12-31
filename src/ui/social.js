@@ -132,8 +132,13 @@ export function createSocial(item, ctx) {
       panelSlot.append(parts.panel);
     }).catch(() => {});
     Promise.resolve(ctx.serviceKey?.()).then((key) => { serviceKey = key || ''; drawn = ''; render(); }).catch(() => {});
+    // "🤝 Propor" fica logo abaixo de Engajar.
+    const proposeSlot = h('div', { class: 'propose-slot' });
+    Promise.resolve(ctx.proposal?.()).then((parts) => {
+      if (alive && parts) proposeSlot.append(h('div', { class: 'propose' }, parts.button), parts.panel);
+    }).catch(() => {});
     return {
-      element: h('div', { class: 'zaps-bar' }, h('div', { class: 'reaction-row zap-row' }, summary, slot), panelSlot, donors),
+      element: h('div', { class: 'zaps-bar' }, h('div', { class: 'reaction-row zap-row' }, summary, slot), panelSlot, donors, proposeSlot),
       update(all) {
         const zaps = summarizeZaps(all.filter((ev) => ev.kind === ZAP_RECEIPT_KIND), target, { muted: ctx.muted, serviceKey });
         const signature = JSON.stringify([zaps.total, zaps.donors.map((d) => [d.pubkey, d.sats])]);

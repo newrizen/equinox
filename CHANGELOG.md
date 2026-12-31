@@ -1,5 +1,11 @@
 # Mudanças
 
+## 2.1.6
+- Publicação: a descrição aparece reduzida a 5 linhas; "Ler mais" mostra o texto inteiro e "Ler menos" volta a recolher (o botão só aparece se o texto passar de 5 linhas).
+- Novo botão "🤝 Propor", logo abaixo de "Engajar", na publicação e no perfil do usuário. Abre uma área de escrita para enviar uma proposta por mensagem privada (DM), com a opção de mandar um zap junto. Na publicação, o título aparece marcado como "Conteúdo base" acima da proposta, para quem envia e para quem recebe.
+- Quem recebe pode responder e cobrar um valor em sats, que a outra pessoa paga como zap para o endereço Lightning de quem cobrou. As conversas ficam em Notas → 🤝 Propostas (e as novas aparecem nas Notas).
+- Observação: a conversa completa só é lida no Equinox por contas com nsec; com Amber aparecem as propostas enviadas na sessão (a DM continua chegando a outros apps).
+
 ## 2.1.5
 - Relays padrão: saem relay.damus.io e nostr.wine; entram relay.libernet.app e nexus.libernet.app (os da LiberNet/LiberMedia). Quem já tem uma lista salva a mantém; "Restaurar relays padrão" aplica a nova.
 - Busca: "✓", "(v)" e "(✓)" (além de "()") listam o conteúdo autoral, de domínio público ou de licença livre.

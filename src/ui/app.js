@@ -33,7 +33,8 @@ import { buildRepost } from '../core/social.js';
 import { AMOUNTS, fetchPayParams, buildZapRequest, requestInvoice, parseNwc, payWithNwc } from '../core/lightning.js';
 import { buildProfileEvent, profileForm, parseProfile, latestEvent, lightningTarget } from '../core/profile.js';
 import { readCachedEvents, writeCachedEvents, clearCachedEvents } from './cache.js';
-import { buildDirectMessage, dmRelaysFrom, DM_RELAYS_KIND, MAX_SUGGESTION } from '../core/dm.js';
+import { buildDirectMessage, buildDirectMessages, dmRelaysFrom, DM_RELAYS_KIND, MAX_SUGGESTION } from '../core/dm.js';
+import { PROPOSAL_MAX, MAX_REQUEST_SATS, proposalTags, proposalContent, parseProposal, threadsOf } from '../core/proposal.js';
 import { SHARE_LINK_BASE } from '../core/share.js';
 import { REPO_URL, EQUINOX_DONATION, EQUINOX_NPUB, EQUINOX_LIBERMEDIA, LIBERMEDIA_URL, MAKORE_URL, AMBER_RELEASES_URL, AMBER_FDROID_URL } from '../core/links.js';
 
@@ -334,6 +335,7 @@ async function confirmIncentive(verifyUrl, sats, donor) {
   }
 }
 
+/** true = pago pela carteira conectada; false/undefined = entregue à carteira ou ao serviço, sem como confirmar. */
 async function payTarget({ target, pubkey, event = null, sats, say }) {
   let invoice;
   let medalNote = '';
@@ -368,7 +370,7 @@ async function payTarget({ target, pubkey, event = null, sats, say }) {
       showMedalThanks();
       setTimeout(() => { badgeSync = 0; syncBadges(); }, 8000);
     }
-    return;
+    return true;
   }
   if (bridge.openLightning(invoice)) { say(`${t('Invoice opened in your wallet. Confirm the payment there.')} ${medalNote}`.trim()); return; }
   await copy(invoice, t('No Lightning wallet found. Invoice copied.'));
@@ -1213,6 +1215,23 @@ async function convertSeriesToSingle(form, base, existing, state) {
   stack = [{ name: 'home' }];
   go('detail', { item: saved, active: saved });
 }
+/** Texto limitado a 5 linhas; se passar disso, "Ler mais" mostra tudo e "Ler menos" volta a recolher. */
+function clampedText(paragraph) {
+  let expanded = false;
+  const toggle = h('button', { type: 'button', class: 'btn ghost small read-more', hidden: true, 'aria-expanded': 'false' }, t('Read more'));
+  const apply = () => {
+    paragraph.classList.toggle('collapsed', !expanded);
+    toggle.textContent = t(expanded ? 'Read less' : 'Read more');
+    toggle.setAttribute('aria-expanded', String(expanded));
+  };
+  const measure = () => { if (!expanded) toggle.hidden = !(paragraph.scrollHeight > paragraph.clientHeight + 1); };
+  toggle.onclick = () => { expanded = !expanded; apply(); measure(); toggle.hidden = false; if (!expanded) paragraph.scrollIntoView?.({ block: 'nearest' }); };
+  apply();
+  requestAnimationFrame(measure);
+  if (typeof ResizeObserver === 'function') new ResizeObserver(measure).observe(paragraph);
+  return h('div', { class: 'desc-wrap' }, paragraph, toggle);
+}
+
 const ARCHIVE_TABS = { internet: 'Internet', classicos: 'Classics' };
 
 // ---------- Telas ----------
@@ -1531,7 +1550,11 @@ const screens = {
             save('muted', [...settings.muted]);
             render();
           } }, t(settings.muted.has(pubkey) ? 'Unmute author' : 'Mute author'))),
-        target && !own ? donation(target, t('Donate bitcoin'), pubkey) : '');
+        target && !own ? donation(target, t('Donate bitcoin'), pubkey) : '',
+        own ? '' : (() => {
+          const parts = proposeParts({ to: pubkey, targetOf: async () => target });
+          return h('div', { class: 'donate propose' }, parts.button, parts.panel);
+        })());
     };
     // Todos os títulos da pessoa, sem o filtro de idioma; o filtro adulto continua valendo.
     const list = () => {
@@ -1562,7 +1585,7 @@ const screens = {
       return item || null;
     };
     // Primeiro as interações dentro do Equinox (num título publicado nele); depois o resto. Dentro de cada grupo, as mais novas primeiro.
-    const inEquinox = (note) => Boolean(titleOf(note.ref) || VIDEO_KINDS.includes(Number((note.ref.address || '').split(':')[0])));
+    const inEquinox = (note) => Boolean(note.proposal || titleOf(note.ref) || VIDEO_KINDS.includes(Number((note.ref.address || '').split(':')[0])));
     const list = [...notesOf(pubkey)].sort((a, b) => Number(inEquinox(b)) - Number(inEquinox(a)) || b.at - a.at);
     const when = (at) => new Date(at * 1000).toLocaleString(uiLanguage() === 'pt' ? 'pt-BR' : uiLanguage(), { dateStyle: 'short', timeStyle: 'short' });
     const row = (note) => {
@@ -1575,7 +1598,9 @@ const screens = {
         reply: () => [who, ` ${t('replied to or mentioned you')}`],
         repost: () => [who, ` ${t('boosted')} ${title}`],
         zap: () => [who, ` ⚡ ${t('sent')} ${note.sats.toLocaleString(uiLanguage())} sats — ${title}`],
-        message: () => (note.from ? [who, ` ${t('sent you a private message')}`] : [t('New private message')]),
+        message: () => (note.proposal
+          ? [who, ` 🤝 ${t({ proposal: 'sent you a proposal', reply: 'answered a proposal', invoice: 'sent you a payment request' }[note.proposal.type])}${note.proposal.sats ? ` · ${note.proposal.sats.toLocaleString(uiLanguage())} sats` : ''}`]
+          : note.from ? [who, ` ${t('sent you a private message')}`] : [t('New private message')]),
       }[note.type]();
       const body = h('span', { class: 'note-body' }, h('span', null, ...line),
         note.text ? h('small', { class: 'muted note-text' }, note.spoiler ? `⚠ ${t('Spoiler hidden')}` : note.text) : null, h('small', { class: 'muted' }, when(note.at)));
@@ -1587,7 +1612,8 @@ const screens = {
       const target = note.type === 'message' ? MAKORE_URL
         : ['reaction', 'zap'].includes(note.type) ? (note.ref.id ? post(note.ref.id, pubkey) : note.ref.address ? `${SHARE_LINK_BASE}${naddrOf(note.ref.address)}` : '')
           : post(note.id, note.from);
-      const open = item ? () => go('detail', { item, focus: ['comment', 'reply'].includes(note.type) ? note.id : 'section' })
+      const open = note.proposal ? () => go('proposal', { root: note.proposal.root, peer: note.from })
+        : item ? () => go('detail', { item, focus: ['comment', 'reply'].includes(note.type) ? note.id : 'section' })
         : target ? () => bridge.openExternal(target) : null;
       const photo = note.from ? h('span', { class: 'note-photo', role: 'link', tabindex: '0', 'aria-label': name(note.from),
         onclick: (event) => { event.stopPropagation(); if (inEquinox(note)) openUser(note.from); else bridge.openExternal(`${LIBERMEDIA_URL}/perfil/${nip19.npubEncode(note.from)}`); } }, authorAvatar(note.from, ''))
@@ -1606,6 +1632,7 @@ const screens = {
       allSeen ? t('All checked') : t('Check all'));
     const top = header(t('Notes'));
     top.append(seen);
+    const proposalsButton = h('button', { type: 'button', class: 'btn ghost wide proposals-link', onclick: () => go('proposals') }, `🤝 ${t('Proposals')}`);
     // Duas seções bem separadas: o que aconteceu no Equinox e o que veio de fora.
     const inside = list.filter(inEquinox);
     const outside = list.filter((note) => !inEquinox(note));
@@ -1614,7 +1641,7 @@ const screens = {
     const section = (kind, title, group) => (group.length ? h('div', { class: `notes-section ${kind}` },
       fold(`notes-${kind}`, [title, news(group) ? h('span', { class: 'notes-news' }, t('{count} new', { count: news(group) })) : null],
         [h('div', { class: 'notes' }, group.slice(0, 100).map(row))])) : null);
-    return h('div', null, top,
+    return h('div', null, top, proposalsButton,
       accounts.accounts.length > 1 ? h('p', { class: 'muted' }, name(pubkey)) : null,
       list.length ? [section('inside', t('Interactions on Equinox'), inside), section('outside', t('Outside Equinox'), outside)]
         : h('p', { class: 'muted' }, t('No notes yet.')));
@@ -1720,6 +1747,11 @@ const screens = {
           const target = lightningTarget(await profiles.get(active.pubkey));
           return target ? donationParts(target, t('Donate Bitcoin'), active.pubkey, { event: active.event, buttonClass: 'chip react', guard }) : null;
         },
+        // "🤝 Propor", logo abaixo de Engajar: proposta por DM com este título como conteúdo base.
+        proposal: () => (signer?.pubkey === active.pubkey ? null : proposeParts({
+          to: active.pubkey, base: { address: active.address || '', id: active.id, title: active.title, event: active.event },
+          targetOf: async () => lightningTarget(await profiles.get(active.pubkey)),
+        })),
         serviceKey: async () => {
           const target = lightningTarget(await profiles.get(active.pubkey));
           return target ? (await fetchPayParams(target, bridge.lnurlFetch)).nostrPubkey : '';
@@ -1805,10 +1837,107 @@ const screens = {
       hashtagPills(active),
       active.summary || active.free ? h('div', { class: 'description' },
         active.free ? freeSeal() : null,
-        active.summary ? h('p', { class: 'summary' }, richWithImages(active.summary)) : null) : null,
+        active.summary ? clampedText(h('p', { class: 'summary' }, richWithImages(active.summary))) : null) : null,
       social ? social.element : null);
     if (social && state.focus) { social.focus(state.focus === 'section' ? '' : state.focus); state.focus = null; }
     return page;
+  },
+
+  /** Todas as conversas de propostas da conta ativa. */
+  proposals(state) {
+    if (!signer) return h('div', null, header(t('Proposals')), h('p', { class: 'muted' }, t('Sign in to send a proposal.')));
+    if (!state.fetched) { state.fetched = true; refreshNotes().then(() => { if (view() === state) render(); }); }
+    const me = signer.pubkey;
+    const reading = accounts.accounts.find((account) => account.pubkey === me)?.method === 'nsec';
+    const rows = threadsOf(proposalMessages(me), me).map((thread) => {
+      const name = h('strong', null, displayName(profiles.peek(thread.peer) || {}, thread.peer));
+      profiles.get(thread.peer).then((meta) => { name.textContent = displayName(meta, thread.peer); });
+      const last = thread.last;
+      const said = last.type === 'invoice' ? `💸 ${last.sats.toLocaleString(uiLanguage())} sats` : last.text;
+      return h('button', { type: 'button', class: 'proposal-row', onclick: () => go('proposal', { root: thread.root, peer: thread.peer }) },
+        authorAvatar(thread.peer, 'small'),
+        h('span', { class: 'proposal-info' }, name,
+          h('small', { class: 'muted' }, `🤝 ${thread.base?.title || t('Proposal')}`),
+          h('small', { class: 'muted proposal-last' }, `${last.from === me ? `${t('You')}: ` : ''}${said}`.slice(0, 120))));
+    });
+    return h('div', null, header(t('Proposals')),
+      h('p', { class: 'muted' }, t('Private proposals, answers and payment requests.')),
+      reading ? null : h('p', { class: 'muted' }, t('With Amber, only proposals sent in this session appear here. Use an nsec account to read the whole conversation.')),
+      rows.length ? h('div', { class: 'proposal-list' }, rows) : h('p', { class: 'muted' }, t('No proposals yet.')));
+  },
+
+  /** Uma conversa: conteúdo base, mensagens, resposta e, para quem recebeu a proposta, cobrança em zap. */
+  proposal(state) {
+    if (!signer) return h('div', null, header(t('Proposal')), h('p', { class: 'muted' }, t('Sign in to send a proposal.')));
+    if (!state.fetched) { state.fetched = true; refreshNotes().then(() => { if (view() === state) render(); }); }
+    const me = signer.pubkey;
+    const thread = threadsOf(proposalMessages(me), me).find((x) => x.root === state.root);
+    const peer = thread?.peer || state.peer;
+    const base = thread?.base || null;
+    const status = h('p', { class: 'muted', role: 'status' });
+    const when = (at) => new Date(at * 1000).toLocaleString(uiLanguage() === 'pt' ? 'pt-BR' : uiLanguage(), { dateStyle: 'short', timeStyle: 'short' });
+    const bubble = (message) => {
+      const mine = message.from === me;
+      const parts = [];
+      if (message.type === 'invoice') parts.push(h('strong', null, `💸 ${t('Payment request')}: ${message.sats.toLocaleString(uiLanguage())} sats`));
+      else if (message.zap) parts.push(h('small', { class: 'muted' }, `⚡ ${t('Zap sent along')}: ${message.zap.toLocaleString(uiLanguage())} sats`));
+      if (message.text) parts.push(h('p', null, rich(message.text)));
+      parts.push(h('small', { class: 'muted' }, when(message.at)));
+      if (message.type === 'invoice') {
+        if (paidRequests.has(message.id)) parts.push(h('span', { class: 'paid' }, `✓ ${t('Paid')}`));
+        else if (mine) parts.push(h('small', { class: 'muted' }, t('Waiting for payment')));
+        else {
+          const pay = h('button', { class: 'btn primary', type: 'button', onclick: async () => {
+            pay.disabled = true;
+            try {
+              const target = lightningTarget(await profiles.get(message.from));
+              if (!target) throw new Error(t('This profile has no Lightning address, so no zap can be sent.'));
+              const paid = await payTarget({ target, pubkey: message.from, event: baseItem(base)?.event || null, sats: message.sats, say: (line) => { status.textContent = line; } });
+              if (paid) { markPaid(message.id); render(); }
+            } catch (error) { status.textContent = error.message; } finally { pay.disabled = false; }
+          } }, `⚡ ${t('Pay {sats} sats', { sats: message.sats })}`);
+          parts.push(h('div', { class: 'actions' }, pay,
+            h('button', { class: 'btn ghost', type: 'button', onclick: () => { markPaid(message.id); render(); } }, t('Mark as paid'))));
+        }
+      }
+      return h('div', { class: `bubble ${mine ? 'mine' : 'theirs'}` }, parts);
+    };
+    const replyText = h('textarea', { rows: '3', maxlength: String(PROPOSAL_MAX), 'aria-label': t('Your reply'), placeholder: t('Write your reply') });
+    const replySend = h('button', { class: 'btn primary', type: 'submit' }, t('Send reply'));
+    const reply = h('form', { class: 'reply-form', onsubmit: async (e) => {
+      e.preventDefault();
+      if (!replyText.value.trim()) { toast(t('Write a message first.')); return; }
+      replySend.disabled = true;
+      try { await sendConversation({ to: peer, type: 'reply', root: state.root, base, text: replyText.value }); render(); }
+      catch (error) { toast(error.message); replySend.disabled = false; }
+    } }, replyText, replySend);
+    // Quem recebeu a proposta pode cobrar um valor, pago como zap.
+    let billing = null;
+    if (thread?.initiator && thread.initiator !== me) {
+      const sats = h('input', { type: 'number', inputmode: 'numeric', min: '1', step: '1', 'aria-label': t('Amount (sats)'), placeholder: t('Amount (sats)') });
+      const note = h('input', { type: 'text', maxlength: '300', 'aria-label': t('Note (optional)'), placeholder: t('Note (optional)') });
+      const send = h('button', { class: 'btn', type: 'submit' }, t('Request payment'));
+      billing = h('form', { class: 'billing-form', onsubmit: async (e) => {
+        e.preventDefault();
+        const value = Math.floor(Number(sats.value));
+        if (!(value >= 1 && value <= MAX_REQUEST_SATS)) { toast(t('Choose an amount first.')); return; }
+        send.disabled = true;
+        try {
+          if (!(await ownLightningTarget())) throw new Error(t('Add a Lightning address to your profile to request payments.'));
+          await sendConversation({ to: peer, type: 'invoice', root: state.root, base, sats: value, text: note.value });
+          toast(t('Payment request sent.'));
+          render();
+        } catch (error) { toast(error.message); send.disabled = false; }
+      } }, h('h3', null, `💸 ${t('Request payment')}`), h('p', { class: 'muted' }, t('The other person pays by zap to your Lightning address.')), sats, note, send);
+    }
+    const who = h('button', { type: 'button', class: 'proposal-peer', onclick: () => openUser(peer) }, authorAvatar(peer, 'small'),
+      h('strong', null, displayName(profiles.peek(peer) || {}, peer)));
+    profiles.get(peer).then((meta) => { const strong = who.querySelector('strong'); if (strong) strong.textContent = displayName(meta, peer); });
+    const top = header(t('Proposal'));
+    top.append(h('button', { type: 'button', class: 'btn small', onclick: async () => { await refreshNotes(); if (view() === state) render(); } }, t('Refresh')));
+    return h('div', null, top, who, baseCard(base),
+      thread ? h('div', { class: 'bubbles' }, thread.messages.map(bubble)) : h('p', { class: 'muted' }, t('Nothing here yet. If you just sent it, it may take a moment to appear.')),
+      status, reply, billing);
   },
 
   publish(state) {
@@ -2184,6 +2313,122 @@ async function assertLatest(previous) {
 function updateSavedEntry(item) {
   const key = keyOf(item);
   save(listKey(), load(listKey(), []).map((e) => (e.key === key ? { key, item } : e)));
+}
+
+// ---------- Propostas ----------
+// Conversa privada (DM) sobre um título ou perfil: proposta (com zap junto, ou não), resposta e cobrança em zap.
+const proposalLocal = new Map(); // conta -> mensagens enviadas nesta sessão, que aparecem na hora (antes de voltarem dos relays)
+let paidRequests = new Set(load('paidRequests', []));
+const markPaid = (id) => { paidRequests.add(id); save('paidRequests', [...paidRequests].slice(-300)); };
+
+function proposalMessages(pubkey) {
+  const out = new Map();
+  for (const ev of noteEvents.get(pubkey) || []) {
+    if (ev.kind !== 1059) continue;
+    const opened = unwrapped.get(ev.id);
+    const message = opened && parseProposal(opened);
+    if (message) out.set(message.id, message);
+  }
+  for (const message of proposalLocal.get(pubkey) || []) out.set(message.id, message);
+  return [...out.values()].filter((message) => !settings.muted.has(message.from));
+}
+
+async function dmRelaysOf(pubkey) {
+  const listed = await pool.querySync([...new Set([...settings.relays, ...DEFAULT_RELAYS])], { kinds: [DM_RELAYS_KIND], authors: [pubkey] }, { maxWait: 4000 }).catch(() => []);
+  return dmRelaysFrom(listed, pubkey, [...new Set([...DEFAULT_RELAYS.slice(0, 3), ...settings.relays])]);
+}
+
+/** Link que outros apps mostram na DM: o título num cliente web do Nostr. */
+function baseLink(base) {
+  if (base?.address && naddrOf(base.address)) return `${SHARE_LINK_BASE}${naddrOf(base.address)}`;
+  return base?.id ? `${SHARE_LINK_BASE}${nip19.neventEncode({ id: base.id })}` : '';
+}
+
+const baseItem = (base) => (base ? (base.address && catalog.items.get(base.address)) || (base.id && [...catalog.items.values()].find((i) => i.id === base.id)) || null : null);
+
+/** Envia uma mensagem da conversa (proposta, resposta ou cobrança) por DM e guarda uma cópia para quem enviou. */
+async function sendConversation({ to, text, type, root = '', base = null, sats = 0, zap = 0 }) {
+  if (!signer) throw new Error(t('Sign in with nsec or Amber to send a message.'));
+  const body = String(text || '').trim();
+  if (type !== 'invoice' && !body) throw new Error(t('Write a message first.'));
+  if (type === 'invoice' && !(Number.isInteger(sats) && sats >= 1 && sats <= MAX_REQUEST_SATS)) throw new Error(t('Choose an amount first.'));
+  const extra = type === 'invoice' ? `💸 ${t('Payment request')}: ${sats} sats` : zap ? `⚡ ${zap} sats` : '';
+  const content = proposalContent({ text: body, title: base?.title || t('Proposal'), link: baseLink(base), extra });
+  const sent = await buildDirectMessages({ signer, to, text: content, tags: proposalTags({ type, root, base, sats, zap }), now: now() });
+  const results = await Promise.allSettled(pool.publish(await dmRelaysOf(to), sent.wrap, { maxWait: 8000 }));
+  if (!results.some((r) => r.status === 'fulfilled' && !/^(connection failure|connection skipped|duplicate url)/.test(r.value))) throw new Error(t('No relay accepted the message. Try again.'));
+  if (sent.copy) pool.publish([...new Set([...settings.relays, ...DEFAULT_RELAYS.slice(0, 3)])], sent.copy, { maxWait: 8000 }).forEach((attempt) => attempt.catch(() => {}));
+  const message = parseProposal({ from: signer.pubkey, at: sent.rumor.created_at, rid: sent.id, tags: sent.rumor.tags, body: content, to });
+  proposalLocal.set(signer.pubkey, [...(proposalLocal.get(signer.pubkey) || []), message]);
+  return message;
+}
+
+/** Endereço Lightning da própria conta; se o perfil guardado não tem, confere de novo nos relays (a pessoa pode tê-lo acabado de pôr). */
+async function ownLightningTarget() {
+  const known = lightningTarget(await profiles.get(signer.pubkey));
+  if (known) return known;
+  const events = await pool.querySync(readRelays(), { kinds: [0], authors: [signer.pubkey] }, { maxWait: 4000 }).catch(() => []);
+  const latest = latestEvent(events);
+  if (latest) profiles.add(latest);
+  return lightningTarget(await profiles.get(signer.pubkey));
+}
+
+/** O título que motivou a proposta, como cartão marcado acima do texto. */
+function baseCard(base) {
+  if (!base) return null;
+  const item = baseItem(base);
+  const open = item ? () => go('detail', { item }) : baseLink(base) ? () => bridge.openExternal(baseLink(base)) : null;
+  return h(open ? 'button' : 'div', { type: open ? 'button' : undefined, class: 'base-card', onclick: open || undefined },
+    h('small', { class: 'muted' }, `🤝 ${t('Base content')}`),
+    h('span', { class: 'base-row' },
+      item?.image ? h('img', { src: item.image, alt: '', loading: 'lazy', onerror: (e) => e.target.remove() }) : null,
+      h('strong', null, item?.title || base.title || t('Publication'))));
+}
+
+/**
+ * Botão "🤝 Propor" e o painel de escrita. `base` (opcional) é o título sobre o qual é a proposta; `targetOf` devolve o
+ * endereço Lightning de quem recebe, para o zap que pode seguir junto.
+ */
+function proposeParts({ to, base = null, targetOf = async () => '', buttonClass = 'btn ghost wide' }) {
+  const text = h('textarea', { rows: '5', maxlength: String(PROPOSAL_MAX), 'aria-label': t('Your proposal'), placeholder: t('Write your proposal') });
+  const amount = h('input', { type: 'number', inputmode: 'numeric', min: '1', step: '1', value: String(Number(load('zapAmount', 100)) || 100), 'aria-label': t('Zap amount (sats)') });
+  const zapRow = h('div', { class: 'zap-with', hidden: true },
+    h('div', { class: 'amounts' }, AMOUNTS.map((value) => h('button', { type: 'button', class: 'chip', onclick: () => { amount.value = String(value); } }, String(value)))), amount);
+  const withZap = h('input', { type: 'checkbox' });
+  withZap.addEventListener('change', async () => {
+    if (withZap.checked && !(await targetOf().catch(() => ''))) { withZap.checked = false; toast(t('This profile has no Lightning address, so no zap can be sent.')); }
+    zapRow.hidden = !withZap.checked;
+  });
+  const send = h('button', { class: 'btn primary', type: 'submit' }, t('Send proposal'));
+  const panel = h('form', { class: 'propose-panel', hidden: true, onsubmit: async (e) => {
+    e.preventDefault();
+    if (!signer) { toast(t('Sign in to send a proposal.')); return; }
+    if (!text.value.trim()) { toast(t('Write a message first.')); return; }
+    const zap = withZap.checked ? Math.floor(Number(amount.value)) : 0;
+    if (withZap.checked && !(zap >= 1)) { toast(t('Choose an amount first.')); return; }
+    send.disabled = true;
+    send.textContent = t('Sending...');
+    try {
+      const message = await sendConversation({ to, text: text.value, type: 'proposal', base, zap });
+      text.value = '';
+      panel.hidden = true;
+      button.setAttribute('aria-expanded', 'false');
+      if (zap) {
+        save('zapAmount', zap);
+        try { await payTarget({ target: await targetOf(), pubkey: to, event: base?.event || null, sats: zap, say: (line) => toast(line) }); } catch (error) { toast(error.message); }
+      } else toast(t('Proposal sent.'));
+      go('proposal', { root: message.root, peer: to });
+    } catch (error) { toast(error.message); } finally { send.disabled = false; send.textContent = t('Send proposal'); }
+  } }, baseCard(base), text,
+  h('label', { class: 'check' }, withZap, t('Send a zap along')), zapRow, send,
+  h('p', { class: 'muted' }, t('Sent as a private direct message. Not anonymous: it carries your account.')));
+  const button = h('button', { class: buttonClass, type: 'button', 'aria-expanded': 'false', onclick: () => {
+    if (!signer) { toast(t('Sign in to send a proposal.')); return; }
+    panel.hidden = !panel.hidden;
+    button.setAttribute('aria-expanded', String(!panel.hidden));
+    if (!panel.hidden) text.focus();
+  } }, `🤝 ${t('Propose')}`);
+  return { button, panel };
 }
 
 // ---------- Seguidos no Nostr ----------

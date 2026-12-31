@@ -54,6 +54,40 @@ test('notas: unwrapGift lê remetente, data real e texto; outra chave não abre'
   const reader = new LocalSigner(nsec(theirs));
   const wrap = await buildDirectMessage({ signer: sender, to: reader.pubkey, text: 'Oi!', now: 1_800_000_000, random: () => 0.9 });
   assert.notEqual(wrap.created_at, 1_800_000_000);
-  assert.deepEqual(await unwrapGift(wrap, reader), { from: sender.pubkey, at: 1_800_000_000, text: 'Oi!' });
+  const opened = await unwrapGift(wrap, reader);
+  assert.deepEqual([opened.from, opened.at, opened.text, opened.body, opened.to], [sender.pubkey, 1_800_000_000, 'Oi!', 'Oi!', reader.pubkey]);
+  assert.match(opened.rid, /^[0-9a-f]{64}$/);
   assert.equal(await unwrapGift(wrap, new LocalSigner(nsec(generateSecretKey()))), null);
+});
+
+import { proposalTags, proposalContent, parseProposal, threadsOf, bodyOf } from '../src/core/proposal.js';
+import { buildDirectMessages } from '../src/core/dm.js';
+test('proposta: DM com contexto, cópia para quem enviou, resposta e cobrança viram uma conversa', async () => {
+  const a = new LocalSigner(nsec(generateSecretKey()));
+  const b = new LocalSigner(nsec(generateSecretKey()));
+  const base = { address: `34235:${b.pubkey}:filme`, id: 'c'.repeat(64), title: 'Nosferatu' };
+  const content = proposalContent({ text: 'Posso legendar?', title: base.title, link: 'https://x/n', extra: '⚡ 500 sats' });
+  assert.equal(bodyOf(content), 'Posso legendar?');
+  const sent = await buildDirectMessages({ signer: a, to: b.pubkey, text: content, tags: proposalTags({ type: 'proposal', base, zap: 500 }), now: 1_800_000_000 });
+  assert.ok(sent.copy && sent.copy.tags[0][1] === a.pubkey, 'cópia para quem enviou');
+  // quem recebeu abre a mensagem
+  const got = await unwrapGift(sent.wrap, b);
+  const proposal = parseProposal(got);
+  assert.deepEqual([proposal.type, proposal.root, proposal.text, proposal.zap, proposal.base.title, proposal.base.address], ['proposal', sent.id, 'Posso legendar?', 500, 'Nosferatu', base.address]);
+  // quem enviou revê a sua própria
+  const mine = parseProposal(await unwrapGift(sent.copy, a));
+  assert.deepEqual([mine.id, mine.from, mine.to], [sent.id, a.pubkey, b.pubkey]);
+  const reply = await buildDirectMessages({ signer: b, to: a.pubkey, text: 'Pode, obrigado', tags: proposalTags({ type: 'reply', root: sent.id, base }), now: 1_800_000_100 });
+  const invoice = await buildDirectMessages({ signer: b, to: a.pubkey, text: proposalContent({ title: base.title }), tags: proposalTags({ type: 'invoice', root: sent.id, base, sats: 2100 }), now: 1_800_000_200 });
+  const messages = [proposal, parseProposal(await unwrapGift(reply.copy, b)), parseProposal(await unwrapGift(invoice.copy, b))];
+  const [thread] = threadsOf(messages, a.pubkey);
+  assert.deepEqual([thread.messages.length, thread.peer, thread.initiator, thread.base.title, thread.last.sats], [3, b.pubkey, a.pubkey, 'Nosferatu', 2100]);
+  assert.equal(threadsOf(messages, b.pubkey)[0].peer, a.pubkey);
+});
+
+test('proposta: cobrança sem valor válido ou resposta sem raiz são ignoradas', () => {
+  const ok = { from: 'a'.repeat(64), at: 1, rid: 'b'.repeat(64), body: 'x', to: 'c'.repeat(64) };
+  assert.equal(parseProposal({ ...ok, tags: [['equinox', 'invoice'], ['e', 'd'.repeat(64), '', 'root'], ['amount', '0']] }), null);
+  assert.equal(parseProposal({ ...ok, tags: [['equinox', 'reply']] }), null);
+  assert.equal(parseProposal({ ...ok, tags: [['p', 'c'.repeat(64)]] }), null);
 });
