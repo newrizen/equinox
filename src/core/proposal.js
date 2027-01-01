@@ -1,5 +1,7 @@
 // Propostas: uma conversa privada (DM NIP-17) sobre um título ou um perfil, com resposta e cobrança em zap.
 // Cada mensagem é uma DM comum (legível em outros apps) com etiquetas ["equinox", tipo] para o Equinox montar a conversa.
+import { invoiceMsats } from './lightning.js';
+
 export const PROPOSAL_MAX = 3000;
 export const PROPOSAL_TYPES = ['proposal', 'reply', 'invoice'];
 export const MAX_REQUEST_SATS = 100_000_000;
@@ -9,7 +11,7 @@ const MARK = '🤝 ';
 const first = (tags, name, marker) => (tags || []).find((tag) => tag[0] === name && tag[1] && (marker === undefined || tag[3] === marker));
 
 /** Etiquetas da mensagem. `base` é o título que motivou a proposta ({address, id, title}); `root` liga respostas à proposta. */
-export function proposalTags({ type, root = '', base = null, sats = 0, zap = 0 }) {
+export function proposalTags({ type, root = '', base = null, sats = 0, zap = 0, bolt11 = '' }) {
   if (!PROPOSAL_TYPES.includes(type)) throw new Error('type');
   const tags = [['equinox', type]];
   if (root) tags.push(['e', root, '', 'root']);
@@ -17,6 +19,7 @@ export function proposalTags({ type, root = '', base = null, sats = 0, zap = 0 }
   else if (HEX.test(base?.id || '')) tags.push(['e', base.id, '', 'base']);
   if (base?.title) tags.push(['title', String(base.title).slice(0, 200)]);
   if (type === 'invoice') tags.push(['amount', String(sats)]);
+  if (type === 'invoice' && bolt11) tags.push(['bolt11', bolt11]);
   if (zap > 0) tags.push(['zap', String(Math.floor(zap))]);
   return tags;
 }
@@ -45,6 +48,9 @@ export function parseProposal(opened) {
   const zap = Number(first(tags, 'zap')?.[1]);
   if (type === 'invoice' && !(Number.isInteger(sats) && sats >= 1 && sats <= MAX_REQUEST_SATS)) return null;
   if (type !== 'proposal' && !HEX.test(root || '')) return null;
+  // A fatura BOLT-11 (como no Amethyst) só vale se o valor dela for o cobrado.
+  const bolt11 = String(first(tags, 'bolt11')?.[1] || '').trim();
+  const invoice = type === 'invoice' && /^ln(bc|tb|bcrt|tbs)[0-9]*[munp]?1[0-9a-z]{40,}$/i.test(bolt11) && invoiceMsats(bolt11) === sats * 1000 ? bolt11 : '';
   const address = first(tags, 'a')?.[1] || '';
   const id = first(tags, 'e', 'base')?.[1] || '';
   const title = first(tags, 'title')?.[1] || '';
@@ -52,7 +58,7 @@ export function parseProposal(opened) {
     type, id: opened.rid, root: type === 'proposal' ? opened.rid : root,
     from: opened.from, to: first(tags, 'p')?.[1] || '', at: opened.at,
     base: address || HEX.test(id) || title ? { address, id: HEX.test(id) ? id : '', title } : null,
-    sats: type === 'invoice' ? sats : 0, zap: Number.isInteger(zap) && zap > 0 ? zap : 0,
+    sats: type === 'invoice' ? sats : 0, bolt11: invoice, zap: Number.isInteger(zap) && zap > 0 ? zap : 0,
     text: bodyOf(opened.body),
   };
 }

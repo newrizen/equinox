@@ -82,7 +82,10 @@ if (command === 'fixtures') {
   const sent = await buildDirectMessages({ signer, to: arg, text: proposalContent({ text: 'Topa uma legenda em português?', title: base.title }), tags: proposalTags({ type: 'proposal', base }), copy: false });
   // A conta de teste (chave em nsec ou hex) também ganha um perfil com endereço Lightning, para poder cobrar.
   const key = keyHex.startsWith('nsec') ? nip19.decode(keyHex).data : bytes(keyHex);
+  // E uma cobrança dessa pessoa, com fatura BOLT-11 (500 sats), na mesma conversa.
+  const bill = await buildDirectMessages({ signer, to: arg, text: proposalContent({ text: 'Segue a fatura', title: base.title, extra: 'lnbc5000n1' + 'q'.repeat(60) }), tags: proposalTags({ type: 'invoice', root: sent.id, base, sats: 500, bolt11: 'lnbc5000n1' + 'q'.repeat(60) }), copy: false, now: Math.floor(Date.now() / 1000) + 2 });
   out({
+    invoice: bill.wrap,
     wrap: sent.wrap, from: signer.pubkey, root: sent.id,
     profile: finalizeEvent({ kind: 0, created_at: Math.floor(Date.now() / 1000) + 5, tags: [], content: JSON.stringify({ name: 'Eu Mesmo', picture: 'https://img.example/eu.png', lud16: 'eumesmo@carteira.example' }) }, key),
   });

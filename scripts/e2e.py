@@ -87,8 +87,16 @@ def route(r):
         return r.fulfill(json={"names": {"autor": fx["author"]["pubkey"]}}, headers=cors)
     if url == "https://carteira.example/.well-known/lnurlp/autor":
         return r.fulfill(json={"tag": "payRequest", "callback": "https://carteira.example/cb", "minSendable": 1000, "maxSendable": 100000000, "allowsNostr": True, "nostrPubkey": fx["service"]}, headers=cors)
+    if url == "https://carteira.example/.well-known/lnurlp/eumesmo":
+        return r.fulfill(json={"tag": "payRequest", "callback": "https://carteira.example/cb", "minSendable": 1000, "maxSendable": 100000000, "commentAllowed": 100}, headers=cors)
     if url == "https://blitzwalletapp.com/.well-known/lnurlp/equinox":
         return r.fulfill(json={"tag": "payRequest", "callback": "https://blitzwalletapp.com/cb", "minSendable": 1000, "maxSendable": 100000000, "allowsNostr": True, "nostrPubkey": "a" * 64}, headers=cors)
+    if url.startswith("https://carteira.example/cb?"):
+        query = urllib.parse.parse_qs(urllib.parse.urlparse(url).query)
+        lnurl_calls.append(query)
+        return r.fulfill(json={"pr": f"lnbc{int(query['amount'][0]) // 100}n1" + "q" * 60, "verify": "https://carteira.example/verify/abc"}, headers=cors)
+    if url == "https://carteira.example/verify/abc":
+        return r.fulfill(json={"settled": False}, headers=cors)
     if url.startswith("https://blitzwalletapp.com/cb?"):
         query = urllib.parse.parse_qs(urllib.parse.urlparse(url).query)
         lnurl_calls.append(query)
@@ -1135,24 +1143,47 @@ with sync_playwright() as p:
     expect(page.get_by_role("button", name="Cobrar", exact=True)).to_have_count(0)   # quem propôs não cobra
     ok("propor: DM com conteúdo base, cópia para quem enviou e resposta")
     incoming = node("proposalfor", fx["second"]["pubkey"], fx["second"]["nsec"])
-    injected.extend([incoming["wrap"], incoming["profile"]])
+    injected.extend([incoming["wrap"], incoming["invoice"], incoming["profile"]])
     nav(page, "Ajustes"); page.get_by_role("button", name="Notas", exact=True).first.click()
     received = page.locator(".note-row", has_text="enviou uma proposta")
     expect(received).to_have_count(1, timeout=15000)
     expect(received).to_contain_text("Topa uma legenda")
     received.click()
     expect(page.locator(".base-card")).to_contain_text("Filme Alheio")
-    expect(page.locator(".bubble.theirs")).to_contain_text("Topa uma legenda em português?")
+    expect(page.locator(".bubble.theirs").first).to_contain_text("Topa uma legenda em português?")
+    # Cobrança recebida: fatura BOLT-11 com botão de pagar e de copiar, como em outros apps.
+    expect(page.locator(".bubble.theirs", has_text="500 sats")).to_be_visible()
+    page.evaluate("window.hasWallet = true")
+    page.get_by_role("button", name="Pagar 500 sats").click()
+    expect(page.locator("p[role=status]").last).to_contain_text("Fatura aberta na sua carteira")
+    assert page.evaluate("window.calls.at(-1)") == ["lightning", "lnbc5000n1" + "q" * 60]
+    page.get_by_role("button", name="Copiar fatura").click()
+    expect(page.locator("#toast")).to_have_text("Fatura copiada.")
     before = wraps_now()
     page.get_by_label("Valor (sats)").fill("2100"); page.get_by_label("Observação (opcional)").fill("Pelo trabalho")
     page.get_by_role("button", name="Cobrar", exact=True).click()
     expect(page.locator(".bubble.mine", has_text=re.compile(r"2[.,]?100 sats"))).to_be_visible()
+    mine_invoice = [e for e in published if e["kind"] == 1059][-1]
+    asked_invoice = lnurl_calls[-1]
+    assert asked_invoice["amount"] == ["2100000"] and "nostr" not in asked_invoice, "fatura comum, não zap"
+    expect(page.get_by_role("button", name="Copiar fatura")).to_have_count(1)   # só a recebida; a minha fica aguardando
     expect(page.get_by_text("Aguardando pagamento")).to_be_visible()
     page.wait_for_timeout(600)
     assert wraps_now() == before + 2
     page.get_by_label("Sua resposta").fill("Combinado, aguardo o zap."); page.get_by_role("button", name="Enviar resposta").click()
     expect(page.locator(".bubble.mine")).to_have_count(2)
     ok("propor: proposta recebida com conteúdo base, resposta e cobrança em zap")
+    # Lista de conversas (as duas) e aviso para publicar onde receber mensagens (kind 10050).
+    page.evaluate("window.__equinoxBack()")
+    page.get_by_role("button", name="🤝 Propostas").click()
+    expect(page.locator(".proposal-row")).to_have_count(2)
+    expect(page.locator(".proposal-row", has_text="Filme Alheio")).to_be_visible()
+    expect(page.get_by_text("Você ainda não publicou onde receber mensagens privadas")).to_be_visible()
+    page.get_by_role("button", name="Ativar recebimento de mensagens").click()
+    expect(page.locator("#toast")).to_contain_text("Relays de mensagens publicados.")
+    assert [e for e in published if e["kind"] == 10050], "relays de mensagens publicados"
+    expect(page.get_by_text("Você ainda não publicou onde receber mensagens privadas")).to_have_count(0)
+    ok("propor: lista de conversas e relays de mensagens (10050)")
     injected.remove(incoming["profile"])   # o teste seguinte cria o perfil da conta do zero
     nav(page, "Ajustes")
     page.wait_for_timeout(4600)

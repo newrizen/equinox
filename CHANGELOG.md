@@ -1,5 +1,11 @@
 # Mudanças
 
+## 2.1.7
+- Conversas de propostas visíveis para os dois lados: o app passa a ler também os relays de mensagens da própria conta (kind 10050), que é onde outros apps e o Equinox entregam DMs. Antes, respostas entregues só ali não apareciam. As conversas se atualizam sozinhas a cada 20 s enquanto estão abertas.
+- Em Propostas, um aviso oferece "Ativar recebimento de mensagens", que publica os relays de mensagens da conta quando ela ainda não os tem.
+- Com o Amber, as mensagens (que pedem aprovação) são abertas quando você toca em "Ler mensagens com o Amber" ou em "Atualizar" na conversa.
+- Cobrança como no Amethyst: quem recebeu a proposta digita o valor (e uma observação) e o Equinox cria uma fatura Lightning (BOLT-11) no endereço Lightning dela, enviada na conversa. Quem foi cobrado vê "⚡ Pagar N sats" (carteira conectada ou carteira do aparelho) e "Copiar fatura"; outros apps também reconhecem a fatura no texto. Quem cobrou vê "Pago" quando o serviço da carteira confirma o pagamento.
+
 ## 2.1.6
 - Publicação: a descrição aparece reduzida a 5 linhas; "Ler mais" mostra o texto inteiro e "Ler menos" volta a recolher (o botão só aparece se o texto passar de 5 linhas).
 - Novo botão "🤝 Propor", logo abaixo de "Engajar", na publicação e no perfil do usuário. Abre uma área de escrita para enviar uma proposta por mensagem privada (DM), com a opção de mandar um zap junto. Na publicação, o título aparece marcado como "Conteúdo base" acima da proposta, para quem envia e para quem recebe.

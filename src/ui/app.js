@@ -957,12 +957,26 @@ function paintNotes() {
     side.textContent = count ? String(count) : '';
   }
 }
+const dmInbox = new Map(); // conta -> { relays, at }
+/** Relays de mensagens (kind 10050) da conta; [] se ela não publicou. Guardado por uma hora. */
+async function ownDmRelays(pubkey, fresh = false) {
+  const known = dmInbox.get(pubkey);
+  if (known && !fresh && Date.now() - known.at < 3600000) return known.relays;
+  const listed = await pool.querySync(readRelays(), { kinds: [DM_RELAYS_KIND], authors: [pubkey] }, { maxWait: 4000 }).catch(() => null);
+  if (!listed) return known?.relays || [];
+  const relays = dmRelaysFrom(listed, pubkey, []);
+  dmInbox.set(pubkey, { relays, at: Date.now() });
+  return relays;
+}
+
 async function refreshNotes() {
   const keys = (accounts?.accounts || []).map((account) => account.pubkey);
   if (!keys.length || notesFetching) return;
   notesFetching = true;
   try {
-    const events = await pool.querySync(readRelays(), noteFilter(keys), { maxWait: 6000 });
+    // As DMs chegam aos relays de mensagens da própria conta (kind 10050, NIP-17): lê-los também, senão respostas de outros apps se perdem.
+    const inboxes = await Promise.all(keys.map((key) => ownDmRelays(key)));
+    const events = await pool.querySync([...new Set([...readRelays(), ...inboxes.flat()])], noteFilter(keys), { maxWait: 6000 });
     for (const key of keys) {
       const mine = events.filter((ev) => ev.tags.some((tag) => tag[0] === 'p' && tag[1] === key));
       const known = noteEvents.get(key) || [];
@@ -1849,6 +1863,17 @@ const screens = {
     if (!state.fetched) { state.fetched = true; refreshNotes().then(() => { if (view() === state) render(); }); }
     const me = signer.pubkey;
     const reading = accounts.accounts.find((account) => account.pubkey === me)?.method === 'nsec';
+    if (state.inbox === undefined) { state.inbox = null; ownDmRelays(me, true).then((relays) => { state.inbox = relays; if (view() === state) render(); }); }
+    const inboxCard = state.inbox && state.inbox.length === 0 ? h('div', { class: 'inbox-card' },
+      h('p', null, t('You have not published where to receive private messages, so other apps may not know where to deliver answers.')),
+      h('button', { class: 'btn', type: 'button', onclick: async () => {
+        try { await publishDmInbox(); state.inbox = await ownDmRelays(signer.pubkey, true); toast(t('Message relays published.')); render(); } catch (error) { toast(error.message); }
+      } }, t('Enable receiving messages'))) : null;
+    const amberCard = reading ? null : h('div', { class: 'inbox-card' },
+      h('p', null, t('With Amber, each message asks for approval, so they are only opened when you ask.')),
+      h('button', { class: 'btn', type: 'button', onclick: async () => {
+        try { toast(t('{count} messages opened.', { count: await readWithAmber(me) })); render(); } catch (error) { toast(error.message); }
+      } }, t('Read messages with Amber')));
     const rows = threadsOf(proposalMessages(me), me).map((thread) => {
       const name = h('strong', null, displayName(profiles.peek(thread.peer) || {}, thread.peer));
       profiles.get(thread.peer).then((meta) => { name.textContent = displayName(meta, thread.peer); });
@@ -1862,7 +1887,7 @@ const screens = {
     });
     return h('div', null, header(t('Proposals')),
       h('p', { class: 'muted' }, t('Private proposals, answers and payment requests.')),
-      reading ? null : h('p', { class: 'muted' }, t('With Amber, only proposals sent in this session appear here. Use an nsec account to read the whole conversation.')),
+      inboxCard, amberCard,
       rows.length ? h('div', { class: 'proposal-list' }, rows) : h('p', { class: 'muted' }, t('No proposals yet.')));
   },
 
@@ -1871,6 +1896,13 @@ const screens = {
     if (!signer) return h('div', null, header(t('Proposal')), h('p', { class: 'muted' }, t('Sign in to send a proposal.')));
     if (!state.fetched) { state.fetched = true; refreshNotes().then(() => { if (view() === state) render(); }); }
     const me = signer.pubkey;
+    // Mensagens novas chegam sozinhas: confere os relays a cada 20 s, sem apagar o que a pessoa está digitando.
+    state.poll ||= setInterval(async () => {
+      if (view() !== state) { clearInterval(state.poll); return; }
+      const typing = [...document.querySelectorAll('.reply-form textarea, .billing-form input')].some((field) => field.value);
+      await refreshNotes();
+      if (view() === state && !typing) render();
+    }, 20000);
     const thread = threadsOf(proposalMessages(me), me).find((x) => x.root === state.root);
     const peer = thread?.peer || state.peer;
     const base = thread?.base || null;
@@ -1885,18 +1917,27 @@ const screens = {
       parts.push(h('small', { class: 'muted' }, when(message.at)));
       if (message.type === 'invoice') {
         if (paidRequests.has(message.id)) parts.push(h('span', { class: 'paid' }, `✓ ${t('Paid')}`));
-        else if (mine) parts.push(h('small', { class: 'muted' }, t('Waiting for payment')));
+        else if (mine) {
+          parts.push(h('small', { class: 'muted' }, t('Waiting for payment')));
+          if (invoiceVerify[message.id]) checkSettled(message.id).then((settled) => { if (settled && view() === state) render(); });
+        }
         else {
           const pay = h('button', { class: 'btn primary', type: 'button', onclick: async () => {
             pay.disabled = true;
             try {
-              const target = lightningTarget(await profiles.get(message.from));
-              if (!target) throw new Error(t('This profile has no Lightning address, so no zap can be sent.'));
-              const paid = await payTarget({ target, pubkey: message.from, event: baseItem(base)?.event || null, sats: message.sats, say: (line) => { status.textContent = line; } });
+              let paid;
+              if (message.bolt11) paid = await payBolt11(message.bolt11, message.sats, (line) => { status.textContent = line; });
+              else {
+                // Cobrança antiga (sem fatura): paga como zap para o endereço de quem cobrou.
+                const target = lightningTarget(await profiles.get(message.from));
+                if (!target) throw new Error(t('This profile has no Lightning address, so no zap can be sent.'));
+                paid = await payTarget({ target, pubkey: message.from, event: baseItem(base)?.event || null, sats: message.sats, say: (line) => { status.textContent = line; } });
+              }
               if (paid) { markPaid(message.id); render(); }
             } catch (error) { status.textContent = error.message; } finally { pay.disabled = false; }
           } }, `⚡ ${t('Pay {sats} sats', { sats: message.sats })}`);
           parts.push(h('div', { class: 'actions' }, pay,
+            message.bolt11 ? h('button', { class: 'btn ghost', type: 'button', onclick: () => copy(message.bolt11, t('Invoice copied.')) }, t('Copy invoice')) : null,
             h('button', { class: 'btn ghost', type: 'button', onclick: () => { markPaid(message.id); render(); } }, t('Mark as paid'))));
         }
       }
@@ -1923,18 +1964,26 @@ const screens = {
         if (!(value >= 1 && value <= MAX_REQUEST_SATS)) { toast(t('Choose an amount first.')); return; }
         send.disabled = true;
         try {
-          if (!(await ownLightningTarget())) throw new Error(t('Add a Lightning address to your profile to request payments.'));
-          await sendConversation({ to: peer, type: 'invoice', root: state.root, base, sats: value, text: note.value });
+          const target = await ownLightningTarget();
+          if (!target) throw new Error(t('Add a Lightning address to your profile to request payments.'));
+          const { bolt11, verify } = await createBillingInvoice(target, value, note.value.trim());
+          const sent = await sendConversation({ to: peer, type: 'invoice', root: state.root, base, sats: value, text: note.value, bolt11 });
+          if (verify) rememberVerify(sent.id, verify);
           toast(t('Payment request sent.'));
           render();
         } catch (error) { toast(error.message); send.disabled = false; }
-      } }, h('h3', null, `💸 ${t('Request payment')}`), h('p', { class: 'muted' }, t('The other person pays by zap to your Lightning address.')), sats, note, send);
+      } }, h('h3', null, `💸 ${t('Request payment')}`), h('p', { class: 'muted' }, t('An invoice is created at your Lightning address and sent in the chat; the other person pays it with a wallet.')), sats, note, send);
     }
     const who = h('button', { type: 'button', class: 'proposal-peer', onclick: () => openUser(peer) }, authorAvatar(peer, 'small'),
       h('strong', null, displayName(profiles.peek(peer) || {}, peer)));
     profiles.get(peer).then((meta) => { const strong = who.querySelector('strong'); if (strong) strong.textContent = displayName(meta, peer); });
     const top = header(t('Proposal'));
-    top.append(h('button', { type: 'button', class: 'btn small', onclick: async () => { await refreshNotes(); if (view() === state) render(); } }, t('Refresh')));
+    top.append(h('button', { type: 'button', class: 'btn small', onclick: async () => {
+      await refreshNotes();
+      // Com o Amber, atualizar também abre as mensagens novas (o que pede aprovação).
+      if (accounts.accounts.find((a) => a.pubkey === me)?.method !== 'nsec') await readWithAmber(me).catch(() => 0);
+      if (view() === state) render();
+    } }, t('Refresh')));
     return h('div', null, top, who, baseCard(base),
       thread ? h('div', { class: 'bubbles' }, thread.messages.map(bubble)) : h('p', { class: 'muted' }, t('Nothing here yet. If you just sent it, it may take a moment to appear.')),
       status, reply, billing);
@@ -2347,17 +2396,18 @@ function baseLink(base) {
 const baseItem = (base) => (base ? (base.address && catalog.items.get(base.address)) || (base.id && [...catalog.items.values()].find((i) => i.id === base.id)) || null : null);
 
 /** Envia uma mensagem da conversa (proposta, resposta ou cobrança) por DM e guarda uma cópia para quem enviou. */
-async function sendConversation({ to, text, type, root = '', base = null, sats = 0, zap = 0 }) {
+async function sendConversation({ to, text, type, root = '', base = null, sats = 0, zap = 0, bolt11 = '' }) {
   if (!signer) throw new Error(t('Sign in with nsec or Amber to send a message.'));
   const body = String(text || '').trim();
   if (type !== 'invoice' && !body) throw new Error(t('Write a message first.'));
   if (type === 'invoice' && !(Number.isInteger(sats) && sats >= 1 && sats <= MAX_REQUEST_SATS)) throw new Error(t('Choose an amount first.'));
-  const extra = type === 'invoice' ? `💸 ${t('Payment request')}: ${sats} sats` : zap ? `⚡ ${zap} sats` : '';
+  // A fatura vai em linha própria, como nos outros apps (Amethyst etc.), que a reconhecem e mostram "pagar".
+  const extra = type === 'invoice' ? `💸 ${t('Payment request')}: ${sats} sats${bolt11 ? `\n${bolt11}` : ''}` : zap ? `⚡ ${zap} sats` : '';
   const content = proposalContent({ text: body, title: base?.title || t('Proposal'), link: baseLink(base), extra });
-  const sent = await buildDirectMessages({ signer, to, text: content, tags: proposalTags({ type, root, base, sats, zap }), now: now() });
+  const sent = await buildDirectMessages({ signer, to, text: content, tags: proposalTags({ type, root, base, sats, zap, bolt11 }), now: now() });
   const results = await Promise.allSettled(pool.publish(await dmRelaysOf(to), sent.wrap, { maxWait: 8000 }));
   if (!results.some((r) => r.status === 'fulfilled' && !/^(connection failure|connection skipped|duplicate url)/.test(r.value))) throw new Error(t('No relay accepted the message. Try again.'));
-  if (sent.copy) pool.publish([...new Set([...settings.relays, ...DEFAULT_RELAYS.slice(0, 3)])], sent.copy, { maxWait: 8000 }).forEach((attempt) => attempt.catch(() => {}));
+  if (sent.copy) pool.publish([...new Set([...settings.relays, ...DEFAULT_RELAYS.slice(0, 3), ...(await ownDmRelays(signer.pubkey))])], sent.copy, { maxWait: 8000 }).forEach((attempt) => attempt.catch(() => {}));
   const message = parseProposal({ from: signer.pubkey, at: sent.rumor.created_at, rid: sent.id, tags: sent.rumor.tags, body: content, to });
   proposalLocal.set(signer.pubkey, [...(proposalLocal.get(signer.pubkey) || []), message]);
   return message;
@@ -2371,6 +2421,70 @@ async function ownLightningTarget() {
   const latest = latestEvent(events);
   if (latest) profiles.add(latest);
   return lightningTarget(await profiles.get(signer.pubkey));
+}
+
+/** Com o Amber cada mensagem pede aprovação, então só se abre quando a pessoa pede: as mais recentes ainda fechadas. */
+async function readWithAmber(pubkey, limit = 30) {
+  const account = accounts.accounts.find((a) => a.pubkey === pubkey);
+  if (!account || account.method === 'nsec') return 0;
+  const reader = signerFor(account);
+  let opened = 0;
+  const pending = (noteEvents.get(pubkey) || []).filter((ev) => ev.kind === 1059 && !unwrapped.has(ev.id)).sort((a, b) => b.created_at - a.created_at).slice(0, limit);
+  for (const wrap of pending) {
+    const result = await unwrapGift(wrap, reader);
+    if (!result) break; // recusou ou o Amber não respondeu: para, sem guardar como ilegível
+    unwrapped.set(wrap.id, result);
+    opened += 1;
+  }
+  return opened;
+}
+
+/** Publica os relays de mensagens da conta (kind 10050), para outros apps saberem onde entregar as respostas. */
+async function publishDmInbox() {
+  const relays = [...new Set([...settings.relays.slice(0, 3), ...DEFAULT_RELAYS.slice(0, 2)])].slice(0, 4);
+  await publish({ kind: DM_RELAYS_KIND, created_at: now(), tags: relays.map((url) => ['relay', url]), content: '' });
+  dmInbox.delete(signer.pubkey);
+  return relays;
+}
+
+/** Fatura BOLT-11 de `sats`, gerada no endereço Lightning de quem cobra (sem zap), como no Amethyst. */
+async function createBillingInvoice(target, sats, comment) {
+  let verify = '';
+  try {
+    const params = await fetchPayParams(target, bridge.lnurlFetch);
+    const bolt11 = await requestInvoice({ params, sats, comment, fetchFn: bridge.lnurlFetch, onReply: (data) => { verify = safeHttpsUrl(data?.verify)?.href || ''; } });
+    return { bolt11, verify };
+  } catch (error) {
+    throw error instanceof TypeError ? new Error(t('Could not create the invoice. Check your Lightning address and try again.')) : error;
+  }
+}
+
+/** Paga uma fatura: pela carteira conectada (true), ou abre na carteira do aparelho / copia (false). */
+async function payBolt11(invoice, sats, say) {
+  const connection = nwcConnection();
+  if (connection) {
+    say(t('Paying with your connected wallet…'));
+    await payWithNwc({ connection, invoice, pool });
+    say(`⚡ ${t('Paid! {sats} sats sent.', { sats })}`);
+    return true;
+  }
+  if (bridge.openLightning(invoice)) { say(t('Invoice opened in your wallet. Confirm the payment there.')); return false; }
+  await copy(invoice, t('No Lightning wallet found. Invoice copied.'));
+  say(t('No wallet opened. The invoice was copied: paste it in your wallet.'));
+  return false;
+}
+
+// Para quem cobrou: o serviço da carteira diz (LUD-21) se a fatura já foi paga.
+const invoiceVerify = load('invoiceVerify', {});
+const rememberVerify = (id, url) => { invoiceVerify[id] = url; const keep = Object.entries(invoiceVerify).slice(-100); for (const key of Object.keys(invoiceVerify)) delete invoiceVerify[key]; Object.assign(invoiceVerify, Object.fromEntries(keep)); save('invoiceVerify', invoiceVerify); };
+async function checkSettled(id) {
+  const url = invoiceVerify[id];
+  if (!url || paidRequests.has(id)) return false;
+  try {
+    const data = await (await bridge.lnurlFetch(url, { headers: { accept: 'application/json' } })).json();
+    if (data?.settled === true) { markPaid(id); return true; }
+  } catch { /* sem resposta agora */ }
+  return false;
 }
 
 /** O título que motivou a proposta, como cartão marcado acima do texto. */

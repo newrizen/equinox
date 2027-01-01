@@ -414,3 +414,4 @@ body.pip .to-top { display:none; }
 .bubble .paid { color:#4cc38a; font-weight:600; }
 .reply-form, .billing-form { display:grid; gap:8px; margin:12px 0; }
 .billing-form { padding:10px 12px; border:1px solid var(--line); border-radius:12px; background:var(--panel); }
+.inbox-card { margin:10px 0; padding:10px 12px; border:1px solid var(--line); border-radius:12px; background:var(--panel); display:grid; gap:8px; }

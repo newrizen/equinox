@@ -91,3 +91,13 @@ test('proposta: cobrança sem valor válido ou resposta sem raiz são ignoradas'
   assert.equal(parseProposal({ ...ok, tags: [['equinox', 'reply']] }), null);
   assert.equal(parseProposal({ ...ok, tags: [['p', 'c'.repeat(64)]] }), null);
 });
+
+test('cobrança com fatura BOLT-11: vale só se o valor da fatura for o cobrado', () => {
+  const ok = { from: 'a'.repeat(64), at: 1, rid: 'b'.repeat(64), body: 'x', to: 'c'.repeat(64) };
+  const tags = (amount, bolt11) => [['equinox', 'invoice'], ['e', 'd'.repeat(64), '', 'root'], ['amount', amount], ['bolt11', bolt11]];
+  const invoice = 'lnbc5000n1' + 'q'.repeat(60);
+  assert.equal(parseProposal({ ...ok, tags: tags('500', invoice) }).bolt11, invoice);
+  assert.equal(parseProposal({ ...ok, tags: tags('600', invoice) }).bolt11, '', 'valor diferente do cobrado');
+  assert.equal(parseProposal({ ...ok, tags: tags('500', 'não é fatura') }).bolt11, '');
+  assert.deepEqual(proposalTags({ type: 'invoice', root: 'd'.repeat(64), sats: 500, bolt11: invoice }).slice(-2), [['amount', '500'], ['bolt11', invoice]]);
+});
