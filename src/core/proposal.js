@@ -3,7 +3,7 @@
 import { invoiceMsats } from './lightning.js';
 
 export const PROPOSAL_MAX = 3000;
-export const PROPOSAL_TYPES = ['proposal', 'reply', 'invoice'];
+export const PROPOSAL_TYPES = ['proposal', 'reply', 'invoice', 'decline'];
 export const MAX_REQUEST_SATS = 100_000_000;
 const HEX = /^[0-9a-f]{64}$/;
 const MARK = '🤝 ';
@@ -11,7 +11,7 @@ const MARK = '🤝 ';
 const first = (tags, name, marker) => (tags || []).find((tag) => tag[0] === name && tag[1] && (marker === undefined || tag[3] === marker));
 
 /** Etiquetas da mensagem. `base` é o título que motivou a proposta ({address, id, title}); `root` liga respostas à proposta. */
-export function proposalTags({ type, root = '', base = null, sats = 0, zap = 0, bolt11 = '' }) {
+export function proposalTags({ type, root = '', base = null, sats = 0, zap = 0, bolt11 = '', target = '' }) {
   if (!PROPOSAL_TYPES.includes(type)) throw new Error('type');
   const tags = [['equinox', type]];
   if (root) tags.push(['e', root, '', 'root']);
@@ -20,6 +20,8 @@ export function proposalTags({ type, root = '', base = null, sats = 0, zap = 0, 
   if (base?.title) tags.push(['title', String(base.title).slice(0, 200)]);
   if (type === 'invoice') tags.push(['amount', String(sats)]);
   if (type === 'invoice' && bolt11) tags.push(['bolt11', bolt11]);
+  // Recusar aponta para a fatura que cancela.
+  if (type === 'decline' && HEX.test(target)) tags.push(['e', target, '', 'invoice']);
   if (zap > 0) tags.push(['zap', String(Math.floor(zap))]);
   return tags;
 }
@@ -44,10 +46,12 @@ export function parseProposal(opened) {
   if (!mark || !PROPOSAL_TYPES.includes(mark[1]) || !HEX.test(opened.rid || '') || !HEX.test(opened.from || '')) return null;
   const type = mark[1];
   const root = first(tags, 'e', 'root')?.[1];
+  const target = first(tags, 'e', 'invoice')?.[1] || '';
   const sats = Number(first(tags, 'amount')?.[1]);
   const zap = Number(first(tags, 'zap')?.[1]);
   if (type === 'invoice' && !(Number.isInteger(sats) && sats >= 1 && sats <= MAX_REQUEST_SATS)) return null;
   if (type !== 'proposal' && !HEX.test(root || '')) return null;
+  if (type === 'decline' && !HEX.test(target)) return null;
   // A fatura BOLT-11 (como no Amethyst) só vale se o valor dela for o cobrado.
   const bolt11 = String(first(tags, 'bolt11')?.[1] || '').trim();
   const invoice = type === 'invoice' && /^ln(bc|tb|bcrt|tbs)[0-9]*[munp]?1[0-9a-z]{40,}$/i.test(bolt11) && invoiceMsats(bolt11) === sats * 1000 ? bolt11 : '';
@@ -58,6 +62,7 @@ export function parseProposal(opened) {
     type, id: opened.rid, root: type === 'proposal' ? opened.rid : root,
     from: opened.from, to: first(tags, 'p')?.[1] || '', at: opened.at,
     base: address || HEX.test(id) || title ? { address, id: HEX.test(id) ? id : '', title } : null,
+    target: type === 'decline' ? target : '',
     sats: type === 'invoice' ? sats : 0, bolt11: invoice, zap: Number.isInteger(zap) && zap > 0 ? zap : 0,
     text: bodyOf(opened.body),
   };

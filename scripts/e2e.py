@@ -1140,7 +1140,9 @@ with sync_playwright() as p:
     page.get_by_label("Sua resposta").fill("Aguardo o retorno.")
     page.get_by_role("button", name="Enviar resposta").click()
     expect(page.locator(".bubble.mine")).to_have_count(2)
-    expect(page.get_by_role("button", name="Cobrar", exact=True)).to_have_count(0)   # quem propôs não cobra
+    expect(page.get_by_label("Enviar uma fatura")).to_have_count(0)   # quem propôs não cobra
+    expect(page.locator(".bubble.mine.tail-end")).to_have_count(1)    # pontinha só no último balão da sequência
+    expect(page.locator(".bubble.mine").last).to_have_class(re.compile(r"tail-end"))
     ok("propor: DM com conteúdo base, cópia para quem enviou e resposta")
     incoming = node("proposalfor", fx["second"]["pubkey"], fx["second"]["nsec"])
     injected.extend([incoming["wrap"], incoming["invoice"], incoming["profile"]])
@@ -1160,19 +1162,37 @@ with sync_playwright() as p:
     page.get_by_role("button", name="Copiar fatura").click()
     expect(page.locator("#toast")).to_have_text("Fatura copiada.")
     before = wraps_now()
-    page.get_by_label("Valor (sats)").fill("2100"); page.get_by_label("Observação (opcional)").fill("Pelo trabalho")
-    page.get_by_role("button", name="Cobrar", exact=True).click()
+    expect(page.get_by_label("Valor (sats)")).to_be_hidden()
+    page.get_by_label("Enviar uma fatura").check()
+    page.get_by_label("Valor (sats)").fill("2100"); page.get_by_label("Sua resposta").fill("Pelo trabalho")
+    page.get_by_role("button", name="Enviar fatura", exact=True).click()
     expect(page.locator(".bubble.mine", has_text=re.compile(r"2[.,]?100 sats"))).to_be_visible()
     mine_invoice = [e for e in published if e["kind"] == 1059][-1]
     asked_invoice = lnurl_calls[-1]
     assert asked_invoice["amount"] == ["2100000"] and "nostr" not in asked_invoice, "fatura comum, não zap"
     expect(page.get_by_role("button", name="Copiar fatura")).to_have_count(1)   # só a recebida; a minha fica aguardando
     expect(page.get_by_text("Aguardando pagamento")).to_be_visible()
+    expect(page.get_by_text("💸")).to_have_count(0)
+    expect(page.locator(".bubble", has_text="Pedido: 500 sats")).to_be_visible()
+    expect(page.get_by_role("button", name="Marcar como pago")).to_have_count(0)
     page.wait_for_timeout(600)
     assert wraps_now() == before + 2
     page.get_by_label("Sua resposta").fill("Combinado, aguardo o zap."); page.get_by_role("button", name="Enviar resposta").click()
     expect(page.locator(".bubble.mine")).to_have_count(2)
-    ok("propor: proposta recebida com conteúdo base, resposta e cobrança em zap")
+    assert page.locator(".bubble.theirs.tail-start").count() >= 1, "pontinha no primeiro balão do outro"
+    # Recusar: cancela a fatura recebida, centralizado, e some o pagar.
+    recuse = page.get_by_role("button", name="Recusar")
+    expect(recuse).to_have_count(1)
+    assert page.locator(".decline-row").evaluate("el => getComputedStyle(el).justifyContent") == "center"
+    before = wraps_now()
+    recuse.click()
+    expect(page.get_by_text("✕ Fatura cancelada")).to_be_visible()
+    expect(page.get_by_role("button", name="Pagar 500 sats")).to_have_count(0)
+    expect(page.get_by_role("button", name="Recusar")).to_have_count(0)
+    expect(page.locator(".bubble.mine")).to_have_count(2)   # a recusa não vira balão
+    page.wait_for_timeout(600)
+    assert wraps_now() == before + 2, "recusa enviada ao outro e cópia"
+    ok("propor: proposta recebida com conteúdo base, resposta, cobrança em zap e fatura recusada")
     # Lista de conversas (as duas) e aviso para publicar onde receber mensagens (kind 10050).
     page.evaluate("window.__equinoxBack()")
     page.get_by_role("button", name="🤝 Propostas").click()

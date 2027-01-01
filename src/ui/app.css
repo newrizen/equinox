@@ -407,11 +407,20 @@ body.pip .to-top { display:none; }
 .proposal-info { display:flex; flex-direction:column; flex:1; min-width:0; overflow-wrap:anywhere; }
 .proposal-peer { display:flex; align-items:center; gap:10px; background:none; border:0; padding:6px 0; }
 .bubbles { display:flex; flex-direction:column; gap:8px; margin:12px 0; }
-.bubble { max-width:88%; padding:8px 12px; border-radius:14px; border:1px solid var(--line); background:var(--panel); overflow-wrap:anywhere; }
+.bubble { --tail:var(--panel); position:relative; max-width:88%; padding:8px 12px; border-radius:14px; background:var(--panel); overflow-wrap:anywhere; }
 .bubble p { margin:4px 0; white-space:pre-wrap; }
-.bubble.mine { align-self:flex-end; border-color:var(--dusk); }
+.bubble.mine { --tail:#2a2656; align-self:flex-end; background:var(--tail); }
+.bubble.tail-end { margin-bottom:10px; border-bottom-right-radius:0; }
+.bubble.tail-start { margin-top:10px; border-top-left-radius:0; }
+.bubble.tail-end::after, .bubble.tail-start::before { content:''; position:absolute; width:0; height:0; border:0 solid transparent; }
+/* Pontinha \| abaixo do canto inferior direito do último balão de quem escreve. */
+.bubble.tail-end::after { right:0; top:100%; border-top:10px solid var(--tail); border-left:10px solid transparent; }
+/* Pontinha |\ acima do canto superior esquerdo do primeiro balão do outro. */
+.bubble.tail-start::before { left:0; bottom:100%; border-bottom:10px solid var(--tail); border-right:10px solid transparent; }
 .bubble.theirs { align-self:flex-start; }
 .bubble .paid { color:#4cc38a; font-weight:600; }
-.reply-form, .billing-form { display:grid; gap:8px; margin:12px 0; }
-.billing-form { padding:10px 12px; border:1px solid var(--line); border-radius:12px; background:var(--panel); }
+.bubble .canceled { color:var(--muted); font-weight:600; }
+.decline-row { display:flex; justify-content:center; margin-top:8px; }
+.reply-form { display:grid; gap:8px; margin:12px 0; }
+.reply-form .check { margin:0; }
 .inbox-card { margin:10px 0; padding:10px 12px; border:1px solid var(--line); border-radius:12px; background:var(--panel); display:grid; gap:8px; }

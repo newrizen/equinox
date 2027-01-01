@@ -101,3 +101,13 @@ test('cobrança com fatura BOLT-11: vale só se o valor da fatura for o cobrado'
   assert.equal(parseProposal({ ...ok, tags: tags('500', 'não é fatura') }).bolt11, '');
   assert.deepEqual(proposalTags({ type: 'invoice', root: 'd'.repeat(64), sats: 500, bolt11: invoice }).slice(-2), [['amount', '500'], ['bolt11', invoice]]);
 });
+
+test('recusar fatura: a mensagem aponta a fatura cancelada', () => {
+  const ok = { from: 'a'.repeat(64), at: 1, rid: 'b'.repeat(64), body: '✕', to: 'c'.repeat(64) };
+  const tags = proposalTags({ type: 'decline', root: 'd'.repeat(64), target: 'e'.repeat(64) });
+  assert.deepEqual(tags.slice(-1), [['e', 'e'.repeat(64), '', 'invoice']]);
+  const parsed = parseProposal({ ...ok, tags });
+  assert.equal(parsed.type, 'decline');
+  assert.equal(parsed.target, 'e'.repeat(64));
+  assert.equal(parseProposal({ ...ok, tags: [['equinox', 'decline'], ['e', 'd'.repeat(64), '', 'root']] }), null, 'sem fatura alvo');
+});

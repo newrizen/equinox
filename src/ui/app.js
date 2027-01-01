@@ -1613,7 +1613,7 @@ const screens = {
         repost: () => [who, ` ${t('boosted')} ${title}`],
         zap: () => [who, ` ⚡ ${t('sent')} ${note.sats.toLocaleString(uiLanguage())} sats — ${title}`],
         message: () => (note.proposal
-          ? [who, ` 🤝 ${t({ proposal: 'sent you a proposal', reply: 'answered a proposal', invoice: 'sent you a payment request' }[note.proposal.type])}${note.proposal.sats ? ` · ${note.proposal.sats.toLocaleString(uiLanguage())} sats` : ''}`]
+          ? [who, ` 🤝 ${t({ proposal: 'sent you a proposal', reply: 'answered a proposal', invoice: 'sent you a payment request', decline: 'declined a payment request' }[note.proposal.type])}${note.proposal.sats ? ` · ${note.proposal.sats.toLocaleString(uiLanguage())} sats` : ''}`]
           : note.from ? [who, ` ${t('sent you a private message')}`] : [t('New private message')]),
       }[note.type]();
       const body = h('span', { class: 'note-body' }, h('span', null, ...line),
@@ -1878,7 +1878,7 @@ const screens = {
       const name = h('strong', null, displayName(profiles.peek(thread.peer) || {}, thread.peer));
       profiles.get(thread.peer).then((meta) => { name.textContent = displayName(meta, thread.peer); });
       const last = thread.last;
-      const said = last.type === 'invoice' ? `💸 ${last.sats.toLocaleString(uiLanguage())} sats` : last.text;
+      const said = last.type === 'invoice' ? `${t('Request')}: ${last.sats.toLocaleString(uiLanguage())} sats` : last.type === 'decline' ? `✕ ${t('Invoice canceled')}` : last.text;
       return h('button', { type: 'button', class: 'proposal-row', onclick: () => go('proposal', { root: thread.root, peer: thread.peer }) },
         authorAvatar(thread.peer, 'small'),
         h('span', { class: 'proposal-info' }, name,
@@ -1899,7 +1899,7 @@ const screens = {
     // Mensagens novas chegam sozinhas: confere os relays a cada 20 s, sem apagar o que a pessoa está digitando.
     state.poll ||= setInterval(async () => {
       if (view() !== state) { clearInterval(state.poll); return; }
-      const typing = [...document.querySelectorAll('.reply-form textarea, .billing-form input')].some((field) => field.value);
+      const typing = [...document.querySelectorAll('.reply-form textarea, .reply-form input[type=number]')].some((field) => field.value);
       await refreshNotes();
       if (view() === state && !typing) render();
     }, 20000);
@@ -1908,15 +1908,22 @@ const screens = {
     const base = thread?.base || null;
     const status = h('p', { class: 'muted', role: 'status' });
     const when = (at) => new Date(at * 1000).toLocaleString(uiLanguage() === 'pt' ? 'pt-BR' : uiLanguage(), { dateStyle: 'short', timeStyle: 'short' });
-    const bubble = (message) => {
+    // Fatura cancelada: quem recebeu o pedido a recusou (a recusa de quem cobrou não vale).
+    const issuers = new Map((thread?.messages || []).filter((m) => m.type === 'invoice').map((m) => [m.id, m.from]));
+    const canceled = new Set((thread?.messages || []).filter((m) => m.type === 'decline' && issuers.has(m.target) && issuers.get(m.target) !== m.from).map((m) => m.target));
+    const visible = (thread?.messages || []).filter((m) => m.type !== 'decline');
+    const bubble = (message, index) => {
       const mine = message.from === me;
+      // Uma pontinha no último balão de uma sequência de quem escreve e no primeiro da sequência do outro.
+      const tail = mine ? (visible[index + 1]?.from !== me ? ' tail-end' : '') : (visible[index - 1]?.from === message.from ? '' : ' tail-start');
       const parts = [];
-      if (message.type === 'invoice') parts.push(h('strong', null, `💸 ${t('Payment request')}: ${message.sats.toLocaleString(uiLanguage())} sats`));
+      if (message.type === 'invoice') parts.push(h('strong', null, `${t('Request')}: ${message.sats.toLocaleString(uiLanguage())} sats`));
       else if (message.zap) parts.push(h('small', { class: 'muted' }, `⚡ ${t('Zap sent along')}: ${message.zap.toLocaleString(uiLanguage())} sats`));
       if (message.text) parts.push(h('p', null, rich(message.text)));
       parts.push(h('small', { class: 'muted' }, when(message.at)));
       if (message.type === 'invoice') {
         if (paidRequests.has(message.id)) parts.push(h('span', { class: 'paid' }, `✓ ${t('Paid')}`));
+        else if (canceled.has(message.id)) parts.push(h('span', { class: 'canceled' }, `✕ ${t('Invoice canceled')}`));
         else if (mine) {
           parts.push(h('small', { class: 'muted' }, t('Waiting for payment')));
           if (invoiceVerify[message.id]) checkSettled(message.id).then((settled) => { if (settled && view() === state) render(); });
@@ -1938,42 +1945,46 @@ const screens = {
           } }, `⚡ ${t('Pay {sats} sats', { sats: message.sats })}`);
           parts.push(h('div', { class: 'actions' }, pay,
             message.bolt11 ? h('button', { class: 'btn ghost', type: 'button', onclick: () => copy(message.bolt11, t('Invoice copied.')) }, t('Copy invoice')) : null,
-            h('button', { class: 'btn ghost', type: 'button', onclick: () => { markPaid(message.id); render(); } }, t('Mark as paid'))));
+            ));
+          parts.push(h('div', { class: 'decline-row' }, h('button', { class: 'btn ghost', type: 'button', onclick: async (e) => {
+            e.currentTarget.disabled = true;
+            try { await sendConversation({ to: peer, type: 'decline', root: state.root, base, target: message.id }); render(); } catch (error) { status.textContent = error.message; e.currentTarget.disabled = false; }
+          } }, t('Decline'))));
         }
       }
-      return h('div', { class: `bubble ${mine ? 'mine' : 'theirs'}` }, parts);
+      return h('div', { class: `bubble ${mine ? 'mine' : 'theirs'}${tail}` }, parts);
     };
     const replyText = h('textarea', { rows: '3', maxlength: String(PROPOSAL_MAX), 'aria-label': t('Your reply'), placeholder: t('Write your reply') });
     const replySend = h('button', { class: 'btn primary', type: 'submit' }, t('Send reply'));
+    // Quem recebeu a proposta pode, marcando a caixa, mandar o texto como uma fatura (paga como zap).
+    const canBill = Boolean(thread?.initiator && thread.initiator !== me);
+    const amount = h('input', { type: 'number', inputmode: 'numeric', min: '1', step: '1', 'aria-label': t('Amount (sats)'), placeholder: t('Amount (sats)') });
+    const amountRow = h('div', { hidden: true }, amount, h('p', { class: 'muted' }, t('An invoice is created at your Lightning address and sent in the chat; the other person pays it with a wallet.')));
+    const billBox = h('input', { type: 'checkbox', onchange: () => {
+      amountRow.hidden = !billBox.checked;
+      replySend.textContent = billBox.checked ? t('Send invoice') : t('Send reply');
+    } });
     const reply = h('form', { class: 'reply-form', onsubmit: async (e) => {
       e.preventDefault();
-      if (!replyText.value.trim()) { toast(t('Write a message first.')); return; }
+      const invoice = canBill && billBox.checked;
+      const value = Math.floor(Number(amount.value));
+      if (invoice && !(value >= 1 && value <= MAX_REQUEST_SATS)) { toast(t('Choose an amount first.')); return; }
+      if (!invoice && !replyText.value.trim()) { toast(t('Write a message first.')); return; }
       replySend.disabled = true;
-      try { await sendConversation({ to: peer, type: 'reply', root: state.root, base, text: replyText.value }); render(); }
-      catch (error) { toast(error.message); replySend.disabled = false; }
-    } }, replyText, replySend);
-    // Quem recebeu a proposta pode cobrar um valor, pago como zap.
-    let billing = null;
-    if (thread?.initiator && thread.initiator !== me) {
-      const sats = h('input', { type: 'number', inputmode: 'numeric', min: '1', step: '1', 'aria-label': t('Amount (sats)'), placeholder: t('Amount (sats)') });
-      const note = h('input', { type: 'text', maxlength: '300', 'aria-label': t('Note (optional)'), placeholder: t('Note (optional)') });
-      const send = h('button', { class: 'btn', type: 'submit' }, t('Request payment'));
-      billing = h('form', { class: 'billing-form', onsubmit: async (e) => {
-        e.preventDefault();
-        const value = Math.floor(Number(sats.value));
-        if (!(value >= 1 && value <= MAX_REQUEST_SATS)) { toast(t('Choose an amount first.')); return; }
-        send.disabled = true;
-        try {
+      try {
+        if (!invoice) await sendConversation({ to: peer, type: 'reply', root: state.root, base, text: replyText.value });
+        else {
           const target = await ownLightningTarget();
           if (!target) throw new Error(t('Add a Lightning address to your profile to request payments.'));
-          const { bolt11, verify } = await createBillingInvoice(target, value, note.value.trim());
-          const sent = await sendConversation({ to: peer, type: 'invoice', root: state.root, base, sats: value, text: note.value, bolt11 });
+          const note = replyText.value.trim().slice(0, 300);
+          const { bolt11, verify } = await createBillingInvoice(target, value, note);
+          const sent = await sendConversation({ to: peer, type: 'invoice', root: state.root, base, sats: value, text: note, bolt11 });
           if (verify) rememberVerify(sent.id, verify);
           toast(t('Payment request sent.'));
-          render();
-        } catch (error) { toast(error.message); send.disabled = false; }
-      } }, h('h3', null, `💸 ${t('Request payment')}`), h('p', { class: 'muted' }, t('An invoice is created at your Lightning address and sent in the chat; the other person pays it with a wallet.')), sats, note, send);
-    }
+        }
+        render();
+      } catch (error) { toast(error.message); replySend.disabled = false; }
+    } }, replyText, canBill ? h('label', { class: 'check' }, billBox, h('span', null, t('Send an invoice'))) : null, canBill ? amountRow : null, replySend);
     const who = h('button', { type: 'button', class: 'proposal-peer', onclick: () => openUser(peer) }, authorAvatar(peer, 'small'),
       h('strong', null, displayName(profiles.peek(peer) || {}, peer)));
     profiles.get(peer).then((meta) => { const strong = who.querySelector('strong'); if (strong) strong.textContent = displayName(meta, peer); });
@@ -1985,8 +1996,8 @@ const screens = {
       if (view() === state) render();
     } }, t('Refresh')));
     return h('div', null, top, who, baseCard(base),
-      thread ? h('div', { class: 'bubbles' }, thread.messages.map(bubble)) : h('p', { class: 'muted' }, t('Nothing here yet. If you just sent it, it may take a moment to appear.')),
-      status, reply, billing);
+      thread ? h('div', { class: 'bubbles' }, visible.map(bubble)) : h('p', { class: 'muted' }, t('Nothing here yet. If you just sent it, it may take a moment to appear.')),
+      status, reply);
   },
 
   publish(state) {
@@ -2396,15 +2407,15 @@ function baseLink(base) {
 const baseItem = (base) => (base ? (base.address && catalog.items.get(base.address)) || (base.id && [...catalog.items.values()].find((i) => i.id === base.id)) || null : null);
 
 /** Envia uma mensagem da conversa (proposta, resposta ou cobrança) por DM e guarda uma cópia para quem enviou. */
-async function sendConversation({ to, text, type, root = '', base = null, sats = 0, zap = 0, bolt11 = '' }) {
+async function sendConversation({ to, text, type, root = '', base = null, sats = 0, zap = 0, bolt11 = '', target = '' }) {
   if (!signer) throw new Error(t('Sign in with nsec or Amber to send a message.'));
   const body = String(text || '').trim();
-  if (type !== 'invoice' && !body) throw new Error(t('Write a message first.'));
+  if (type !== 'invoice' && type !== 'decline' && !body) throw new Error(t('Write a message first.'));
   if (type === 'invoice' && !(Number.isInteger(sats) && sats >= 1 && sats <= MAX_REQUEST_SATS)) throw new Error(t('Choose an amount first.'));
   // A fatura vai em linha própria, como nos outros apps (Amethyst etc.), que a reconhecem e mostram "pagar".
-  const extra = type === 'invoice' ? `💸 ${t('Payment request')}: ${sats} sats${bolt11 ? `\n${bolt11}` : ''}` : zap ? `⚡ ${zap} sats` : '';
+  const extra = type === 'invoice' ? `${t('Request')}: ${sats} sats${bolt11 ? `\n${bolt11}` : ''}` : type === 'decline' ? `✕ ${t('Request declined')}` : zap ? `⚡ ${zap} sats` : '';
   const content = proposalContent({ text: body, title: base?.title || t('Proposal'), link: baseLink(base), extra });
-  const sent = await buildDirectMessages({ signer, to, text: content, tags: proposalTags({ type, root, base, sats, zap, bolt11 }), now: now() });
+  const sent = await buildDirectMessages({ signer, to, text: content, tags: proposalTags({ type, root, base, sats, zap, bolt11, target }), now: now() });
   const results = await Promise.allSettled(pool.publish(await dmRelaysOf(to), sent.wrap, { maxWait: 8000 }));
   if (!results.some((r) => r.status === 'fulfilled' && !/^(connection failure|connection skipped|duplicate url)/.test(r.value))) throw new Error(t('No relay accepted the message. Try again.'));
   if (sent.copy) pool.publish([...new Set([...settings.relays, ...DEFAULT_RELAYS.slice(0, 3), ...(await ownDmRelays(signer.pubkey))])], sent.copy, { maxWait: 8000 }).forEach((attempt) => attempt.catch(() => {}));

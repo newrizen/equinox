@@ -1,5 +1,10 @@
 # Mudanças
 
+## 2.1.8
+- Conversa de proposta com balões de fala: o último balão de uma sequência de quem escreve ganha uma pontinha embaixo, no canto direito, e o primeiro balão de uma sequência do outro ganha uma pontinha em cima, no canto esquerdo.
+- Para mandar uma fatura, quem recebeu a proposta marca a caixa "Enviar uma fatura" no mesmo campo de resposta (o texto vira a observação) e informa o valor. Saiu o formulário de cobrança separado.
+- A fatura recebida passa a mostrar "Pedido: N sats" (antes "💸 Cobrança"). O botão "Marcar como pago" foi trocado por "Recusar", centralizado: a fatura é cancelada e os dois lados veem "Fatura cancelada", sem botões de pagar.
+
 ## 2.1.7
 - Conversas de propostas visíveis para os dois lados: o app passa a ler também os relays de mensagens da própria conta (kind 10050), que é onde outros apps e o Equinox entregam DMs. Antes, respostas entregues só ali não apareciam. As conversas se atualizam sozinhas a cada 20 s enquanto estão abertas.
 - Em Propostas, um aviso oferece "Ativar recebimento de mensagens", que publica os relays de mensagens da conta quando ela ainda não os tem.
