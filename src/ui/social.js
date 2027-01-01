@@ -32,7 +32,7 @@ export function createSocial(item, ctx) {
   const postReactions = reactionBar(target, () => item.event);
   const zapBar = zapSection();
   const composer = commentForm(null);
-  const element = h('section', { class: 'social' }, postReactions.element, zapBar.element, heading, composer, status, list);
+  const element = h('section', { class: 'social' }, zapBar.propose, zapBar.element, postReactions.element, heading, composer, status, list);
 
   const deletions = () => [...events.values()].filter((ev) => ev.kind === 5);
   const liveEvents = () => {
@@ -132,13 +132,14 @@ export function createSocial(item, ctx) {
       panelSlot.append(parts.panel);
     }).catch(() => {});
     Promise.resolve(ctx.serviceKey?.()).then((key) => { serviceKey = key || ''; drawn = ''; render(); }).catch(() => {});
-    // "🤝 Propor" fica logo abaixo de Engajar.
+    // "🤝 Propor" fica acima de Engajar e de Reagir.
     const proposeSlot = h('div', { class: 'propose-slot' });
     Promise.resolve(ctx.proposal?.()).then((parts) => {
       if (alive && parts) proposeSlot.append(h('div', { class: 'propose' }, parts.button), parts.panel);
     }).catch(() => {});
     return {
-      element: h('div', { class: 'zaps-bar' }, h('div', { class: 'reaction-row zap-row' }, summary, slot), panelSlot, donors, proposeSlot),
+      propose: proposeSlot,
+      element: h('div', { class: 'zaps-bar' }, h('div', { class: 'reaction-row zap-row' }, summary, slot), panelSlot, donors),
       update(all) {
         const zaps = summarizeZaps(all.filter((ev) => ev.kind === ZAP_RECEIPT_KIND), target, { muted: ctx.muted, serviceKey });
         const signature = JSON.stringify([zaps.total, zaps.donors.map((d) => [d.pubkey, d.sats])]);

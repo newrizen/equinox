@@ -2,7 +2,7 @@
 import { h } from './dom.js';
 import { bridge } from './native.js';
 import { t } from '../core/i18n.js';
-import { tokenize, isImageLink, MAX_PEOPLE, MAX_TITLES } from '../core/richtext.js';
+import { tokenize, isImageLink, isVideoLink, MAX_PEOPLE, MAX_TITLES } from '../core/richtext.js';
 import { SHARE_LINK_BASE } from '../core/share.js';
 import * as nip19 from 'nostr-tools/nip19';
 
@@ -17,6 +17,11 @@ export function richText(text, ctx) {
   let images = 0;
   return tokenize(text).flatMap((piece) => {
     if (piece.type === 'text') return [piece.text];
+    // Nas propostas (`media`), o link continua visível e a imagem ou o vídeo abre logo abaixo dele.
+    if (piece.type === 'link' && ctx.media && images < MAX_IMAGES && (isImageLink(piece.href) || isVideoLink(piece.href))) {
+      images++;
+      return [link(piece), isImageLink(piece.href) ? picture(piece, true) : video(piece)];
+    }
     if (piece.type === 'link') return ctx.images && isImageLink(piece.href) && images++ < MAX_IMAGES ? [picture(piece)] : [link(piece)];
     if (piece.type === 'npub') return people++ < MAX_PEOPLE ? [mention(piece, ctx)] : [nip19.npubEncode(piece.pubkey)];
     return titles++ < MAX_TITLES ? [titleWindow(piece, ctx)] : [naddrPill(piece)];
@@ -25,12 +30,21 @@ export function richText(text, ctx) {
 
 const MAX_IMAGES = 8;
 /** Link de imagem na descrição: mostra a imagem (toque abre no navegador); se não carregar, volta a ser um link. */
-function picture(piece) {
+function picture(piece, keepLink = false) {
   const wrap = h('span', { class: 'desc-image' });
   const img = h('img', { src: piece.href, alt: '', loading: 'lazy', decoding: 'async', referrerpolicy: 'no-referrer',
     onclick: () => bridge.openExternal(piece.href) });
-  img.addEventListener('error', () => wrap.replaceChildren(link(piece)));
+  img.addEventListener('error', () => (keepLink ? wrap.remove() : wrap.replaceChildren(link(piece))));
   wrap.append(img);
+  return wrap;
+}
+
+/** Link de vídeo: player embaixo do link; se o vídeo não carregar, fica só o link. */
+function video(piece) {
+  const wrap = h('span', { class: 'desc-image' });
+  const player = h('video', { src: piece.href, controls: true, preload: 'metadata', playsinline: true });
+  player.addEventListener('error', () => wrap.remove());
+  wrap.append(player);
   return wrap;
 }
 

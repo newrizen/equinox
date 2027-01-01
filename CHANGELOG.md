@@ -1,5 +1,11 @@
 # Mudanças
 
+## 2.1.9
+- Na publicação, a ordem dos botões agora é "🤝 Propor", "Engajar" e "Reagir".
+- Nas propostas, links de imagem e de vídeo mostram o link e abrem o conteúdo logo abaixo dele.
+- Fatura: a data e a hora ficam na linha logo abaixo do pedido e a situação (aguardando, pago ou cancelado) sempre embaixo. Quando a fatura é recusada, quem a enviou vê "✕ Cancelado" em vermelho no lugar de "Aguardando pagamento"; "✕ Fatura cancelada" virou "✕ Cancelado", também em vermelho.
+- Em Ajustes, Conteúdo, Relays, Carteira Lightning e Receptor de TV começam recolhidos e abrem ao tocar no título.
+
 ## 2.1.8
 - Conversa de proposta com balões de fala: o último balão de uma sequência de quem escreve ganha uma pontinha embaixo, no canto direito, e o primeiro balão de uma sequência do outro ganha uma pontinha em cima, no canto esquerdo.
 - Para mandar uma fatura, quem recebeu a proposta marca a caixa "Enviar uma fatura" no mesmo campo de resposta (o texto vira a observação) e informa o valor. Saiu o formulário de cobrança separado.

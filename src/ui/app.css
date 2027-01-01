@@ -376,6 +376,7 @@ body.pip .to-top { display:none; }
 .tag-pill button { background:none; border:0; color:inherit; padding:0 6px; font-size:16px; line-height:1; min-height:0; }
 .tag-bar .tag-input { flex:1 1 90px; min-width:90px; border:0; outline:0; background:transparent; padding:6px 2px; margin:0; color:inherit; font:inherit; box-shadow:none; }
 .desc-image { display:block; margin:8px 0; }
+.desc-image video { display:block; max-width:100%; max-height:420px; border-radius:10px; background:#000; }
 .desc-image img { display:block; max-width:100%; max-height:420px; border-radius:10px; cursor:pointer; background:var(--panel); }
 .comment-form-row { display:flex; align-items:center; justify-content:space-between; gap:10px; margin-top:6px; }
 .spoiler-check { display:inline-flex; flex-direction:row; align-items:center; gap:6px; margin:0; font-size:14px; color:var(--muted, inherit); }
@@ -419,7 +420,8 @@ body.pip .to-top { display:none; }
 .bubble.tail-start::before { left:0; bottom:100%; border-bottom:10px solid var(--tail); border-right:10px solid transparent; }
 .bubble.theirs { align-self:flex-start; }
 .bubble .paid { color:#4cc38a; font-weight:600; }
-.bubble .canceled { color:var(--muted); font-weight:600; }
+.bubble .canceled { color:#ff6b6b; font-weight:600; }
+.bubble .stamp { display:block; }
 .decline-row { display:flex; justify-content:center; margin-top:8px; }
 .reply-form { display:grid; gap:8px; margin:12px 0; }
 .reply-form .check { margin:0; }

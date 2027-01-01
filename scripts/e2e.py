@@ -81,6 +81,8 @@ def route(r):
         return r.fulfill(json={"files": [{"name": "ep1.webm"}, {"name": "ep2.webm"}]}, headers=cors)
     if url.startswith("https://archive.org/advancedsearch.php"):
         return r.fulfill(json={"response": {"docs": [{"identifier": "classico", "title": "Clássico do Acervo", "year": "1920"}]}}, headers=cors)
+    if url == "https://img.example/clip.webm":
+        return r.fulfill(body=clip.read_bytes(), content_type="video/webm", headers=cors)
     if url.startswith("https://img.example/"):
         return r.fulfill(body=images["capa" if "capa" in url else "foto"], content_type="image/png", headers=cors)
     if url.startswith("https://autor.example/.well-known/nostr.json"):
@@ -151,7 +153,21 @@ def stop_cast(page):
 
 
 def ok(text): print("✓", text)
-def nav(page, name): page.locator("#nav button", has_text=name).click()
+SETTINGS_CHECKED = []
+def nav(page, name):
+    page.locator("#nav button", has_text=name).click()
+    if name in ("Ajustes", "Settings"):
+        expect(page.locator("h1")).to_have_text(name)
+        toggles = page.locator(".fold-toggle")
+        if not SETTINGS_CHECKED:
+            # Conteúdo, Relays, Carteira (e Receptor, no Android) começam fechados.
+            SETTINGS_CHECKED.append(1)
+            assert toggles.count() >= 3, toggles.count()
+            assert all(toggles.nth(i).get_attribute("aria-expanded") == "false" for i in range(toggles.count()))
+            if name == "Ajustes": assert [toggles.nth(i).inner_text().strip() for i in range(3)] == ["Conteúdo", "Relays", "Carteira Lightning (NWC)"], toggles.all_inner_texts()
+            expect(page.locator(".relays")).to_have_count(0)
+        for i in range(toggles.count()):
+            if toggles.nth(i).get_attribute("aria-expanded") == "false": toggles.nth(i).click()
 def card(page, title): page.locator(".card", has_text=title).first.click()
 def no_dialog(page):
     try: expect(page.get_by_role("dialog")).to_have_count(0)
@@ -223,9 +239,9 @@ with sync_playwright() as p:
     expect(rows.first).to_contain_text("Fã Número Um")
     page.locator(".social").first.screenshot(path=SHOTS / "27-zaps.png")
     ok("zaps: total, 3 miniaturas, lista somada por doador em ordem decrescente")
-    # "Doar bitcoin" fica logo abaixo de "Reagir", no mesmo formato.
+    # "Doar bitcoin" (Engajar) fica acima de "Reagir", no mesmo formato.
     react = box(page.locator("button.chip.react", has_text="Reagir").first); donate_box = box(donate)
-    assert donate_box["y"] > react["y"] and abs(donate_box["height"] - react["height"]) < 2, (react, donate_box)
+    assert donate_box["y"] < react["y"] and abs(donate_box["height"] - react["height"]) < 2, (react, donate_box)
     assert "chip react" in donate.evaluate("(e) => e.className")
     expect(page.get_by_role("button", name="Abrir na Fonte")).to_be_visible()
     expect(page.get_by_role("button", name="Link Oficial")).to_have_count(0)
@@ -1122,7 +1138,7 @@ with sync_playwright() as p:
     # 🤝 Propor, abaixo de Engajar: DM com o título como conteúdo base (para quem envia e para quem recebe), resposta e cobrança em zap.
     nav(page, "Início"); card(page, "Espelho Nostr")
     propose = page.get_by_role("button", name="🤝 Propor")
-    assert page.get_by_role("button", name="Engajar").bounding_box()["y"] < propose.bounding_box()["y"], "Propor fica abaixo de Engajar"
+    assert propose.bounding_box()["y"] < page.get_by_role("button", name="Engajar").bounding_box()["y"] < page.locator("button.chip.react", has_text="Reagir").first.bounding_box()["y"], "ordem: Propor, Engajar, Reagir"
     propose.click()
     expect(page.locator(".propose-panel .base-card")).to_contain_text("Espelho Nostr")
     page.get_by_label("Sua proposta").fill("Posso legendar este filme?")
@@ -1143,7 +1159,17 @@ with sync_playwright() as p:
     expect(page.get_by_label("Enviar uma fatura")).to_have_count(0)   # quem propôs não cobra
     expect(page.locator(".bubble.mine.tail-end")).to_have_count(1)    # pontinha só no último balão da sequência
     expect(page.locator(".bubble.mine").last).to_have_class(re.compile(r"tail-end"))
-    ok("propor: DM com conteúdo base, cópia para quem enviou e resposta")
+    # Links de imagem e de vídeo: o link continua visível e o conteúdo abre logo abaixo.
+    page.get_by_label("Sua resposta").fill("Veja https://img.example/foto.png e https://img.example/clip.webm")
+    page.get_by_role("button", name="Enviar resposta").click()
+    media = page.locator(".bubble.mine", has_text="img.example/clip.webm")
+    expect(media.locator("a.ext-link")).to_have_count(2)
+    expect(media.locator("video")).to_have_count(1)
+    expect(media.locator("img")).to_have_count(1)
+    expect(media.locator("img")).to_be_visible()
+    assert media.locator("a.ext-link").first.bounding_box()["y"] < media.locator("img").bounding_box()["y"] < media.locator("a.ext-link").nth(1).bounding_box()["y"] + 400
+    assert media.locator("a.ext-link").nth(1).bounding_box()["y"] < media.locator("video").bounding_box()["y"], "vídeo abaixo do seu link"
+    ok("propor: DM com conteúdo base, cópia para quem enviou e resposta; imagem e vídeo abrem abaixo do link")
     incoming = node("proposalfor", fx["second"]["pubkey"], fx["second"]["nsec"])
     injected.extend([incoming["wrap"], incoming["invoice"], incoming["profile"]])
     nav(page, "Ajustes"); page.get_by_role("button", name="Notas", exact=True).first.click()
@@ -1167,12 +1193,19 @@ with sync_playwright() as p:
     page.get_by_label("Valor (sats)").fill("2100"); page.get_by_label("Sua resposta").fill("Pelo trabalho")
     page.get_by_role("button", name="Enviar fatura", exact=True).click()
     expect(page.locator(".bubble.mine", has_text=re.compile(r"2[.,]?100 sats"))).to_be_visible()
-    mine_invoice = [e for e in published if e["kind"] == 1059][-1]
+    mine_id = node("unwrapid", json.dumps([e for e in published if e["kind"] == 1059 and ["p", fx["second"]["pubkey"]] in e["tags"]][-1]), fx["second"]["nsec"])["id"]
+    assert mine_id, "id da minha fatura"
     asked_invoice = lnurl_calls[-1]
     assert asked_invoice["amount"] == ["2100000"] and "nostr" not in asked_invoice, "fatura comum, não zap"
     expect(page.get_by_role("button", name="Copiar fatura")).to_have_count(1)   # só a recebida; a minha fica aguardando
     expect(page.get_by_text("Aguardando pagamento")).to_be_visible()
     expect(page.get_by_text("💸")).to_have_count(0)
+    # Fatura: pedido, data e hora logo abaixo dele, e a situação embaixo de tudo.
+    inv = page.locator(".bubble", has_text=re.compile(r"Pedido: 2[.,]100 sats"))
+    y_request = inv.locator("strong").bounding_box()["y"]; y_stamp = inv.locator(".stamp").bounding_box()["y"]; y_status = inv.get_by_text("Aguardando pagamento").bounding_box()["y"]
+    assert y_request < y_stamp < y_status, (y_request, y_stamp, y_status)
+    received_box = page.locator(".bubble", has_text="Pedido: 500 sats")
+    assert received_box.locator("strong").bounding_box()["y"] < received_box.locator(".stamp").bounding_box()["y"] < received_box.get_by_role("button", name="Recusar").bounding_box()["y"]
     expect(page.locator(".bubble", has_text="Pedido: 500 sats")).to_be_visible()
     expect(page.get_by_role("button", name="Marcar como pago")).to_have_count(0)
     page.wait_for_timeout(600)
@@ -1186,7 +1219,13 @@ with sync_playwright() as p:
     assert page.locator(".decline-row").evaluate("el => getComputedStyle(el).justifyContent") == "center"
     before = wraps_now()
     recuse.click()
-    expect(page.get_by_text("✕ Fatura cancelada")).to_be_visible()
+    expect(page.get_by_text("✕ Cancelado")).to_be_visible()
+    assert page.get_by_text("✕ Cancelado").evaluate("e => getComputedStyle(e).color") == "rgb(255, 107, 107)", "vermelho"
+    # Quem mandou a fatura vê "✕ Cancelado" no lugar de "Aguardando pagamento" quando a outra pessoa recusa.
+    injected.append(node("declinefor", json.dumps({"to": fx["second"]["pubkey"], "root": incoming["root"], "target": mine_id}), incoming["sender"])["wrap"])
+    page.get_by_role("button", name="Atualizar").click()
+    expect(page.get_by_text("✕ Cancelado")).to_have_count(2, timeout=15000)
+    expect(page.get_by_text("Aguardando pagamento")).to_have_count(0)
     expect(page.get_by_role("button", name="Pagar 500 sats")).to_have_count(0)
     expect(page.get_by_role("button", name="Recusar")).to_have_count(0)
     expect(page.locator(".bubble.mine")).to_have_count(2)   # a recusa não vira balão

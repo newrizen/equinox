@@ -65,6 +65,12 @@ export function tokenize(input) {
   return out;
 }
 
+const VIDEO_PATH = /\.(?:mp4|webm|mov|m4v|ogv)$/i;
+/** Só endereços https cujo caminho termina numa extensão de vídeo. */
+export function isVideoLink(href) {
+  try { const url = new URL(href); return url.protocol === 'https:' && VIDEO_PATH.test(url.pathname); } catch { return false; }
+}
+
 const IMAGE_PATH = /\.(?:jpe?g|png|gif|webp|avif|bmp)$/i;
 /** Só endereços https cujo caminho termina numa extensão de imagem. */
 export function isImageLink(href) {

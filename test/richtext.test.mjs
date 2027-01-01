@@ -71,3 +71,12 @@ test('entrada gigante é processada em tempo razoável', () => {
   tokenize(`${'npub1'.repeat(20000)} ${'a'.repeat(200000)} https://${'a'.repeat(100000)}`);
   assert.ok(Date.now() - started < 2000);
 });
+
+test('isVideoLink: só https com extensão de vídeo', async () => {
+  const { isVideoLink } = await import('../src/core/richtext.js');
+  assert.equal(isVideoLink('https://x.example/a/clip.mp4?x=1'), true);
+  assert.equal(isVideoLink('https://x.example/clip.WEBM'), true);
+  assert.equal(isVideoLink('http://x.example/clip.mp4'), false);
+  assert.equal(isVideoLink('https://x.example/foto.png'), false);
+  assert.equal(isVideoLink('não é link'), false);
+});

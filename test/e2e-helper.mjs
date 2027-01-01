@@ -86,9 +86,25 @@ if (command === 'fixtures') {
   const bill = await buildDirectMessages({ signer, to: arg, text: proposalContent({ text: 'Segue a fatura', title: base.title, extra: 'lnbc5000n1' + 'q'.repeat(60) }), tags: proposalTags({ type: 'invoice', root: sent.id, base, sats: 500, bolt11: 'lnbc5000n1' + 'q'.repeat(60) }), copy: false, now: Math.floor(Date.now() / 1000) + 2 });
   out({
     invoice: bill.wrap,
-    wrap: sent.wrap, from: signer.pubkey, root: sent.id,
+    wrap: sent.wrap, from: signer.pubkey, root: sent.id, sender: nip19.nsecEncode(sender),
     profile: finalizeEvent({ kind: 0, created_at: Math.floor(Date.now() / 1000) + 5, tags: [], content: JSON.stringify({ name: 'Eu Mesmo', picture: 'https://img.example/eu.png', lud16: 'eumesmo@carteira.example' }) }, key),
   });
+} else if (command === 'unwrapid') {
+  // O id da mensagem interna de um embrulho enviado para a conta `keyHex` (nsec).
+  const { unwrapGift } = await import('../src/core/notes.js');
+  const { LocalSigner } = await import('../src/core/signers.js');
+  const opened = await unwrapGift(JSON.parse(arg), new LocalSigner(keyHex));
+  out({ id: opened?.rid || '' });
+} else if (command === 'declinefor') {
+  // A outra pessoa recusa uma fatura: `arg` = { to, root, target }, `keyHex` = nsec de quem recusa.
+  const { buildDirectMessages } = await import('../src/core/dm.js');
+  const { proposalTags, proposalContent } = await import('../src/core/proposal.js');
+  const { LocalSigner } = await import('../src/core/signers.js');
+  const { to, root, target } = JSON.parse(arg);
+  const signer = new LocalSigner(keyHex);
+  const base = { id: 'e'.repeat(64), title: 'Filme Alheio' };
+  const sent = await buildDirectMessages({ signer, to, text: proposalContent({ title: base.title, extra: '✕' }), tags: proposalTags({ type: 'decline', root, base, target }), copy: false, now: Math.floor(Date.now() / 1000) + 3 });
+  out({ wrap: sent.wrap });
 } else if (command === 'verify') {
   out(verifyEvent(JSON.parse(arg)));
 }

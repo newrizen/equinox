@@ -447,7 +447,7 @@ function nwcSettings() {
       h('p', { class: 'muted' }, t('Paste the connection link from Alby Hub, Coinos, Rizful or another NWC wallet. If your wallet has no NWC (Wallet of Satoshi, for example), payments keep opening in it. The link is stored encrypted on this device.')));
   };
   draw();
-  return h('div', null, h('h2', null, t('Lightning wallet (NWC)')), box);
+  return fold('set-wallet', t('Lightning wallet (NWC)'), () => [box], true);
 }
 
 function setNwc(link) {
@@ -696,6 +696,8 @@ const richContext = {
 };
 const rich = (text) => richText(text, richContext);
 /** A descrição da publicação também mostra as imagens cujos links estiverem nela. */
+/** Nas propostas, links de imagem e de vídeo mostram o link e o conteúdo logo abaixo. */
+const richMedia = (text) => richText(text, { ...richContext, media: true });
 const richWithImages = (text) => richText(text, { ...richContext, images: true });
 
 // Perfis que a pessoa segue no Equinox (lista local, por conta); aparecem abaixo dos favoritos.
@@ -1878,7 +1880,7 @@ const screens = {
       const name = h('strong', null, displayName(profiles.peek(thread.peer) || {}, thread.peer));
       profiles.get(thread.peer).then((meta) => { name.textContent = displayName(meta, thread.peer); });
       const last = thread.last;
-      const said = last.type === 'invoice' ? `${t('Request')}: ${last.sats.toLocaleString(uiLanguage())} sats` : last.type === 'decline' ? `✕ ${t('Invoice canceled')}` : last.text;
+      const said = last.type === 'invoice' ? `${t('Request')}: ${last.sats.toLocaleString(uiLanguage())} sats` : last.type === 'decline' ? `✕ ${t('Canceled')}` : last.text;
       return h('button', { type: 'button', class: 'proposal-row', onclick: () => go('proposal', { root: thread.root, peer: thread.peer }) },
         authorAvatar(thread.peer, 'small'),
         h('span', { class: 'proposal-info' }, name,
@@ -1917,13 +1919,16 @@ const screens = {
       // Uma pontinha no último balão de uma sequência de quem escreve e no primeiro da sequência do outro.
       const tail = mine ? (visible[index + 1]?.from !== me ? ' tail-end' : '') : (visible[index - 1]?.from === message.from ? '' : ' tail-start');
       const parts = [];
-      if (message.type === 'invoice') parts.push(h('strong', null, `${t('Request')}: ${message.sats.toLocaleString(uiLanguage())} sats`));
+      const stamp = h('small', { class: 'muted stamp' }, when(message.at));
+      const invoice = message.type === 'invoice';
+      // Fatura: o pedido, a data e hora logo abaixo dele, a observação e, por último, a situação.
+      if (invoice) parts.push(h('strong', null, `${t('Request')}: ${message.sats.toLocaleString(uiLanguage())} sats`), stamp);
       else if (message.zap) parts.push(h('small', { class: 'muted' }, `⚡ ${t('Zap sent along')}: ${message.zap.toLocaleString(uiLanguage())} sats`));
-      if (message.text) parts.push(h('p', null, rich(message.text)));
-      parts.push(h('small', { class: 'muted' }, when(message.at)));
-      if (message.type === 'invoice') {
+      if (message.text) parts.push(h('p', null, richMedia(message.text)));
+      if (!invoice) parts.push(stamp);
+      if (invoice) {
         if (paidRequests.has(message.id)) parts.push(h('span', { class: 'paid' }, `✓ ${t('Paid')}`));
-        else if (canceled.has(message.id)) parts.push(h('span', { class: 'canceled' }, `✕ ${t('Invoice canceled')}`));
+        else if (canceled.has(message.id)) parts.push(h('span', { class: 'canceled' }, `✕ ${t('Canceled')}`));
         else if (mine) {
           parts.push(h('small', { class: 'muted' }, t('Waiting for payment')));
           if (invoiceVerify[message.id]) checkSettled(message.id).then((settled) => { if (settled && view() === state) render(); });
@@ -1944,8 +1949,7 @@ const screens = {
             } catch (error) { status.textContent = error.message; } finally { pay.disabled = false; }
           } }, `⚡ ${t('Pay {sats} sats', { sats: message.sats })}`);
           parts.push(h('div', { class: 'actions' }, pay,
-            message.bolt11 ? h('button', { class: 'btn ghost', type: 'button', onclick: () => copy(message.bolt11, t('Invoice copied.')) }, t('Copy invoice')) : null,
-            ));
+            message.bolt11 ? h('button', { class: 'btn ghost', type: 'button', onclick: () => copy(message.bolt11, t('Invoice copied.')) }, t('Copy invoice')) : null));
           parts.push(h('div', { class: 'decline-row' }, h('button', { class: 'btn ghost', type: 'button', onclick: async (e) => {
             e.currentTarget.disabled = true;
             try { await sendConversation({ to: peer, type: 'decline', root: state.root, base, target: message.id }); render(); } catch (error) { status.textContent = error.message; e.currentTarget.disabled = false; }
@@ -2322,13 +2326,14 @@ const screens = {
     return h('div', null, h('header', { class: 'top' }, h('h1', null, t('Settings')), bellButton()),
       h('h2', null, t('Account')),
       accountSection(),
-      h('h2', null, t('Content')),
+      fold('set-content', t('Content'), () => [
       uiLanguageSelect(),
       languageSelect(),
       h('p', { class: 'muted' }, t('“All languages” shows everything. With a language selected, you see titles marked with it or as Universal, and titles that mention it in their text. The others are hidden, except in Favorites.')),
       toggle('showNsfw', t('Show content marked as adult (18+)')),
-      settings.muted.size ? h('button', { class: 'btn ghost', onclick: () => { settings.muted.clear(); save('muted', []); render(); } }, t('Unmute {count} author(s)', { count: settings.muted.size })) : null,
-      h('h2', null, 'Relays'),
+      settings.muted.size ? h('button', { class: 'btn ghost', onclick: () => { settings.muted.clear(); save('muted', []); render(); } }, t('Unmute {count} author(s)', { count: settings.muted.size })) : null
+      ], true),
+      fold('set-relays', 'Relays', () => [
       h('p', { class: 'muted' }, t('Besides these, reading uses the Stremstr relays ({stremstr}) and search relays ({search}).', { stremstr: STREMSTR_RELAYS.join(', '), search: SEARCH_RELAYS.join(', ') })),
       h('ul', { class: 'relays' }, settings.relays.map((url) => h('li', null, h('span', null, url),
         h('button', { class: 'icon', 'aria-label': t('Remove {url}', { url }), onclick: () => {
@@ -2341,11 +2346,12 @@ const screens = {
         if (!url) { toast(t('Use a valid wss:// address.')); return; }
         if (!settings.relays.includes(url)) setRelays([...settings.relays, url]);
       } }, input, h('button', { class: 'btn', type: 'submit' }, t('Add'))),
-      h('button', { class: 'btn ghost', onclick: () => setRelays([...DEFAULT_RELAYS]) }, t('Restore default relays')),
+      h('button', { class: 'btn ghost', onclick: () => setRelays([...DEFAULT_RELAYS]) }, t('Restore default relays'))
+      ], true),
       nwcSettings(),
-      bridge.isAndroid ? h('section', null, h('h2', null, t('TV receiver')),
+      bridge.isAndroid ? fold('set-receiver', t('TV receiver'), () => [
         h('p', { class: 'muted' }, t('Use this device (a TV or Android box) to play what your phone casts. It shows a code to pair; the phone only sends links.')),
-        h('button', { class: 'btn ghost wide', onclick: () => setReceiverMode(true) }, t('Use this device as a TV receiver'))) : null,
+        h('button', { class: 'btn ghost wide', onclick: () => setReceiverMode(true) }, t('Use this device as a TV receiver'))], true) : null,
       h('h2', null, t('About')),
       h('p', { class: 'muted' }, t('Equinox {version}, free software under GPL-3.0-or-later. The app does not host videos and has no server of its own: content comes from the relays and sources you access.', { version: __APP_VERSION__ })),
       equinoxSupport(),
