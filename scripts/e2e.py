@@ -81,6 +81,11 @@ def route(r):
         return r.fulfill(json={"files": [{"name": "ep1.webm"}, {"name": "ep2.webm"}]}, headers=cors)
     if url.startswith("https://archive.org/advancedsearch.php"):
         return r.fulfill(json={"response": {"docs": [{"identifier": "classico", "title": "Clássico do Acervo", "year": "1920"}]}}, headers=cors)
+    if url == "https://traduz.example/translate":
+        if r.request.method == "OPTIONS":
+            return r.fulfill(status=204, headers={**cors, "Access-Control-Allow-Headers": "*", "Access-Control-Allow-Methods": "POST"})
+        q = json.loads(r.request.post_data)
+        return r.fulfill(json={"translatedText": f"[{q['target']}] {q['q']}"}, headers=cors)
     if url == "https://img.example/clip.webm":
         return r.fulfill(body=clip.read_bytes(), content_type="video/webm", headers=cors)
     if url.startswith("https://img.example/"):
@@ -154,6 +159,10 @@ def stop_cast(page):
 
 def ok(text): print("✓", text)
 SETTINGS_CHECKED = []
+def use_translation(page):
+    # A configuração feita em Ajustes pode ter sido limpa por outro passo: garante a instância de teste.
+    page.evaluate("localStorage.setItem('equinox:translation', JSON.stringify({provider: 'libre', libre: {url: 'https://traduz.example', key: ''}, lingva: {url: ''}}))")
+TRANSLATION_SET = []
 def nav(page, name):
     page.locator("#nav button", has_text=name).click()
     if name in ("Ajustes", "Settings"):
@@ -164,10 +173,21 @@ def nav(page, name):
             SETTINGS_CHECKED.append(1)
             assert toggles.count() >= 3, toggles.count()
             assert all(toggles.nth(i).get_attribute("aria-expanded") == "false" for i in range(toggles.count()))
-            if name == "Ajustes": assert [toggles.nth(i).inner_text().strip() for i in range(3)] == ["Conteúdo", "Relays", "Carteira Lightning (NWC)"], toggles.all_inner_texts()
+            if name == "Ajustes": assert [toggles.nth(i).inner_text().strip() for i in range(4)] == ["Conteúdo", "Relays", "Tradução", "Carteira Lightning (NWC)"], toggles.all_inner_texts()
             expect(page.locator(".relays")).to_have_count(0)
         for i in range(toggles.count()):
             if toggles.nth(i).get_attribute("aria-expanded") == "false": toggles.nth(i).click()
+        if not TRANSLATION_SET and name == "Ajustes":
+            # Tradução: dois serviços (Lingva avisa que usa o Google) e uma instância própria do LibreTranslate.
+            TRANSLATION_SET.append(1)
+            service = page.get_by_label("Serviço de tradução")
+            expect(service.locator("option")).to_have_text(["LibreTranslate", "Lingva (usa google)"])
+            service.select_option("lingva"); service.select_option("libre")
+            box = page.get_by_label("Instância do LibreTranslate")
+            box.fill("http://inseguro.example"); box.press("Tab")
+            box.fill("https://traduz.example/"); box.press("Tab")
+            saved = json.loads(page.evaluate("localStorage.getItem('equinox:translation')"))
+            assert saved["provider"] == "libre" and saved["libre"]["url"] == "https://traduz.example", saved
 def card(page, title): page.locator(".card", has_text=title).first.click()
 def no_dialog(page):
     try: expect(page.get_by_role("dialog")).to_have_count(0)
@@ -362,6 +382,12 @@ with sync_playwright() as p:
     expect(page.locator(".summary a.ext-link")).to_have_text("https://exemplo.org/obra")   # o ")" final não entra no link
     expect(page.locator(".summary button.mention")).to_have_text("@Autor Teste")
     assert "npub1" not in page.locator(".summary").inner_text()
+    use_translation(page)
+    page.locator(".description .translate-btn").click()
+    expect(page.locator(".summary")).to_contain_text("[pt] ")
+    expect(page.locator(".summary a.ext-link")).to_have_text("https://exemplo.org/obra")   # links continuam links na tradução
+    page.locator(".description .translate-btn").click()
+    expect(page.locator(".summary")).not_to_contain_text("[pt] ")
     with context.expect_page() as popup:
         page.locator(".summary a.ext-link").click()
     popup.value.close(); assert "https://exemplo.org/obra" in requested
@@ -870,8 +896,8 @@ with sync_playwright() as p:
     nav(page, "Search"); expect(page.get_by_role("button", name="Search more from the Internet Archive")).to_be_visible()
     nav(page, "Settings")
     labels = page.locator("#app label:has(select)")
-    expect(labels).to_have_count(2)
-    assert [labels.nth(i).locator("select").get_attribute("aria-label") for i in range(2)] == ["App language", "Content language"]
+    expect(labels).to_have_count(3)
+    assert [labels.nth(i).locator("select").get_attribute("aria-label") for i in range(3)] == ["App language", "Content language", "Translation service"]
     expect(page.get_by_label("App language").locator("option")).to_have_text(["English", "Português", "Español"])
     expect(page.get_by_label("Content language").locator("option").first).to_have_text("All languages")
     page.screenshot(path=SHOTS / "18-ajustes-en.png", full_page=True)
@@ -915,6 +941,13 @@ with sync_playwright() as p:
     expect(comments).to_have_count(2)
     root = comments.first
     expect(root.locator("> .comment-text")).to_have_text("Comentário do fã")
+    use_translation(page)
+    root.locator("> .translate-btn").click()
+    expect(root.locator("> .comment-text")).to_have_text("[pt] Comentário do fã")
+    expect(root.locator("> .translate-btn")).to_have_text("Ver original")
+    root.locator("> .translate-btn").click()
+    expect(root.locator("> .comment-text")).to_have_text("Comentário do fã")
+    expect(root.locator("> .translate-btn")).to_contain_text("Traduzir")
     expect(root.locator("> .author")).to_contain_text("Fã Número Um")
     expect(root.locator(".replies .comment-text")).to_contain_text("Resposta do autor <img")
     post_bar = page.locator(".social > .reactions")
@@ -1169,7 +1202,19 @@ with sync_playwright() as p:
     expect(media.locator("img")).to_be_visible()
     assert media.locator("a.ext-link").first.bounding_box()["y"] < media.locator("img").bounding_box()["y"] < media.locator("a.ext-link").nth(1).bounding_box()["y"] + 400
     assert media.locator("a.ext-link").nth(1).bounding_box()["y"] < media.locator("video").bounding_box()["y"], "vídeo abaixo do seu link"
-    ok("propor: DM com conteúdo base, cópia para quem enviou e resposta; imagem e vídeo abrem abaixo do link")
+    # Traduzir a conversa inteira e voltar aos originais.
+    use_translation(page)
+    buttons = page.locator(".bubbles .translate-btn")
+    total = buttons.count()
+    assert total >= 2, total
+    page.get_by_role("button", name="Traduzir conversa").click()
+    expect(page.locator(".bubbles .translate-btn[data-state=done]")).to_have_count(total)
+    expect(media.locator("p")).to_contain_text("[pt] Veja")
+    expect(media.locator("video")).to_have_count(1)   # a mídia continua abrindo na tradução
+    page.get_by_role("button", name="Traduzir conversa").click()
+    expect(page.locator(".bubbles .translate-btn[data-state=idle]")).to_have_count(total)
+    expect(media.locator("p")).not_to_contain_text("[pt]")
+    ok("propor: DM com conteúdo base, cópia para quem enviou e resposta; imagem e vídeo abrem abaixo do link; tradução da conversa")
     incoming = node("proposalfor", fx["second"]["pubkey"], fx["second"]["nsec"])
     injected.extend([incoming["wrap"], incoming["invoice"], incoming["profile"]])
     nav(page, "Ajustes"); page.get_by_role("button", name="Notas", exact=True).first.click()
@@ -1203,7 +1248,8 @@ with sync_playwright() as p:
     # Fatura: pedido, data e hora logo abaixo dele, e a situação embaixo de tudo.
     inv = page.locator(".bubble", has_text=re.compile(r"Pedido: 2[.,]100 sats"))
     y_request = inv.locator("strong").bounding_box()["y"]; y_stamp = inv.locator(".stamp").bounding_box()["y"]; y_status = inv.get_by_text("Aguardando pagamento").bounding_box()["y"]
-    assert y_request < y_stamp < y_status, (y_request, y_stamp, y_status)
+    y_note = inv.locator("p").bounding_box()["y"]
+    assert y_request < y_stamp < y_note < y_status, (y_request, y_stamp, y_note, y_status)
     received_box = page.locator(".bubble", has_text="Pedido: 500 sats")
     assert received_box.locator("strong").bounding_box()["y"] < received_box.locator(".stamp").bounding_box()["y"] < received_box.get_by_role("button", name="Recusar").bounding_box()["y"]
     expect(page.locator(".bubble", has_text="Pedido: 500 sats")).to_be_visible()

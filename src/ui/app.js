@@ -28,6 +28,7 @@ import { SOURCE_LABELS, parseSource, safeHttpsUrl } from '../core/sources.js';
 import { STREMSTR_TAG, STREMSTR_RELAYS, SEARCH_RELAYS } from '../core/selection.js';
 import { ARCHIVE_SHELVES, archiveSearchUrl, archiveDocToItem } from '../core/archive-search.js';
 import { noteFilter, notesFor, unwrapGift, readOne, isUnread, unreadCount, baselineState, readState, pillText } from '../core/notes.js';
+import { translationControl, translateAll, translationSettingsBox } from './translate.js';
 import { t, setUiLanguage, uiLanguage, detectUiLanguage, UI_LANGUAGES } from '../core/i18n.js';
 import { buildRepost } from '../core/social.js';
 import { AMOUNTS, fetchPayParams, buildZapRequest, requestInvoice, parseNwc, payWithNwc } from '../core/lightning.js';
@@ -1232,7 +1233,7 @@ async function convertSeriesToSingle(form, base, existing, state) {
   go('detail', { item: saved, active: saved });
 }
 /** Texto limitado a 5 linhas; se passar disso, "Ler mais" mostra tudo e "Ler menos" volta a recolher. */
-function clampedText(paragraph) {
+function clampedText(paragraph, extra = null) {
   let expanded = false;
   const toggle = h('button', { type: 'button', class: 'btn ghost small read-more', hidden: true, 'aria-expanded': 'false' }, t('Read more'));
   const apply = () => {
@@ -1245,7 +1246,7 @@ function clampedText(paragraph) {
   apply();
   requestAnimationFrame(measure);
   if (typeof ResizeObserver === 'function') new ResizeObserver(measure).observe(paragraph);
-  return h('div', { class: 'desc-wrap' }, paragraph, toggle);
+  return h('div', { class: 'desc-wrap' }, paragraph, toggle, extra);
 }
 
 const ARCHIVE_TABS = { internet: 'Internet', classicos: 'Classics' };
@@ -1741,7 +1742,7 @@ const screens = {
         query: (filter) => pool.querySync(commentRelays(active), filter, { maxWait: 4500 }),
         publish: async (template) => (await publish(template, { grace: 0 })).event,
         me: () => signer?.pubkey || null,
-        profiles, name: displayName, openUser, rich,
+        profiles, name: displayName, openUser, rich, translate: (paragraph, source) => translationControl(paragraph, source, rich),
         muted: settings.muted,
         mute: (pubkey) => { settings.muted.add(pubkey); save('muted', [...settings.muted]); },
         showNsfw: () => settings.showNsfw,
@@ -1853,7 +1854,7 @@ const screens = {
       hashtagPills(active),
       active.summary || active.free ? h('div', { class: 'description' },
         active.free ? freeSeal() : null,
-        active.summary ? clampedText(h('p', { class: 'summary' }, richWithImages(active.summary))) : null) : null,
+        active.summary ? (() => { const p = h('p', { class: 'summary' }, richWithImages(active.summary)); return clampedText(p, translationControl(p, active.summary, richWithImages)); })() : null) : null,
       social ? social.element : null);
     if (social && state.focus) { social.focus(state.focus === 'section' ? '' : state.focus); state.focus = null; }
     return page;
@@ -1924,7 +1925,7 @@ const screens = {
       // Fatura: o pedido, a data e hora logo abaixo dele, a observação e, por último, a situação.
       if (invoice) parts.push(h('strong', null, `${t('Request')}: ${message.sats.toLocaleString(uiLanguage())} sats`), stamp);
       else if (message.zap) parts.push(h('small', { class: 'muted' }, `⚡ ${t('Zap sent along')}: ${message.zap.toLocaleString(uiLanguage())} sats`));
-      if (message.text) parts.push(h('p', null, richMedia(message.text)));
+      if (message.text) { const p = h('p', null, richMedia(message.text)); parts.push(p, translationControl(p, message.text, richMedia)); }
       if (!invoice) parts.push(stamp);
       if (invoice) {
         if (paidRequests.has(message.id)) parts.push(h('span', { class: 'paid' }, `✓ ${t('Paid')}`));
@@ -1999,6 +2000,7 @@ const screens = {
       if (accounts.accounts.find((a) => a.pubkey === me)?.method !== 'nsec') await readWithAmber(me).catch(() => 0);
       if (view() === state) render();
     } }, t('Refresh')));
+    top.append(h('button', { type: 'button', class: 'btn small ghost translate-all', onclick: () => translateAll([...document.querySelectorAll('.bubbles .translate-btn')]) }, `🌐 ${t('Translate conversation')}`));
     return h('div', null, top, who, baseCard(base),
       thread ? h('div', { class: 'bubbles' }, visible.map(bubble)) : h('p', { class: 'muted' }, t('Nothing here yet. If you just sent it, it may take a moment to appear.')),
       status, reply);
@@ -2348,6 +2350,7 @@ const screens = {
       } }, input, h('button', { class: 'btn', type: 'submit' }, t('Add'))),
       h('button', { class: 'btn ghost', onclick: () => setRelays([...DEFAULT_RELAYS]) }, t('Restore default relays'))
       ], true),
+      fold('set-translation', t('Translation'), () => [translationSettingsBox()], true),
       nwcSettings(),
       bridge.isAndroid ? fold('set-receiver', t('TV receiver'), () => [
         h('p', { class: 'muted' }, t('Use this device (a TV or Android box) to play what your phone casts. It shows a code to pair; the phone only sends links.')),

@@ -222,12 +222,15 @@ export function createSocial(item, ctx) {
     } else {
       actions.append(h('button', { type: 'button', class: 'link', onclick: () => { ctx.mute(ev.pubkey); render(); toast(t('Author muted on this device.')); } }, t('Mute author')));
     }
-    const text = h('p', { class: 'comment-text' }, ctx.rich ? ctx.rich(ev.content.slice(0, MAX_COMMENT)) : ev.content.slice(0, MAX_COMMENT));
+    const shownText = ev.content.slice(0, MAX_COMMENT);
+    const renderText = (value) => (ctx.rich ? ctx.rich(value) : value);
+    const text = h('p', { class: 'comment-text' }, renderText(shownText));
+    const translate = ctx.translate ? ctx.translate(text, shownText, renderText) : null;
     // Spoiler: o texto só aparece depois que a pessoa confirma que quer ver.
     const body = isSpoiler(ev) ? h('div', { class: 'spoiler' }, h('button', { type: 'button', class: 'btn ghost spoiler-open',
-      onclick: (event) => event.currentTarget.parentNode.replaceWith(text) }, `⚠ ${t('Spoiler — tap to read')}`)) : text;
+      onclick: (event) => event.currentTarget.parentNode.replaceWith(...[text, translate].filter(Boolean)) }, `⚠ ${t('Spoiler — tap to read')}`)) : text;
     const children = h('div', { class: 'replies' });
-    const box = h('article', { class: 'comment', 'data-id': ev.id }, author, h('small', { class: 'muted' }, when), body, reactions.element, actions, replyBox, children);
+    const box = h('article', { class: 'comment', 'data-id': ev.id }, author, h('small', { class: 'muted' }, when), body, isSpoiler(ev) ? null : translate, reactions.element, actions, replyBox, children);
     // Uma resposta já digitada volta a aparecer se a tela for redesenhada.
     if (ctx.drafts[ev.id] && ctx.me()) replyBox.append(commentForm(ev, () => replyBox.replaceChildren()));
     return { event: ev, element: box, children, reactions, depth: 0 };

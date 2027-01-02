@@ -422,6 +422,10 @@ body.pip .to-top { display:none; }
 .bubble .paid { color:#4cc38a; font-weight:600; }
 .bubble .canceled { color:#ff6b6b; font-weight:600; }
 .bubble .stamp { display:block; }
+.bubble > strong { display:block; }
+.translate-btn { display:block; margin-top:4px; font-size:.85rem; }
+.translation-settings { display:grid; gap:10px; }
+.translation-settings label { display:grid; gap:4px; }
 .decline-row { display:flex; justify-content:center; margin-top:8px; }
 .reply-form { display:grid; gap:8px; margin:12px 0; }
 .reply-form .check { margin:0; }

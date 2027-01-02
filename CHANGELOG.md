@@ -1,5 +1,10 @@
 # Mudanças
 
+## 2.2.0
+- Tradução de comentários, descrições de publicações e conversas de propostas: cada texto ganha "🌐 Traduzir" (e "Ver original" para voltar); na conversa da proposta há também "Traduzir conversa" para todas as mensagens de uma vez. Traduz para o idioma do app; links e imagens continuam funcionando no texto traduzido.
+- Em Ajustes, nova seção "Tradução" (recolhida) para escolher entre LibreTranslate e Lingva ("usa google"). Sem pagamento e sem conta: usa instâncias públicas gratuitas, com lista de reserva; dá para informar a sua própria instância (e, no LibreTranslate, uma chave de API opcional).
+- Fatura: o pedido, a data e hora logo abaixo dele e, se houver texto adicional, ele vem depois da data.
+
 ## 2.1.9
 - Na publicação, a ordem dos botões agora é "🤝 Propor", "Engajar" e "Reagir".
 - Nas propostas, links de imagem e de vídeo mostram o link e abrem o conteúdo logo abaixo dele.
